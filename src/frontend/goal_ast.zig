@@ -406,6 +406,73 @@ pub const Segment = union(enum) {
     part: Part,
 };
 
+// A goal node that the compiler folds to a constant elem.
+pub fn constPatternNode(self: *const Goal, id: NodeId) bool {
+    return switch (self.goals.items[id].node) {
+        .string, .number_float, .number_string, .true, .false, .null => true,
+        .neg => |inner| self.constPatternNode(inner),
+        else => false,
+    };
+}
+
+pub fn constNumberNode(self: *const Goal, id: NodeId) bool {
+    return switch (self.goals.items[id].node) {
+        .number_float, .number_string => true,
+        .neg => |inner| self.constNumberNode(inner),
+        else => false,
+    };
+}
+
+pub fn constStringNode(self: *const Goal, id: NodeId) bool {
+    return self.goals.items[id].node == .string;
+}
+
+pub fn constBoolNode(self: *const Goal, id: NodeId) ?bool {
+    return switch (self.goals.items[id].node) {
+        .true => true,
+        .false => false,
+        else => null,
+    };
+}
+
+// A sub-pattern that is itself a template — a single match_template on
+// place 0 — whose segments splice inline into the enclosing template
+// or string merge.
+pub fn templateSubTemplate(self: *const Goal, set_id: SetId) ?[]const Segment {
+    const set = &self.constraint_sets.items[set_id];
+    if (set.constraints.items.len != 1) return null;
+    return switch (set.constraints.items[0].kind) {
+        .match_template => |c| if (c.place == 0) c.segments.items else null,
+        else => null,
+    };
+}
+
+pub fn singleSetConstraint(self: *const Goal, set_id: SetId) ?*const Constraint {
+    const set = &self.constraint_sets.items[set_id];
+    if (set.constraints.items.len == 0) return null;
+    return &set.constraints.items[0];
+}
+
+// The place a constraint primarily tests or binds, across the kinds a
+// repeat chunk admits (repeatArrayLen); null for kinds it never
+// contains.
+pub fn constraintPrimaryPlace(kind: Constraint.Kind) ?PlaceId {
+    return switch (kind) {
+        .is_type => |c| c.place,
+        .len_eq => |c| c.place,
+        .keys_exact => |c| c.place,
+        .has_key => |c| c.place,
+        .str_prefix => |c| c.place,
+        .str_suffix => |c| c.place,
+        .bind => |c| c.place,
+        .eq_slot => |c| c.place,
+        .eq_const => |c| c.place,
+        .eq_global => |c| c.place,
+        .in_range => |c| c.place,
+        else => null,
+    };
+}
+
 // How one constraint of a match window lowers to steps. Chosen once per
 // window (constraintLowerings) and read by the window layout and the
 // emitters.
