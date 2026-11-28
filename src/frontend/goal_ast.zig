@@ -475,9 +475,9 @@ pub fn constraintPrimaryPlace(kind: Constraint.Kind) ?PlaceId {
     };
 }
 
-// How one constraint of a match window lowers to steps. Chosen once per
-// window (constraintLowerings) and read by the window layout and the
-// emitters.
+// How one constraint of a match window lowers to steps. Chosen by the
+// frontend lowering pass (goal_lowering.zig) and read by the compiler's
+// window layout and emitters.
 pub const Lowering = union(enum) {
     // Not yet chosen.
     unclassified,
