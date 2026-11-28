@@ -478,7 +478,7 @@ pub fn constraintPrimaryPlace(kind: Constraint.Kind) ?PlaceId {
 // emitters.
 pub const Lowering = union(enum) {
     step,
-    template: TemplateKind,
+    template: TemplateLowering,
     merge: MergeLowering,
     repeat: RepeatShape,
     claim: ClaimShape,
@@ -505,7 +505,7 @@ pub const MergeLowering = union(enum) {
     array_span: []const ArrayMergePart,
     object_claim: []const ObjectMergePart,
     eval,
-    string_cursor,
+    string_cursor: []const TemplateSeg,
 };
 
 pub const MergeStep = union(enum) {
@@ -591,36 +591,47 @@ pub const RangeFactor = struct {
     limits: RangeLimits,
 };
 
-pub const TemplateKind = enum {
+pub const TemplateLowering = union(enum) {
     // Path A: literals around exactly one bind/placeholder, ≤255
     // literal bytes — the static prefix/suffix/slice layout, no cursor
     // registers.
     static,
     // Path B: cursor registers chomp each segment; handles const-fold,
     // value, range, no-solvable, and structural-cast shapes.
-    cursor,
+    cursor: []const TemplateSeg,
 };
 
-// How one template segment part lowers to cursor-path steps.
-pub const TemplatePartKind = enum {
-    // A constant expression: folds into the adjacent literal bytes.
-    literal_fold,
-    // A bound read or an evaluable call: evaluated, stringified, and
+// One cursor-path segment of a template or string merge. A template
+// sub-pattern's segments splice inline (concatenation is associative), so
+// the list holds no nested templates.
+pub const TemplateSeg = union(enum) {
+    literal: []const u8,
+    // A constant expression: the compiler folds it into the adjacent
+    // literal bytes.
+    constant: NodeId,
+    // A bound read, global, or evaluable call: evaluated, stringified, and
     // byte-compared (MatchSpanVal). Never the solvable.
-    value,
-    // A character range sub-pattern: MatchStrChar + range test. Never
-    // the solvable.
-    char_range,
-    // A bare binder or placeholder: the raw substring solvable.
-    solvable_raw,
-    // A structural sub-pattern cast from the byte range by its root
-    // type. Handled in the cast phase.
-    solvable_cast,
-    // A template sub-pattern: concatenation is associative, so its
-    // segments splice inline into the enclosing segment list.
-    splice,
-    // Rejects the whole template.
-    unsupported,
+    value: Part,
+    // A character range sub-pattern: MatchStrChar + range test. Never the
+    // solvable.
+    char_range: RangeLimits,
+    solvable: TemplateSolvable,
+};
+
+// How a template's one solvable segment takes its byte range.
+pub const TemplateSolvable = union(enum) {
+    // A bare binder or placeholder: the raw substring.
+    raw: Part,
+    // A numeric range: cast to a number, then range-tested.
+    range_cast: RangeLimits,
+    // A number or boolean merge: cast to its type, then the merge
+    // residual runs against it.
+    merge_cast: struct { set: SetId, step: MergeStep },
+    // A repeat: the substring is matched in a child window, no cast.
+    repeat: SetId,
+    // An array or object: the substring parses as JSON and matches in a
+    // child window.
+    structural: SetId,
 };
 
 pub const Merge = struct {
