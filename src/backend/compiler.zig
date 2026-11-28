@@ -2163,7 +2163,7 @@ pub const Compiler = struct {
                 if (repeatCountBareUnbound(factors)) return .identity;
             },
             .sub => |set_id| if (self.repeatCountFactorsSupported(ast, factors, solvable_index)) {
-                if (self.repeatRangeConstraint(ast, set_id) != null) return .range;
+                if (repeatRangeConstraint(ast, set_id) != null) return .range;
                 if (repeatArrayLen(ast, set_id) != null) return .array;
                 if (repeatObjectLen(ast, set_id) != null) return .object;
                 if (repeatObjectSearchLen(ast, set_id) != null) return .object_search;
@@ -2318,46 +2318,26 @@ pub const Compiler = struct {
     fn repeatChunkNeedsLoop(ast: *const Ast, set_id: Ast.SetId) bool {
         const set = &ast.constraint_sets.items[set_id];
         for (set.constraints.items) |constraint| {
-            if (constraintPrimaryPlace(constraint.kind)) |place| {
+            if (Ast.constraintPrimaryPlace(constraint.kind)) |place| {
                 if (place != 0) return true;
             }
         }
         return false;
     }
 
-    // The place a constraint primarily tests or binds, across the kinds a
-    // repeat chunk admits (repeatArrayLen); null for kinds it never
-    // contains.
-    fn constraintPrimaryPlace(kind: Ast.Constraint.Kind) ?Ast.PlaceId {
-        return switch (kind) {
-            .is_type => |c| c.place,
-            .len_eq => |c| c.place,
-            .keys_exact => |c| c.place,
-            .has_key => |c| c.place,
-            .str_prefix => |c| c.place,
-            .str_suffix => |c| c.place,
-            .bind => |c| c.place,
-            .eq_slot => |c| c.place,
-            .eq_const => |c| c.place,
-            .eq_global => |c| c.place,
-            .in_range => |c| c.place,
-            else => null,
-        };
-    }
-
     // The single range constraint of a repeat's range sub-pattern, or
     // null: exactly one place constrained by one in_range whose bounds
     // are open, bound reads, or constants — the kinds the scan op
     // encodes. Bind and evaluated bounds are not supported.
-    fn repeatRangeConstraint(self: *Compiler, ast: *const Ast, set_id: Ast.SetId) ?*const Ast.Constraint {
+    fn repeatRangeConstraint(ast: *const Ast, set_id: Ast.SetId) ?*const Ast.Constraint {
         const set = &ast.constraint_sets.items[set_id];
         if (set.places.items.len != 1) return null;
         if (set.constraints.items.len != 1) return null;
         const constraint = &set.constraints.items[0];
         switch (constraint.kind) {
             .in_range => |c| {
-                if (!self.repeatRangeLimitSupported(ast, c.lower)) return null;
-                if (!self.repeatRangeLimitSupported(ast, c.upper)) return null;
+                if (!repeatRangeLimitSupported(ast, c.lower)) return null;
+                if (!repeatRangeLimitSupported(ast, c.upper)) return null;
                 return constraint;
             },
             else => return null,
@@ -2370,10 +2350,10 @@ pub const Compiler = struct {
         return lower != .local and lower != .solve and upper != .local and upper != .solve;
     }
 
-    fn repeatRangeLimitSupported(self: *Compiler, ast: *const Ast, limit: Ast.Limit) bool {
+    fn repeatRangeLimitSupported(ast: *const Ast, limit: Ast.Limit) bool {
         return switch (limit) {
             .none, .read => true,
-            .expr => |id| self.constPatternNode(ast, id),
+            .expr => |id| ast.constPatternNode(id),
             .bind, .local, .global, .solve => false,
         };
     }
@@ -2405,7 +2385,7 @@ pub const Compiler = struct {
                 // bound-checked against the residual when none follows.
                 .sub => |set_id| {
                     if (range_seen) return false;
-                    if (self.repeatRangeConstraint(ast, set_id) == null) return false;
+                    if (repeatRangeConstraint(ast, set_id) == null) return false;
                     range_seen = true;
                 },
                 else => return false,
@@ -2556,7 +2536,7 @@ pub const Compiler = struct {
                 // summed part is unsupported inline.
                 .expr => |node| {
                     if (negate) return null;
-                    if (!constNumberNode(ast, node)) has_runtime = true;
+                    if (!ast.constNumberNode(node)) has_runtime = true;
                 },
                 .global => {
                     if (negate) return null;
@@ -2571,14 +2551,6 @@ pub const Compiler = struct {
         if (step.negate and has_runtime) return null;
         step.has_runtime_part = has_runtime;
         return step;
-    }
-
-    fn constNumberNode(ast: *const Ast, id: Ast.NodeId) bool {
-        return switch (ast.goals.items[id].node) {
-            .number_float, .number_string => true,
-            .neg => |inner| constNumberNode(ast, inner),
-            else => false,
-        };
     }
 
     // An untyped or string-typed merge steps when it has at most one
@@ -2631,9 +2603,9 @@ pub const Compiler = struct {
         var solvables: u32 = 0;
         for (parts) |part| switch (part) {
             .bind, .placeholder => solvables += 1,
-            .expr => |id| if (!constStringNode(ast, id)) return false,
+            .expr => |id| if (!ast.constStringNode(id)) return false,
             .sub => |set_id| {
-                if (templateSubTemplate(ast, set_id)) |segments| {
+                if (ast.templateSubTemplate(set_id)) |segments| {
                     solvables += self.templateSegmentsSolvableCount(ast, segments) orelse return false;
                 } else if (templateRangeLimits(ast, set_id) != null) {
                     // A codepoint range chomps one character; a numeric
@@ -2645,10 +2617,6 @@ pub const Compiler = struct {
             else => return false,
         };
         return solvables <= 1;
-    }
-
-    fn constStringNode(ast: *const Ast, id: Ast.NodeId) bool {
-        return ast.goals.items[id].node == .string;
     }
 
     // Whether an object merge lowers to inline claim steps: every
@@ -2738,7 +2706,7 @@ pub const Compiler = struct {
         for (parts, 0..) |part, i| {
             switch (part) {
                 .expr => |node| {
-                    if (constBoolNode(ast, node)) |b| {
+                    if (ast.constBoolNode(node)) |b| {
                         if (b) static_true = true;
                     } else return null;
                 },
@@ -2763,14 +2731,6 @@ pub const Compiler = struct {
         return null;
     }
 
-    fn constBoolNode(ast: *const Ast, id: Ast.NodeId) ?bool {
-        return switch (ast.goals.items[id].node) {
-            .true => true,
-            .false => false,
-            else => null,
-        };
-    }
-
     // Whether an array merge lowers to the span-cursor scheduler: every
     // non-solvable part is a runtime array value (a bound read or an
     // evaluable expression, compared element-wise by MatchSpanVal) or a
@@ -2791,7 +2751,7 @@ pub const Compiler = struct {
             }
             switch (part) {
                 .read => {},
-                .expr => |id| if (!self.constPatternNode(ast, id) and !self.evaluableExpr(ast, id)) return false,
+                .expr => |id| if (!ast.constPatternNode(id) and !self.evaluableExpr(ast, id)) return false,
                 .sub => |set_id| if (arrayMergePartFixedLen(ast, set_id) == null) return false,
                 else => return false,
             }
@@ -2854,26 +2814,17 @@ pub const Compiler = struct {
         };
     }
 
-    // A goal node that `goalPatternConstElem` folds to a constant elem.
-    fn constPatternNode(self: *Compiler, ast: *const Ast, id: Ast.NodeId) bool {
-        return switch (ast.goals.items[id].node) {
-            .string, .number_float, .number_string, .true, .false, .null => true,
-            .neg => |inner| self.constPatternNode(ast, inner),
-            else => false,
-        };
-    }
-
     fn templatePartKind(self: *Compiler, ast: *const Ast, part: Ast.Part) Ast.TemplatePartKind {
         return switch (part) {
             .placeholder, .bind => .solvable_raw,
             .read => .value,
-            .expr => |id| if (self.constPatternNode(ast, id))
+            .expr => |id| if (ast.constPatternNode(id))
                 .literal_fold
             else if (self.evaluableExpr(ast, id))
                 .value
             else
                 .unsupported,
-            .sub => |set_id| if (templateSubTemplate(ast, set_id) != null)
+            .sub => |set_id| if (ast.templateSubTemplate(set_id) != null)
                 .splice
             else if (templateRangeLimits(ast, set_id) != null)
                 // A codepoint range compares one character in place; a
@@ -2898,25 +2849,13 @@ pub const Compiler = struct {
         };
     }
 
-    // A sub-pattern that is itself a template — a single match_template on
-    // place 0 — whose segments splice inline into the enclosing template
-    // or string merge.
-    fn templateSubTemplate(ast: *const Ast, set_id: Ast.SetId) ?[]const Ast.Segment {
-        const set = &ast.constraint_sets.items[set_id];
-        if (set.constraints.items.len != 1) return null;
-        return switch (set.constraints.items[0].kind) {
-            .match_template => |c| if (c.place == 0) c.segments.items else null,
-            else => null,
-        };
-    }
-
     // The number of solvable segments a part contributes, recursing through
     // spliced sub-templates; null rejects the enclosing template.
     fn templatePartSolvableCount(self: *Compiler, ast: *const Ast, part: Ast.Part) ?u32 {
         return switch (self.templatePartKind(ast, part)) {
             .literal_fold, .value, .char_range => 0,
             .solvable_raw, .solvable_cast => 1,
-            .splice => self.templateSegmentsSolvableCount(ast, templateSubTemplate(ast, part.sub).?),
+            .splice => self.templateSegmentsSolvableCount(ast, ast.templateSubTemplate(part.sub).?),
             .unsupported => null,
         };
     }
@@ -3075,7 +3014,7 @@ pub const Compiler = struct {
             // Rejected by repeatRangeLimitSupported.
             .local, .solve => unreachable,
             .expr => |id| {
-                if (self.constPatternNode(ast, id)) {
+                if (ast.constPatternNode(id)) {
                     const constant = try self.rangeBoundConstant(module_id, ast, id, region);
                     return .{ .kind = @intFromEnum(RangeLimitKind.const_elem), .arg = constant };
                 }
@@ -3372,7 +3311,7 @@ pub const Compiler = struct {
                     } }, step_region));
                 },
                 .eq_const, .eq_global, .bind, .eq_slot, .in_range => {
-                    const place = constraintPrimaryPlace(constraint.kind).?;
+                    const place = Ast.constraintPrimaryPlace(constraint.kind).?;
                     try self.ensureGoalPlace(module_id, constraints, places, materialized, place, step_region);
                     try self.emitLeafStep(module_id, ast, constraint.kind, placeReg(place), bind_mode, fallible, step_region);
                 },
@@ -3465,7 +3404,7 @@ pub const Compiler = struct {
                     // window. A mismatch fails the arm since no other member
                     // can carry this key. An unknown (binding) key falls
                     // through to the scanning path.
-                    const known_key = if (singleSetConstraint(ast, c.key)) |kc| switch (kc.kind) {
+                    const known_key = if (ast.singleSetConstraint(c.key)) |kc| switch (kc.kind) {
                         .eq_slot => |s| blk: {
                             try self.emitUnaryOp(.GetLocal, s.slot, step_region);
                             break :blk true;
@@ -3503,7 +3442,7 @@ pub const Compiler = struct {
                     // candidate's binds are overwritten when the loop advances,
                     // and a failed arm never reads them.
                     const key_set = &ast.constraint_sets.items[c.key];
-                    const key_bind: ?u8 = if (singleSetConstraint(ast, c.key)) |kc| switch (kc.kind) {
+                    const key_bind: ?u8 = if (ast.singleSetConstraint(c.key)) |kc| switch (kc.kind) {
                         .bind => |b| b.slot,
                         else => null,
                     } else null;
@@ -3539,7 +3478,7 @@ pub const Compiler = struct {
                         // codepoint count, and test the count operand
                         // against it.
                         .range => {
-                            const range_constraint = self.repeatRangeConstraint(ast, c.pattern.sub).?;
+                            const range_constraint = repeatRangeConstraint(ast, c.pattern.sub).?;
                             const rc = range_constraint.kind.in_range;
                             var lower_eval: ?Ast.NodeId = null;
                             var upper_eval: ?Ast.NodeId = null;
@@ -3971,7 +3910,7 @@ pub const Compiler = struct {
         };
         const vp = value_place orelse return;
         for (chunk_set.constraints.items) |constraint| {
-            const place = constraintPrimaryPlace(constraint.kind) orelse continue;
+            const place = Ast.constraintPrimaryPlace(constraint.kind) orelse continue;
             if (place != vp) continue;
             try self.emitLeafStep(module_id, ast, constraint.kind, val_dst, bind_mode, fallible, region);
         }
@@ -4034,12 +3973,6 @@ pub const Compiler = struct {
         const constant = try self.makeConstantU16(module_id, keys.dyn.elem(), region);
         self.vm.dropTempDyn();
         return constant;
-    }
-
-    fn singleSetConstraint(ast: *const Ast, set_id: Ast.SetId) ?*const Ast.Constraint {
-        const set = &ast.constraint_sets.items[set_id];
-        if (set.constraints.items.len == 0) return null;
-        return &set.constraints.items[0];
     }
 
     // Test the derived repeat count in `reg` against the count operand:
@@ -4148,7 +4081,7 @@ pub const Compiler = struct {
         if (factors.len == 1) {
             switch (factors[0]) {
                 .placeholder, .bind, .read, .sub => return self.emitRepeatCountSteps(module_id, ast, factors[0], reg, fallible, region),
-                .expr => |id| if (self.constPatternNode(ast, id)) {
+                .expr => |id| if (ast.constPatternNode(id)) {
                     return self.emitRepeatCountSteps(module_id, ast, factors[0], reg, fallible, region);
                 },
                 else => {},
@@ -4162,7 +4095,7 @@ pub const Compiler = struct {
         } else null;
         if (range_idx) |ri| {
             try self.emitRepeatScalarDivide(module_id, ast, factors, ri, solvable_index, reg, fallible, region);
-            const rc = self.repeatRangeConstraint(ast, factors[ri].sub).?.kind.in_range;
+            const rc = repeatRangeConstraint(ast, factors[ri].sub).?.kind.in_range;
             if (solvable_index) |s| {
                 var lower_eval: ?Ast.NodeId = null;
                 var upper_eval: ?Ast.NodeId = null;
@@ -4356,7 +4289,7 @@ pub const Compiler = struct {
         for (parts, 0..) |part, i| {
             if (i == step.part_index) continue;
             switch (part) {
-                .expr => |id| if (constNumberNode(ast, id)) {
+                .expr => |id| if (ast.constNumberNode(id)) {
                     const elem = try self.goalPatternConstElem(ast, id);
                     const_sum += elem.asFloat();
                 },
@@ -4373,7 +4306,7 @@ pub const Compiler = struct {
         for (parts, 0..) |part, i| {
             if (i == step.part_index) continue;
             const is_const = switch (part) {
-                .expr => |id| constNumberNode(ast, id),
+                .expr => |id| ast.constNumberNode(id),
                 else => false,
             };
             if (is_const) continue;
@@ -4945,7 +4878,7 @@ pub const Compiler = struct {
                     solvable_index.* = effs.items.len;
                     try effs.append(allocator, .{ .solvable = part });
                 },
-                .splice => try self.collectTemplateSegs(module_id, ast, templateSubTemplate(ast, part.sub).?, effs, lit, solvable_index, region),
+                .splice => try self.collectTemplateSegs(module_id, ast, ast.templateSubTemplate(part.sub).?, effs, lit, solvable_index, region),
                 .unsupported => unreachable,
             },
         };
@@ -4992,7 +4925,7 @@ pub const Compiler = struct {
                 try lit.appendSlice(allocator, bytes);
             },
             .sub => |set_id| {
-                if (templateSubTemplate(ast, set_id)) |segments| {
+                if (ast.templateSubTemplate(set_id)) |segments| {
                     try self.collectTemplateSegs(module_id, ast, segments, &effs, &lit, &solvable_index, region);
                 } else {
                     try self.flushTemplateLit(module_id, &effs, &lit, region);
@@ -5338,7 +5271,7 @@ pub const Compiler = struct {
     // not compile-time constants and return null.
     fn constLimitElem(self: *Compiler, module_id: Module.Id, ast: *const Ast, limit: Ast.Limit) Error!?Elem {
         const elem = switch (limit) {
-            .expr => |id| if (self.constPatternNode(ast, id)) try self.goalPatternConstElem(ast, id) else return null,
+            .expr => |id| if (ast.constPatternNode(id)) try self.goalPatternConstElem(ast, id) else return null,
             .global => |name| blk: {
                 const global = self.resolveGlobal(module_id, name) orelse return null;
                 if (global.isDynType(.Function)) return null;
@@ -5390,7 +5323,7 @@ pub const Compiler = struct {
             // Rejected by rangeLimitsSupported.
             .local, .solve => unreachable,
             .expr => |id| {
-                if (self.constPatternNode(ast, id)) {
+                if (ast.constPatternNode(id)) {
                     const constant = try self.rangeBoundConstant(module_id, ast, id, region);
                     try self.emitMatchBound(reg, is_upper, RangeLimitKind.const_elem, constant, fallible, region);
                 } else {
