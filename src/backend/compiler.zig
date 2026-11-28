@@ -1007,7 +1007,7 @@ pub const Compiler = struct {
                 object_claim_block = 5;
             },
             .match_template => switch (lowerings[i]) {
-                .template => |kind| if (kind == .cursor) {
+                .template => |template| if (template == .cursor) {
                     span_block = @max(span_block, 4);
                 },
                 else => {},
@@ -2072,7 +2072,7 @@ pub const Compiler = struct {
             .negated => |c| if (c.part != .local) .step else .unsupported,
             // A template lowers either to the static prefix/suffix/slice
             // layout (path A) or to the cursor-chomp path (path B).
-            .match_template => |c| if (self.templateLowering(ast, c.segments.items)) |kind| .{ .template = kind } else .unsupported,
+            .match_template => |c| if (try self.templateLowering(allocator, ast, c.segments.items)) |template| .{ .template = template } else .unsupported,
             // A search pair steps when its key sub-pattern is a shallow
             // leaf (bind, ignore, or bound-local probe) or a computed key.
             // Its value matches in a nested window, scrutinized by the found
@@ -2099,8 +2099,8 @@ pub const Compiler = struct {
             .object => if (try self.objectMergeLowering(allocator, ast, ty, parts, solvable_index)) |roles| .{ .object_claim = roles } else null,
             .string => if (self.mergeEvalSupported(ast, ty, parts, solvable_index))
                 .eval
-            else if (self.stringMergeCursorSupported(ast, ty, parts))
-                .string_cursor
+            else if (try self.stringMergeCursorLowering(allocator, ast, ty, parts)) |segs|
+                .{ .string_cursor = segs }
             else
                 null,
             .null => null,
@@ -2613,25 +2613,35 @@ pub const Compiler = struct {
     // stringify values (template semantics), but a merge part that is not
     // a string must fail, which mergeEvalSupported's runtime residual
     // already handles.
-    fn stringMergeCursorSupported(self: *Compiler, ast: *const Ast, ty: ?Ast.ValueType, parts: []const Ast.Part) bool {
-        if ((ty orelse return false) != .string) return false;
-        var solvables: u32 = 0;
+    fn stringMergeCursorLowering(
+        self: *Compiler,
+        allocator: Allocator,
+        ast: *const Ast,
+        ty: ?Ast.ValueType,
+        parts: []const Ast.Part,
+    ) error{OutOfMemory}!?[]const Ast.TemplateSeg {
+        if ((ty orelse return null) != .string) return null;
+        var segs = ArrayList(Ast.TemplateSeg).empty;
         for (parts) |part| switch (part) {
-            .bind, .placeholder => solvables += 1,
-            .expr => |id| if (!ast.constStringNode(id)) return false,
+            .bind, .placeholder => try segs.append(allocator, .{ .solvable = .{ .raw = part } }),
+            .expr => |id| if (ast.constStringNode(id)) {
+                try segs.append(allocator, .{ .constant = id });
+            } else return null,
             .sub => |set_id| {
                 if (ast.templateSubTemplate(set_id)) |segments| {
-                    solvables += self.templateSegmentsSolvableCount(ast, segments) orelse return false;
-                } else if (templateRangeLimits(ast, set_id) != null) {
+                    if (!try self.appendTemplateSegs(allocator, ast, segments, &segs)) return null;
+                } else if (templateRangeLimits(ast, set_id)) |limits| {
                     // A codepoint range chomps one character; a numeric
                     // range would cast, which is template semantics, not
                     // merge semantics.
-                    if (self.templateRangeNumeric(ast, set_id)) return false;
-                } else return false;
+                    if (templateRangeNumeric(ast, limits)) return null;
+                    try segs.append(allocator, .{ .char_range = limits });
+                } else return null;
             },
-            else => return false,
+            else => return null,
         };
-        return solvables <= 1;
+        if (templateSolvableCount(segs.items) > 1) return null;
+        return segs.items;
     }
 
     // How each part of an object merge claims members, or null when the
@@ -2830,58 +2840,79 @@ pub const Compiler = struct {
         };
     }
 
-    fn templatePartKind(self: *Compiler, ast: *const Ast, part: Ast.Part) Ast.TemplatePartKind {
+    // How one template segment part lowers to cursor-path steps.
+    const TemplatePart = union(enum) {
+        seg: Ast.TemplateSeg,
+        // A template sub-pattern: concatenation is associative, so its
+        // segments splice inline into the enclosing segment list.
+        splice: []const Ast.Segment,
+        // Rejects the whole template.
+        unsupported,
+    };
+
+    fn templatePart(self: *Compiler, ast: *const Ast, part: Ast.Part) TemplatePart {
         return switch (part) {
-            .placeholder, .bind => .solvable_raw,
-            .read => .value,
+            .placeholder, .bind => .{ .seg = .{ .solvable = .{ .raw = part } } },
+            .read => .{ .seg = .{ .value = part } },
             .expr => |id| if (ast.constPatternNode(id))
-                .literal_fold
+                .{ .seg = .{ .constant = id } }
             else if (self.evaluableExpr(ast, id))
-                .value
+                .{ .seg = .{ .value = part } }
             else
                 .unsupported,
-            .sub => |set_id| if (ast.templateSubTemplate(set_id) != null)
-                .splice
-            else if (templateRangeLimits(ast, set_id) != null)
-                // A codepoint range compares one character in place; a
-                // numeric range spans an unknown number of digits (and an
-                // optional sign), so it casts the whole substring — the
-                // solvable's byte range — to a number before the range test.
-                (if (self.templateRangeNumeric(ast, set_id)) .solvable_cast else .char_range)
-            else if (templateMergeSolvable(ast, set_id) != null)
-                .solvable_cast
-            else if (templateCastSupported(ast, set_id))
-                .solvable_cast
-            else if (self.templateRepeatSolvable(ast, set_id))
-                .solvable_cast
-            else
-                // String-typed and untyped merges are not supported.
-                .unsupported,
+            .sub => |set_id| self.templateSubPart(ast, set_id),
             // A global hole evaluates at match time (invoking a zero-arity
             // function) and compares like a bound read; a multi-arity
             // function global is rejected at emit.
-            .global => .value,
+            .global => .{ .seg = .{ .value = part } },
             .local => .unsupported,
         };
     }
 
-    // The number of solvable segments a part contributes, recursing through
-    // spliced sub-templates; null rejects the enclosing template.
-    fn templatePartSolvableCount(self: *Compiler, ast: *const Ast, part: Ast.Part) ?u32 {
-        return switch (self.templatePartKind(ast, part)) {
-            .literal_fold, .value, .char_range => 0,
-            .solvable_raw, .solvable_cast => 1,
-            .splice => self.templateSegmentsSolvableCount(ast, ast.templateSubTemplate(part.sub).?),
-            .unsupported => null,
-        };
+    fn templateSubPart(self: *Compiler, ast: *const Ast, set_id: Ast.SetId) TemplatePart {
+        if (ast.templateSubTemplate(set_id)) |segments| return .{ .splice = segments };
+        if (templateRangeLimits(ast, set_id)) |limits| {
+            // A codepoint range compares one character in place; a
+            // numeric range spans an unknown number of digits (and an
+            // optional sign), so it casts the whole substring — the
+            // solvable's byte range — to a number before the range test.
+            return .{ .seg = if (templateRangeNumeric(ast, limits))
+                .{ .solvable = .{ .range_cast = limits } }
+            else
+                .{ .char_range = limits } };
+        }
+        if (templateMergeSolvable(ast, set_id)) |step| return .{ .seg = .{ .solvable = .{ .merge_cast = .{ .set = set_id, .step = step } } } };
+        if (templateCastSupported(ast, set_id)) return .{ .seg = .{ .solvable = .{ .structural = set_id } } };
+        if (self.templateRepeatSolvable(ast, set_id)) return .{ .seg = .{ .solvable = .{ .repeat = set_id } } };
+        // String-typed and untyped merges are not supported.
+        return .unsupported;
     }
 
-    fn templateSegmentsSolvableCount(self: *Compiler, ast: *const Ast, segments: []const Ast.Segment) ?u32 {
-        var count: u32 = 0;
+    // Append the cursor-path segments of a template's segment list to
+    // segs, splicing sub-templates inline. False rejects the template.
+    fn appendTemplateSegs(
+        self: *Compiler,
+        allocator: Allocator,
+        ast: *const Ast,
+        segments: []const Ast.Segment,
+        segs: *ArrayList(Ast.TemplateSeg),
+    ) error{OutOfMemory}!bool {
         for (segments) |segment| switch (segment) {
-            .literal => {},
-            .part => |part| count += self.templatePartSolvableCount(ast, part) orelse return null,
+            .literal => |s| try segs.append(allocator, .{ .literal = s }),
+            .part => |part| switch (self.templatePart(ast, part)) {
+                .seg => |seg| try segs.append(allocator, seg),
+                .splice => |sub_segments| if (!try self.appendTemplateSegs(allocator, ast, sub_segments, segs)) return false,
+                .unsupported => return false,
+            },
         };
+        return true;
+    }
+
+    fn templateSolvableCount(segs: []const Ast.TemplateSeg) u32 {
+        var count: u32 = 0;
+        for (segs) |seg| {
+            if (seg == .solvable) count += 1;
+        }
         return count;
     }
 
@@ -2938,7 +2969,7 @@ pub const Compiler = struct {
     // The lower/upper bounds of a template character-range sub-pattern —
     // exactly one place constrained by one in_range with step-encodable
     // bounds — or null when the sub-pattern isn't a plain range.
-    fn templateRangeLimits(ast: *const Ast, set_id: Ast.SetId) ?struct { lower: Ast.Limit, upper: Ast.Limit } {
+    fn templateRangeLimits(ast: *const Ast, set_id: Ast.SetId) ?Ast.RangeLimits {
         const set = &ast.constraint_sets.items[set_id];
         if (set.places.items.len != 1) return null;
         if (set.constraints.items.len != 1) return null;
@@ -2957,26 +2988,25 @@ pub const Compiler = struct {
     // codepoint to a number before the range test; a codepoint range
     // compares the character directly. Detected from a numeric literal
     // bound; a range with only runtime-valued bounds defaults to codepoint.
-    fn templateRangeNumeric(self: *Compiler, ast: *const Ast, set_id: Ast.SetId) bool {
-        const limits = templateRangeLimits(ast, set_id) orelse return false;
-        return self.limitNumericLiteral(ast, limits.lower) or self.limitNumericLiteral(ast, limits.upper);
+    fn templateRangeNumeric(ast: *const Ast, limits: Ast.RangeLimits) bool {
+        return limitNumericLiteral(ast, limits.lower) or limitNumericLiteral(ast, limits.upper);
     }
 
-    fn limitNumericLiteral(self: *Compiler, ast: *const Ast, limit: Ast.Limit) bool {
+    fn limitNumericLiteral(ast: *const Ast, limit: Ast.Limit) bool {
         const id = switch (limit) {
             .expr => |id| id,
             else => return false,
         };
         return switch (ast.goals.items[id].node) {
             .number_float, .number_string => true,
-            .neg => |inner| self.limitNumericLiteral(ast, .{ .expr = inner }),
+            .neg => |inner| limitNumericLiteral(ast, .{ .expr = inner }),
             else => false,
         };
     }
 
     // Whether a template destructure lowers to inline steps, and by which
     // strategy. Null rejects the template.
-    fn templateLowering(self: *Compiler, ast: *const Ast, segments: []const Ast.Segment) ?Ast.TemplateKind {
+    fn templateLowering(self: *Compiler, allocator: Allocator, ast: *const Ast, segments: []const Ast.Segment) error{OutOfMemory}!?Ast.TemplateLowering {
         // Path A: the static layout — only literals plus exactly one
         // bind/placeholder, within the 255-byte literal cap.
         var specials: u32 = 0;
@@ -2993,9 +3023,10 @@ pub const Compiler = struct {
 
         // Path B: every segment (through spliced sub-templates) must be a
         // fixed step or the single solvable.
-        const solvable_count = self.templateSegmentsSolvableCount(ast, segments) orelse return null;
-        if (solvable_count > 1) return null;
-        return .cursor;
+        var segs = ArrayList(Ast.TemplateSeg).empty;
+        if (!try self.appendTemplateSegs(allocator, ast, segments, &segs)) return null;
+        if (templateSolvableCount(segs.items) > 1) return null;
+        return .{ .cursor = segs.items };
     }
 
     const RangeDescriptor = struct { kind: u8, arg: u16 };
@@ -3355,10 +3386,10 @@ pub const Compiler = struct {
                     const reg = placeReg(c.place);
                     switch (lowering.template) {
                         .static => try self.emitTemplateStatic(module_id, c.segments.items, reg, dead_reg, fallible, step_region),
-                        .cursor => try self.emitTemplateCursor(
+                        .cursor => |segs| try self.emitTemplateCursor(
                             module_id,
                             ast,
-                            c.segments.items,
+                            segs,
                             reg,
                             .{ .front = span_front, .end = span_end, .rest = span_rest, .char = span_char },
                             dead_reg,
@@ -3396,10 +3427,10 @@ pub const Compiler = struct {
                             step_region,
                         ),
                         .eval => try self.emitMergeEvalSolve(module_id, ast, c.parts.items, c.solvable_index, reg, dead_reg, fallible, step_region),
-                        .string_cursor => try self.emitStringMergeCursor(
+                        .string_cursor => |segs| try self.emitTemplateCursor(
                             module_id,
                             ast,
-                            c.parts.items,
+                            segs,
                             reg,
                             .{ .front = span_front, .end = span_end, .rest = span_rest, .char = span_char },
                             dead_reg,
@@ -4813,22 +4844,24 @@ pub const Compiler = struct {
         lit: u16,
         // An evaluated value segment: a bound read or a call.
         value: Ast.Part,
-        // A character-range segment: the sub-set holding the in_range.
-        char_range: Ast.SetId,
-        // The one bind/placeholder solvable.
-        solvable: Ast.Part,
+        // A character-range segment.
+        char_range: Ast.RangeLimits,
+        // The one solvable.
+        solvable: Ast.TemplateSolvable,
     };
 
-    // Path B: cursor-register chomping. `front`/`end` cursors bound each
-    // segment; before-segments chomp the front forward, after-segments the
-    // end backward (reverse order), and the gap between them is the
-    // solvable's raw substring (or the whole coverage check when there is
-    // no solvable). Parity with matchStringTemplate.
+    // Path B: cursor-register chomping, for templates and string-typed
+    // merges. Constants fold into adjacent literal runs (interned
+    // eagerly); `front`/`end` cursors bound each segment; before-segments
+    // chomp the front forward, after-segments the end backward (reverse
+    // order), and the gap between them is the solvable's raw substring (or
+    // the whole coverage check when there is no solvable). Parity with
+    // matchStringTemplate.
     fn emitTemplateCursor(
         self: *Compiler,
         module_id: Module.Id,
         ast: *const Ast,
-        segments: []const Ast.Segment,
+        segs: []const Ast.TemplateSeg,
         reg: u8,
         regs: TemplateRegs,
         dead_reg: u8,
@@ -4849,103 +4882,27 @@ pub const Compiler = struct {
         defer lit.deinit(allocator);
         var solvable_index: ?usize = null;
 
-        try self.collectTemplateSegs(module_id, ast, segments, &effs, &lit, &solvable_index, region);
-        try self.flushTemplateLit(module_id, &effs, &lit, region);
-        try self.emitCursorSegs(module_id, ast, effs.items, solvable_index, reg, regs, dead_reg, fallible, region);
-    }
-
-    // Normalize segments: fold constants into adjacent literal runs
-    // (interned eagerly), splice sub-templates inline, and classify the
-    // rest. Adjacent literal bytes accumulate in `lit` across splice
-    // boundaries; the caller flushes the final run.
-    fn collectTemplateSegs(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
-        segments: []const Ast.Segment,
-        effs: *ArrayList(EffSeg),
-        lit: *ArrayList(u8),
-        solvable_index: *?usize,
-        region: Region,
-    ) Error!void {
-        const allocator = self.vm.allocator;
-        for (segments) |segment| switch (segment) {
+        for (segs) |seg| switch (seg) {
             .literal => |s| try lit.appendSlice(allocator, s),
-            .part => |part| switch (self.templatePartKind(ast, part)) {
-                .literal_fold => {
-                    const elem = try self.goalPatternConstElem(ast, part.expr);
-                    const str = try elem.toString(self.vm);
-                    const bytes = (try str.stringBytes(self.vm)).?;
-                    try lit.appendSlice(allocator, bytes);
-                },
-                .value => {
-                    try self.flushTemplateLit(module_id, effs, lit, region);
-                    try effs.append(allocator, .{ .value = part });
-                },
-                .char_range => {
-                    try self.flushTemplateLit(module_id, effs, lit, region);
-                    try effs.append(allocator, .{ .char_range = part.sub });
-                },
-                .solvable_raw, .solvable_cast => {
-                    try self.flushTemplateLit(module_id, effs, lit, region);
-                    solvable_index.* = effs.items.len;
-                    try effs.append(allocator, .{ .solvable = part });
-                },
-                .splice => try self.collectTemplateSegs(module_id, ast, ast.templateSubTemplate(part.sub).?, effs, lit, solvable_index, region),
-                .unsupported => unreachable,
-            },
-        };
-    }
-
-    // A string-typed merge on the cursor path: the parts normalize to the
-    // same segment list a template produces — string constants fold to
-    // literal runs, sub-templates splice, codepoint ranges chomp one
-    // character — and the single solvable takes the residual span.
-    fn emitStringMergeCursor(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
-        parts: []const Ast.Part,
-        reg: u8,
-        regs: TemplateRegs,
-        dead_reg: u8,
-        fallible: *bool,
-        region: Region,
-    ) Error!void {
-        const allocator = self.vm.allocator;
-
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
-            .op = .MatchType,
-            .byte1 = reg,
-            .byte2 = 2,
-        } }, region));
-
-        var effs = ArrayList(EffSeg).empty;
-        defer effs.deinit(allocator);
-        var lit = ArrayList(u8).empty;
-        defer lit.deinit(allocator);
-        var solvable_index: ?usize = null;
-
-        for (parts) |part| switch (part) {
-            .bind, .placeholder => {
-                try self.flushTemplateLit(module_id, &effs, &lit, region);
-                solvable_index = effs.items.len;
-                try effs.append(allocator, .{ .solvable = part });
-            },
-            .expr => |id| {
+            .constant => |id| {
                 const elem = try self.goalPatternConstElem(ast, id);
-                const bytes = (try elem.stringBytes(self.vm)).?;
+                const str = try elem.toString(self.vm);
+                const bytes = (try str.stringBytes(self.vm)).?;
                 try lit.appendSlice(allocator, bytes);
             },
-            .sub => |set_id| {
-                if (ast.templateSubTemplate(set_id)) |segments| {
-                    try self.collectTemplateSegs(module_id, ast, segments, &effs, &lit, &solvable_index, region);
-                } else {
-                    try self.flushTemplateLit(module_id, &effs, &lit, region);
-                    try effs.append(allocator, .{ .char_range = set_id });
-                }
+            .value => |part| {
+                try self.flushTemplateLit(module_id, &effs, &lit, region);
+                try effs.append(allocator, .{ .value = part });
             },
-            else => unreachable,
+            .char_range => |limits| {
+                try self.flushTemplateLit(module_id, &effs, &lit, region);
+                try effs.append(allocator, .{ .char_range = limits });
+            },
+            .solvable => |solvable| {
+                try self.flushTemplateLit(module_id, &effs, &lit, region);
+                solvable_index = effs.items.len;
+                try effs.append(allocator, .{ .solvable = solvable });
+            },
         };
         try self.flushTemplateLit(module_id, &effs, &lit, region);
         try self.emitCursorSegs(module_id, ast, effs.items, solvable_index, reg, regs, dead_reg, fallible, region);
@@ -4973,9 +4930,8 @@ pub const Compiler = struct {
         // rest — so skip MatchSpanInit/MatchSpanRest and act on reg directly.
         if (solvable_index != null and solvable_index.? == 0 and effs.len == 1) {
             switch (effs[0].solvable) {
-                .bind, .placeholder => try self.emitLeftoverPart(effs[0].solvable, reg, fallible, region),
-                .sub => |set_id| try self.emitTemplateSubCast(module_id, ast, set_id, reg, regs.rest, dead_reg, fallible, region),
-                else => unreachable,
+                .raw => |part| try self.emitLeftoverPart(part, reg, fallible, region),
+                else => |cast| try self.emitTemplateSubCast(module_id, ast, cast, reg, regs.rest, dead_reg, fallible, region),
             }
             return;
         }
@@ -5003,26 +4959,28 @@ pub const Compiler = struct {
             }
 
             switch (effs[si].solvable) {
-                .bind => |ls| {
-                    try self.emitTemplateRest(reg, regs, region);
-                    _ = try self.ir().push(allocator, .{ .match_bytes = .{
-                        .op = .MatchBind,
-                        .byte1 = ls.slot,
-                        .byte2 = regs.rest,
-                    } }, region);
+                .raw => |part| switch (part) {
+                    .bind => |ls| {
+                        try self.emitTemplateRest(reg, regs, region);
+                        _ = try self.ir().push(allocator, .{ .match_bytes = .{
+                            .op = .MatchBind,
+                            .byte1 = ls.slot,
+                            .byte2 = regs.rest,
+                        } }, region);
+                    },
+                    // A placeholder absorbs the gap between the cursors; no
+                    // step needed.
+                    .placeholder => {},
+                    else => unreachable,
                 },
-                // A placeholder absorbs the gap between the cursors; no
-                // step needed.
-                .placeholder => {},
                 // A merge or structural cast solvable: take the raw
                 // substring, cast it in place, and run the residual (a
                 // merge residual, or a child window for a structural cast)
                 // against it.
-                .sub => |set_id| {
+                else => |cast| {
                     try self.emitTemplateRest(reg, regs, region);
-                    try self.emitTemplateSubCast(module_id, ast, set_id, regs.rest, regs.rest, dead_reg, fallible, region);
+                    try self.emitTemplateSubCast(module_id, ast, cast, regs.rest, regs.rest, dead_reg, fallible, region);
                 },
-                else => unreachable,
             }
         } else {
             // No solvable: the fixed segments must cover the whole string.
@@ -5042,21 +5000,19 @@ pub const Compiler = struct {
         self: *Compiler,
         module_id: Module.Id,
         ast: *const Ast,
-        set_id: Ast.SetId,
+        cast: Ast.TemplateSolvable,
         cast_src: u8,
         cast_dst: u8,
         dead_reg: u8,
         fallible: *bool,
         region: Region,
     ) Error!void {
-        if (templateRangeLimits(ast, set_id) != null) {
-            try self.emitTemplateRangeCast(module_id, ast, set_id, cast_src, cast_dst, fallible, region);
-        } else if (templateMergeSolvable(ast, set_id) != null) {
-            try self.emitTemplateCast(module_id, ast, set_id, cast_src, cast_dst, dead_reg, fallible, region);
-        } else if (self.templateRepeatSolvable(ast, set_id)) {
-            try self.emitTemplateRepeat(module_id, ast, set_id, cast_src, fallible, region);
-        } else {
-            try self.emitTemplateStructuralCast(module_id, ast, set_id, cast_src, cast_dst, fallible, region);
+        switch (cast) {
+            .raw => unreachable,
+            .range_cast => |limits| try self.emitTemplateRangeCast(module_id, ast, limits, cast_src, cast_dst, fallible, region),
+            .merge_cast => |m| try self.emitTemplateCast(module_id, ast, m.set, m.step, cast_src, cast_dst, dead_reg, fallible, region),
+            .repeat => |set_id| try self.emitTemplateRepeat(module_id, ast, set_id, cast_src, fallible, region),
+            .structural => |set_id| try self.emitTemplateStructuralCast(module_id, ast, set_id, cast_src, cast_dst, fallible, region),
         }
     }
 
@@ -5090,7 +5046,7 @@ pub const Compiler = struct {
         self: *Compiler,
         module_id: Module.Id,
         ast: *const Ast,
-        set_id: Ast.SetId,
+        limits: Ast.RangeLimits,
         cast_src: u8,
         cast_dst: u8,
         fallible: *bool,
@@ -5101,7 +5057,6 @@ pub const Compiler = struct {
             .src = cast_src,
             .ty = .number,
         } }, region));
-        const limits = templateRangeLimits(ast, set_id).?;
         try self.emitInRangeStep(module_id, ast, cast_dst, limits.lower, limits.upper, fallible, region);
     }
 
@@ -5143,6 +5098,7 @@ pub const Compiler = struct {
         module_id: Module.Id,
         ast: *const Ast,
         set_id: Ast.SetId,
+        step: Ast.MergeStep,
         cast_src: u8,
         cast_dst: u8,
         dead_reg: u8,
@@ -5152,7 +5108,6 @@ pub const Compiler = struct {
         const allocator = self.vm.allocator;
         const set = &ast.constraint_sets.items[set_id];
         const merge = set.constraints.items[0].kind.solve_merge;
-        const step = templateMergeSolvable(ast, set_id).?;
         const cast_ty: MatchCastKind = switch (step) {
             .number => .number,
             .boolean => .boolean,
@@ -5226,7 +5181,7 @@ pub const Compiler = struct {
                     .back = back_byte,
                 } }, region));
             },
-            .char_range => |set_id| {
+            .char_range => |limits| {
                 self.markFallible(fallible, try self.ir().push(allocator, .{ .match_str_char = .{
                     .op = .MatchStrChar,
                     .dst = regs.char,
@@ -5238,7 +5193,6 @@ pub const Compiler = struct {
                 // A codepoint range compares the decoded character directly;
                 // numeric ranges take the whole-substring cast path
                 // (emitTemplateRangeCast), not this per-codepoint one.
-                const limits = templateRangeLimits(ast, set_id).?;
                 try self.emitInRangeStep(module_id, ast, regs.char, limits.lower, limits.upper, fallible, region);
             },
             .solvable => unreachable,
