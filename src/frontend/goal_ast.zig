@@ -317,6 +317,8 @@ pub const Limit = union(enum) {
 pub const Constraint = struct {
     kind: Kind,
     region: Region,
+    // Chosen by the lowering pass once the ast is bound.
+    lowering: Lowering = .unclassified,
 
     // Semantically a set: execution order is an analysis result, not an
     // IR property. Only eval_eq order relative to other eval_eq
@@ -477,6 +479,8 @@ pub fn constraintPrimaryPlace(kind: Constraint.Kind) ?PlaceId {
 // window (constraintLowerings) and read by the window layout and the
 // emitters.
 pub const Lowering = union(enum) {
+    // Not yet chosen.
+    unclassified,
     step,
     template: TemplateLowering,
     merge: MergeLowering,
