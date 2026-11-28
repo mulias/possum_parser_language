@@ -498,7 +498,69 @@ pub const ClaimShape = struct {
     count: ?RepeatCount,
 };
 
-pub const MergeLowering = enum { number, boolean, array_span, object_claim, eval, string_cursor };
+pub const MergeLowering = union(enum) {
+    number: NumMergeStep,
+    boolean: BoolMergeStep,
+    // One role per merge part, in part order.
+    array_span: []const ArrayMergePart,
+    object_claim: []const ObjectMergePart,
+    eval,
+    string_cursor,
+};
+
+pub const MergeStep = union(enum) {
+    number: NumMergeStep,
+    boolean: BoolMergeStep,
+};
+
+pub const NumMergeStep = struct {
+    part_index: usize,
+    negate: bool,
+    // bind/read/placeholder take the residual into a slot; sub feeds it
+    // as the scrutinee of a nested structural sub-pattern (a repeat or
+    // range) matched in a child window.
+    kind: enum { bind, read, placeholder, sub },
+    slot: u8,
+    // The sub-pattern's constraint set, valid only when kind == .sub.
+    sub_set: SetId,
+    // A non-leftover part evaluates at match time (a bound read,
+    // global, or call) rather than folding to a compile-time constant,
+    // so the residual subtracts it with a MatchSubtractEval step.
+    has_runtime_part: bool,
+};
+
+pub const BoolMergeStep = struct {
+    part_index: usize,
+    kind: enum { bind, read, placeholder },
+    slot: u8,
+    // The logical OR of every literal-bool part but the leftover.
+    static_true: bool,
+};
+
+// How an array-merge part matches on the span cursor.
+pub const ArrayMergePart = union(enum) {
+    // A runtime array value compared element-wise at the cursor.
+    value,
+    // A fixed-length structural array of this many elements, sliced at
+    // the cursor and matched in a child window. An empty one slices
+    // nothing.
+    chunk: u8,
+    // The bind or placeholder taking the residual span.
+    solvable,
+};
+
+// How an object-merge part claims members.
+pub const ObjectMergePart = union(enum) {
+    // A runtime object value claimed whole.
+    value,
+    // A constrained-pair object claimed by one repeat group.
+    group,
+    // An object repeat claiming count-many groups of its chunk. The count
+    // is a known product of the factors.
+    repeat: struct { chunk: SetId, pair_len: u8, count_factors: []const Part },
+    // The bind or placeholder taking the unclaimed rest.
+    solvable,
+};
 
 pub const RepeatShape = union(enum) {
     value: RepeatCount,

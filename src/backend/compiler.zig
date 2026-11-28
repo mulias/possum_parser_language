@@ -1,5 +1,6 @@
 const ArrayList = std.ArrayListUnmanaged;
 const AutoHashMap = std.AutoHashMapUnmanaged;
+const Allocator = std.mem.Allocator;
 const runtime = @import("../runtime.zig");
 const ChunkError = runtime.ChunkError;
 const Elem = runtime.Elem;
@@ -971,7 +972,7 @@ pub const Compiler = struct {
         width: u8,
     };
 
-    fn windowLayout(ast: *const Ast, places: []const Ast.PlaceDef, constraints: []const Ast.Constraint, lowerings: []const Ast.Lowering) error{ UnsupportedPattern, PatternTooLarge }!WindowLayout {
+    fn windowLayout(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint, lowerings: []const Ast.Lowering) error{ UnsupportedPattern, PatternTooLarge }!WindowLayout {
         var search_groups: u32 = 0;
         var repeat_block: u32 = 0;
         var span_block: u32 = 0;
@@ -1011,9 +1012,9 @@ pub const Compiler = struct {
                 },
                 else => {},
             },
-            .solve_merge => |c| switch (lowerings[i]) {
+            .solve_merge => switch (lowerings[i]) {
                 .merge => |merge| switch (merge) {
-                    .array_span => span_block = @max(span_block, @as(u32, if (arrayMergeHasStructural(ast, c.parts.items, c.solvable_index)) 4 else 3)),
+                    .array_span => |roles| span_block = @max(span_block, @as(u32, if (arrayMergeNeedsChunk(roles)) 4 else 3)),
                     .object_claim => object_claim_block = 5,
                     .string_cursor => span_block = @max(span_block, 4),
                     .number, .boolean, .eval => {},
@@ -1049,6 +1050,17 @@ pub const Compiler = struct {
             },
             .width = @intCast(width),
         };
+    }
+
+    // Whether an array merge has a non-empty structural part, which needs
+    // the chunk register (the fourth span-block slot) to materialize the
+    // MatchSpanChunk slice for its child window.
+    fn arrayMergeNeedsChunk(roles: []const Ast.ArrayMergePart) bool {
+        for (roles) |role| switch (role) {
+            .chunk => |len| if (len > 0) return true,
+            else => {},
+        };
+        return false;
     }
 
     fn writeGoal(self: *Compiler, module_id: Module.Id, ast: *const Ast, id: Ast.NodeId) Error!void {
@@ -2030,9 +2042,11 @@ pub const Compiler = struct {
         try self.writeMatchSteps(module_id, ast, match.places.items, arm.constraints.items, .input, region);
     }
 
-    fn constraintLowerings(self: *Compiler, ast: *const Ast, constraints: []const Ast.Constraint) error{OutOfMemory}![]Ast.Lowering {
-        const lowerings = try self.vm.allocator.alloc(Ast.Lowering, constraints.len);
-        for (constraints, lowerings) |constraint, *lowering| lowering.* = self.constraintLowering(ast, constraint);
+    // The lowerings and their payloads are allocated in `allocator`, which
+    // the caller frees as a whole.
+    fn constraintLowerings(self: *Compiler, allocator: Allocator, ast: *const Ast, constraints: []const Ast.Constraint) error{OutOfMemory}![]Ast.Lowering {
+        const lowerings = try allocator.alloc(Ast.Lowering, constraints.len);
+        for (constraints, lowerings) |constraint, *lowering| lowering.* = try self.constraintLowering(allocator, ast, constraint);
         // Only one claimer may share the claim register block per window.
         if (!singleClaimer(constraints, lowerings)) {
             for (constraints, lowerings) |constraint, *lowering| switch (constraint.kind) {
@@ -2043,7 +2057,7 @@ pub const Compiler = struct {
         return lowerings;
     }
 
-    fn constraintLowering(self: *Compiler, ast: *const Ast, constraint: Ast.Constraint) Ast.Lowering {
+    fn constraintLowering(self: *Compiler, allocator: Allocator, ast: *const Ast, constraint: Ast.Constraint) error{OutOfMemory}!Ast.Lowering {
         return switch (constraint.kind) {
             .is_type => .step,
             .len_eq, .len_min, .keys_exact, .keys_min => .step,
@@ -2066,7 +2080,7 @@ pub const Compiler = struct {
             // key probes its member directly; an unbound key scans; either
             // way the value's window is the same.
             .search_key => |c| if (searchKeySupported(ast, c.key)) .step else .unsupported,
-            .solve_merge => |c| if (self.mergeLowering(ast, c.ty, c.parts.items, c.solvable_index)) |merge| .{ .merge = merge } else .unsupported,
+            .solve_merge => |c| if (try self.mergeLowering(allocator, ast, c.ty, c.parts.items, c.solvable_index)) |merge| .{ .merge = merge } else .unsupported,
             .solve_repeat => |c| if (self.repeatShape(ast, c.pattern, c.count_factors.items, c.solvable_index)) |shape| .{ .repeat = shape } else .unsupported,
             .claim_members => |c| if (self.claimMembersLowering(ast, c)) |shape| .{ .claim = shape } else .unsupported,
             .local => .unsupported,
@@ -2076,13 +2090,13 @@ pub const Compiler = struct {
     // The merge's static type picks its emitter; an untyped merge takes the
     // runtime-typed residual, and a string merge prefers it over the span
     // cursor.
-    fn mergeLowering(self: *Compiler, ast: *const Ast, ty: ?Ast.ValueType, parts: []const Ast.Part, solvable_index: ?u32) ?Ast.MergeLowering {
+    fn mergeLowering(self: *Compiler, allocator: Allocator, ast: *const Ast, ty: ?Ast.ValueType, parts: []const Ast.Part, solvable_index: ?u32) error{OutOfMemory}!?Ast.MergeLowering {
         const merge_ty = ty orelse return if (self.mergeEvalSupported(ast, ty, parts, solvable_index)) .eval else null;
         return switch (merge_ty) {
-            .number => if (classifyNumMergeStep(ast, ty, parts) != null) .number else null,
-            .boolean => if (self.classifyBoolMergeStep(ast, ty, parts) != null) .boolean else null,
-            .array => if (self.arrayMergeSupported(ast, ty, parts, solvable_index)) .array_span else null,
-            .object => if (self.objectMergeSupported(ast, ty, parts, solvable_index)) .object_claim else null,
+            .number => if (classifyNumMergeStep(ast, ty, parts)) |step| .{ .number = step } else null,
+            .boolean => if (classifyBoolMergeStep(ast, ty, parts)) |step| .{ .boolean = step } else null,
+            .array => if (try self.arrayMergeLowering(allocator, ast, ty, parts, solvable_index)) |roles| .{ .array_span = roles } else null,
+            .object => if (try self.objectMergeLowering(allocator, ast, ty, parts, solvable_index)) |roles| .{ .object_claim = roles } else null,
             .string => if (self.mergeEvalSupported(ast, ty, parts, solvable_index))
                 .eval
             else if (self.stringMergeCursorSupported(ast, ty, parts))
@@ -2462,22 +2476,6 @@ pub const Compiler = struct {
         return set.constraints.items[0].kind != .eq_const;
     }
 
-    const NumMergeStep = struct {
-        part_index: usize,
-        negate: bool,
-        // bind/read/placeholder take the residual into a slot; sub feeds it
-        // as the scrutinee of a nested structural sub-pattern (a repeat or
-        // range) matched in a child window.
-        kind: enum { bind, read, placeholder, sub },
-        slot: u8,
-        // The sub-pattern's constraint set, valid only when kind == .sub.
-        sub_set: Ast.SetId,
-        // A non-leftover part evaluates at match time (a bound read,
-        // global, or call) rather than folding to a compile-time constant,
-        // so the residual subtracts it with a MatchSubtractEval step.
-        has_runtime_part: bool,
-    };
-
     // A number merge steps when exactly one part is the leftover — a bind,
     // bound read, or placeholder, possibly under negations — and every
     // other part is a value the residual subtracts: a constant number
@@ -2489,9 +2487,9 @@ pub const Compiler = struct {
         ast: *const Ast,
         ty: ?Ast.ValueType,
         parts: []const Ast.Part,
-    ) ?NumMergeStep {
+    ) ?Ast.NumMergeStep {
         if ((ty orelse return null) != .number) return null;
-        var found: ?NumMergeStep = null;
+        var found: ?Ast.NumMergeStep = null;
         var has_runtime = false;
         for (parts, 0..) |part, i| {
             // A structural sub-pattern part (anything but the single-negated
@@ -2636,33 +2634,49 @@ pub const Compiler = struct {
         return solvables <= 1;
     }
 
-    // Whether an object merge lowers to inline claim steps: every
-    // non-solvable part is either a structural object whose set has the
-    // constrained-pair repeat shape (its members probed and claimed one at
-    // a time by the repeat-group steps) or a runtime object value (a bound
-    // read, module global, or evaluable expression, claimed whole by
-    // MatchClaimObject), and the solvable part, if any, is a bind or
-    // placeholder taking the unclaimed rest. A sub set holding a single
-    // object repeat (objectMergeRepeatPart) is also accepted.
-    fn objectMergeSupported(self: *Compiler, ast: *const Ast, ty: ?Ast.ValueType, parts: []const Ast.Part, solvable_index: ?u32) bool {
-        if ((ty orelse return false) != .object) return false;
-        for (parts, 0..) |part, i| {
+    // How each part of an object merge claims members, or null when the
+    // merge does not lower to inline claim steps: every non-solvable part
+    // is either a structural object whose set has the constrained-pair
+    // repeat shape (its members probed and claimed one at a time by the
+    // repeat-group steps) or a runtime object value (a bound read, module
+    // global, or evaluable expression, claimed whole by MatchClaimObject),
+    // and the solvable part, if any, is a bind or placeholder taking the
+    // unclaimed rest. A sub set holding a single object repeat
+    // (objectMergeRepeatPart) is also accepted.
+    fn objectMergeLowering(
+        self: *Compiler,
+        allocator: Allocator,
+        ast: *const Ast,
+        ty: ?Ast.ValueType,
+        parts: []const Ast.Part,
+        solvable_index: ?u32,
+    ) error{OutOfMemory}!?[]const Ast.ObjectMergePart {
+        if ((ty orelse return null) != .object) return null;
+        const roles = try allocator.alloc(Ast.ObjectMergePart, parts.len);
+        for (parts, roles, 0..) |part, *role, i| {
             if (solvable_index != null and solvable_index.? == i) {
                 switch (part) {
-                    .bind, .placeholder => {},
-                    else => return false,
+                    .bind, .placeholder => role.* = .solvable,
+                    else => return null,
                 }
                 continue;
             }
-            switch (part) {
-                .read, .global => {},
-                .expr => |id| if (!self.evaluableExpr(ast, id)) return false,
-                .sub => |set_id| if (repeatObjectSearchLen(ast, set_id) == null and
-                    self.objectMergeRepeatPart(ast, set_id) == null) return false,
-                else => return false,
-            }
+            role.* = switch (part) {
+                .read, .global => .value,
+                .expr => |id| if (self.evaluableExpr(ast, id)) .value else return null,
+                .sub => |set_id| if (self.objectMergeRepeatPart(ast, set_id)) |repeat_constraint| blk: {
+                    const r = repeat_constraint.kind.solve_repeat;
+                    const chunk = r.pattern.sub;
+                    break :blk .{ .repeat = .{
+                        .chunk = chunk,
+                        .pair_len = repeatObjectLen(ast, chunk) orelse repeatObjectSearchLen(ast, chunk).?,
+                        .count_factors = r.count_factors.items,
+                    } };
+                } else if (repeatObjectSearchLen(ast, set_id) != null) .group else return null,
+                else => return null,
+            };
         }
-        return true;
+        return roles;
     }
 
     // A merge part that is itself an object repeat: a sub set holding a
@@ -2697,29 +2711,19 @@ pub const Compiler = struct {
         };
     }
 
-    const BoolMergeStep = struct {
-        part_index: usize,
-        kind: enum { bind, read, placeholder },
-        slot: u8,
-        // The logical OR of every literal-bool part but the leftover.
-        static_true: bool,
-    };
-
     // A boolean merge steps when every part but one is a literal `true` or
     // `false` and the leftover is a bind, bound read, or placeholder.
     // Booleans merge by OR, so the leftover claims the residual
     // `scrutinee AND NOT static` (parts to its left claim first). Evaluated
     // parts, globals, and second unknowns are not supported.
     fn classifyBoolMergeStep(
-        self: *Compiler,
         ast: *const Ast,
         ty: ?Ast.ValueType,
         parts: []const Ast.Part,
-    ) ?BoolMergeStep {
-        _ = self;
+    ) ?Ast.BoolMergeStep {
         if ((ty orelse return null) != .boolean) return null;
         var static_true = false;
-        var found: ?BoolMergeStep = null;
+        var found: ?Ast.BoolMergeStep = null;
         for (parts, 0..) |part, i| {
             switch (part) {
                 .expr => |node| {
@@ -2748,7 +2752,8 @@ pub const Compiler = struct {
         return null;
     }
 
-    // Whether an array merge lowers to the span-cursor scheduler: every
+    // How each part of an array merge matches on the span-cursor
+    // scheduler, or null when the merge does not lower to it: every
     // non-solvable part is a runtime array value (a bound read or an
     // evaluable expression, compared element-wise by MatchSpanVal) or a
     // fixed-length structural array (an empty base chomps nothing; a
@@ -2756,24 +2761,32 @@ pub const Compiler = struct {
     // rejects an unsupported interior), and the single solvable part is a bind or
     // placeholder taking the residual span. Untyped merges keep the plan
     // path.
-    fn arrayMergeSupported(self: *Compiler, ast: *const Ast, ty: ?Ast.ValueType, parts: []const Ast.Part, solvable_index: ?u32) bool {
-        if ((ty orelse return false) != .array) return false;
-        for (parts, 0..) |part, i| {
+    fn arrayMergeLowering(
+        self: *Compiler,
+        allocator: Allocator,
+        ast: *const Ast,
+        ty: ?Ast.ValueType,
+        parts: []const Ast.Part,
+        solvable_index: ?u32,
+    ) error{OutOfMemory}!?[]const Ast.ArrayMergePart {
+        if ((ty orelse return null) != .array) return null;
+        const roles = try allocator.alloc(Ast.ArrayMergePart, parts.len);
+        for (parts, roles, 0..) |part, *role, i| {
             if (solvable_index != null and solvable_index.? == i) {
                 switch (part) {
-                    .bind, .placeholder => {},
-                    else => return false,
+                    .bind, .placeholder => role.* = .solvable,
+                    else => return null,
                 }
                 continue;
             }
-            switch (part) {
-                .read => {},
-                .expr => |id| if (!ast.constPatternNode(id) and !self.evaluableExpr(ast, id)) return false,
-                .sub => |set_id| if (arrayMergePartFixedLen(ast, set_id) == null) return false,
-                else => return false,
-            }
+            role.* = switch (part) {
+                .read => .value,
+                .expr => |id| if (ast.constPatternNode(id) or self.evaluableExpr(ast, id)) .value else return null,
+                .sub => |set_id| .{ .chunk = arrayMergePartFixedLen(ast, set_id) orelse return null },
+                else => return null,
+            };
         }
-        return true;
+        return roles;
     }
 
     // A fixed-length structural array merge part's element count, read from
@@ -2793,20 +2806,6 @@ pub const Compiler = struct {
             else => {},
         };
         return if (typed) len else null;
-    }
-
-    // Whether an array merge has a non-empty structural part, which needs
-    // the chunk register (the fourth span-block slot) to materialize the
-    // MatchSpanChunk slice for its child window.
-    fn arrayMergeHasStructural(ast: *const Ast, parts: []const Ast.Part, solvable_index: ?u32) bool {
-        for (parts, 0..) |part, i| {
-            if (solvable_index != null and solvable_index.? == i) continue;
-            switch (part) {
-                .sub => |set_id| if ((arrayMergePartFixedLen(ast, set_id) orelse 0) > 0) return true,
-                else => {},
-            }
-        }
-        return false;
     }
 
     // A pattern constant folded for step comparison: numbers fold to
@@ -2849,7 +2848,7 @@ pub const Compiler = struct {
                 // optional sign), so it casts the whole substring — the
                 // solvable's byte range — to a number before the range test.
                 (if (self.templateRangeNumeric(ast, set_id)) .solvable_cast else .char_range)
-            else if (self.templateMergeSolvable(ast, set_id) != null)
+            else if (templateMergeSolvable(ast, set_id) != null)
                 .solvable_cast
             else if (templateCastSupported(ast, set_id))
                 .solvable_cast
@@ -2889,14 +2888,14 @@ pub const Compiler = struct {
     // Whether a template solvable sub-pattern is a number or boolean merge
     // castable to inline steps — a single solve_merge on place 0 accepted
     // by the merge-step classifier. Structural and untyped merges are null.
-    fn templateMergeSolvable(self: *Compiler, ast: *const Ast, set_id: Ast.SetId) ?enum { number, boolean } {
+    fn templateMergeSolvable(ast: *const Ast, set_id: Ast.SetId) ?Ast.MergeStep {
         const set = &ast.constraint_sets.items[set_id];
         if (set.places.items.len != 1) return null;
         if (set.constraints.items.len != 1) return null;
         switch (set.constraints.items[0].kind) {
             .solve_merge => |c| {
-                if (classifyNumMergeStep(ast, c.ty, c.parts.items) != null) return .number;
-                if (self.classifyBoolMergeStep(ast, c.ty, c.parts.items) != null) return .boolean;
+                if (classifyNumMergeStep(ast, c.ty, c.parts.items)) |step| return .{ .number = step };
+                if (classifyBoolMergeStep(ast, c.ty, c.parts.items)) |step| return .{ .boolean = step };
                 return null;
             },
             else => return null,
@@ -3121,10 +3120,11 @@ pub const Compiler = struct {
         region: Region,
     ) Error!void {
         const allocator = self.vm.allocator;
-        const lowerings = try self.constraintLowerings(ast, constraints);
-        defer allocator.free(lowerings);
+        var lowering_arena = std.heap.ArenaAllocator.init(allocator);
+        defer lowering_arena.deinit();
+        const lowerings = try self.constraintLowerings(lowering_arena.allocator(), ast, constraints);
         // Match scratch is addressed relative to the per-match window.
-        const layout = windowLayout(ast, places, constraints, lowerings) catch |err| switch (err) {
+        const layout = windowLayout(places, constraints, lowerings) catch |err| switch (err) {
             error.UnsupportedPattern => return self.rejectUnsupported(module_id, constraints, region),
             error.PatternTooLarge => {
                 try self.printError(module_id, region, "Pattern too large to compile.", .{});
@@ -3371,20 +3371,22 @@ pub const Compiler = struct {
                     try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
                     const reg = placeReg(c.place);
                     switch (lowering.merge) {
-                        .array_span => try self.emitArrayMergeSolve(
+                        .array_span => |roles| try self.emitArrayMergeSolve(
                             module_id,
                             ast,
                             c.parts.items,
+                            roles,
                             c.solvable_index,
                             reg,
                             .{ .front = span_front, .end = span_end, .rest = span_rest, .chunk = span_char },
                             fallible,
                             step_region,
                         ),
-                        .object_claim => try self.emitObjectMergeSolve(
+                        .object_claim => |roles| try self.emitObjectMergeSolve(
                             module_id,
                             ast,
                             c.parts.items,
+                            roles,
                             c.solvable_index,
                             reg,
                             dead_reg,
@@ -3404,7 +3406,8 @@ pub const Compiler = struct {
                             fallible,
                             step_region,
                         ),
-                        .number, .boolean => try self.emitMergeSolve(module_id, ast, c.ty, c.parts.items, reg, dead_reg, false, fallible, step_region),
+                        .number => |step| try self.emitMergeSolve(module_id, ast, .{ .number = step }, c.parts.items, reg, dead_reg, false, fallible, step_region),
+                        .boolean => |step| try self.emitMergeSolve(module_id, ast, .{ .boolean = step }, c.parts.items, reg, dead_reg, false, fallible, step_region),
                     }
                 },
                 .search_key => |c| {
@@ -4199,7 +4202,7 @@ pub const Compiler = struct {
         self: *Compiler,
         module_id: Module.Id,
         ast: *const Ast,
-        ty: ?Ast.ValueType,
+        merge_step: Ast.MergeStep,
         parts: []const Ast.Part,
         src_reg: u8,
         dead_reg: u8,
@@ -4211,36 +4214,10 @@ pub const Compiler = struct {
         region: Region,
     ) Error!void {
         const allocator = self.vm.allocator;
-        if (self.classifyBoolMergeStep(ast, ty, parts)) |step| {
-            const constant = try self.makeConstantU16(module_id, Elem.boolean(step.static_true), region);
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_const = .{
-                .op = .MatchMergeBool,
-                .byte1 = dead_reg,
-                .byte2 = src_reg,
-                .constant = constant,
-            } }, region));
-            switch (step.kind) {
-                .bind => _ = try self.ir().push(allocator, .{ .match_bytes = .{
-                    .op = .MatchBind,
-                    .byte1 = step.slot,
-                    .byte2 = dead_reg,
-                } }, region),
-                // A static-true claim already forced the scrutinee true and
-                // leaves the read unconstrained (`true OR L` holds for any
-                // L); only a static-false claim verifies L equals the
-                // residual scrutinee.
-                .read => if (!step.static_true) {
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
-                        .reg = dead_reg,
-                        .kind = .slot,
-                        .arg = step.slot,
-                    } }, region));
-                },
-                .placeholder => {},
-            }
-            return;
-        }
-        const step = classifyNumMergeStep(ast, ty, parts).?;
+        const step = switch (merge_step) {
+            .number => |step| step,
+            .boolean => |step| return self.emitBoolMergeSolve(module_id, step, src_reg, dead_reg, fallible, region),
+        };
         if (step.has_runtime_part) {
             try self.emitNumMergeRuntime(module_id, ast, parts, step, src_reg, dead_reg, fallible, region);
             return;
@@ -4271,6 +4248,44 @@ pub const Compiler = struct {
         try self.emitNumMergeLeftover(module_id, ast, step, dead_reg, fallible, region);
     }
 
+    fn emitBoolMergeSolve(
+        self: *Compiler,
+        module_id: Module.Id,
+        step: Ast.BoolMergeStep,
+        src_reg: u8,
+        dead_reg: u8,
+        fallible: *bool,
+        region: Region,
+    ) Error!void {
+        const allocator = self.vm.allocator;
+        const constant = try self.makeConstantU16(module_id, Elem.boolean(step.static_true), region);
+        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_const = .{
+            .op = .MatchMergeBool,
+            .byte1 = dead_reg,
+            .byte2 = src_reg,
+            .constant = constant,
+        } }, region));
+        switch (step.kind) {
+            .bind => _ = try self.ir().push(allocator, .{ .match_bytes = .{
+                .op = .MatchBind,
+                .byte1 = step.slot,
+                .byte2 = dead_reg,
+            } }, region),
+            // A static-true claim already forced the scrutinee true and
+            // leaves the read unconstrained (`true OR L` holds for any
+            // L); only a static-false claim verifies L equals the
+            // residual scrutinee.
+            .read => if (!step.static_true) {
+                self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
+                    .reg = dead_reg,
+                    .kind = .slot,
+                    .arg = step.slot,
+                } }, region));
+            },
+            .placeholder => {},
+        }
+    }
+
     // The residual of a number merge whose non-leftover parts include a
     // runtime value (a bound read, global, or call): fold the constant
     // parts and subtract them (MatchMergeNum, which also gates src as a
@@ -4281,7 +4296,7 @@ pub const Compiler = struct {
         module_id: Module.Id,
         ast: *const Ast,
         parts: []const Ast.Part,
-        step: NumMergeStep,
+        step: Ast.NumMergeStep,
         src_reg: u8,
         dead_reg: u8,
         fallible: *bool,
@@ -4331,7 +4346,7 @@ pub const Compiler = struct {
         self: *Compiler,
         module_id: Module.Id,
         ast: *const Ast,
-        step: NumMergeStep,
+        step: Ast.NumMergeStep,
         reg: u8,
         fallible: *bool,
         region: Region,
@@ -4502,6 +4517,7 @@ pub const Compiler = struct {
         module_id: Module.Id,
         ast: *const Ast,
         parts: []const Ast.Part,
+        roles: []const Ast.ObjectMergePart,
         solvable_index: ?u32,
         src_reg: u8,
         dead_reg: u8,
@@ -4521,31 +4537,23 @@ pub const Compiler = struct {
         const empty_seed = try self.emptyKeyListConstant(module_id, region);
         _ = try self.ir().push(allocator, .{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = regs.claim, .byte2 = 0, .constant = empty_seed } }, region);
 
-        for (parts, 0..) |part, i| {
-            if (solvable_index != null and solvable_index.? == i) continue;
-            switch (part) {
+        for (parts, roles) |part, role| {
+            switch (role) {
                 // A repeat part claims count-many groups past the claims so
                 // far: MatchCountLoad targets the current length plus the
                 // known count, and the shape-C group loop claims up to it.
-                .sub => |set_id| if (self.objectMergeRepeatPart(ast, set_id)) |repeat_constraint| {
-                    const r = repeat_constraint.kind.solve_repeat;
-                    const chunk_set_id = r.pattern.sub;
-                    const pair_len: u8 = @intCast(if (repeatObjectLen(ast, chunk_set_id)) |l|
-                        l
-                    else
-                        repeatObjectSearchLen(ast, chunk_set_id).?);
-                    try self.writeRepeatCountProduct(module_id, ast, r.count_factors.items, null, region);
+                .repeat => |r| {
+                    try self.writeRepeatCountProduct(module_id, ast, r.count_factors, null, region);
                     self.markFallible(fallible, try self.ir().push(allocator, .{ .match_count_load = .{
                         .op = .MatchCountLoad,
                         .dst = regs.target,
-                        .pair_len = pair_len,
+                        .pair_len = r.pair_len,
                         .claim = regs.claim,
                     } }, region));
-                    try self.emitObjectGroupLoop(module_id, ast, chunk_set_id, src_reg, regs, bind_mode, fallible, region);
-                } else {
-                    try self.emitObjectRepeatGroup(module_id, ast, set_id, src_reg, regs.claim, regs.key, regs.val, regs.cursor, bind_mode, fallible, region);
+                    try self.emitObjectGroupLoop(module_id, ast, r.chunk, src_reg, regs, bind_mode, fallible, region);
                 },
-                .read, .global, .expr => {
+                .group => try self.emitObjectRepeatGroup(module_id, ast, part.sub, src_reg, regs.claim, regs.key, regs.val, regs.cursor, bind_mode, fallible, region),
+                .value => {
                     try self.emitEvaluablePartValue(module_id, ast, part, region);
                     self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
                         .op = .MatchClaimObject,
@@ -4553,7 +4561,7 @@ pub const Compiler = struct {
                         .byte2 = src_reg,
                     } }, region));
                 },
-                else => unreachable,
+                .solvable => {},
             }
         }
 
@@ -4612,6 +4620,7 @@ pub const Compiler = struct {
         module_id: Module.Id,
         ast: *const Ast,
         parts: []const Ast.Part,
+        roles: []const Ast.ArrayMergePart,
         solvable_index: ?u32,
         reg: u8,
         regs: SpanRegs,
@@ -4634,15 +4643,15 @@ pub const Compiler = struct {
         } }, region);
 
         const before_end = solvable_index orelse parts.len;
-        for (parts[0..before_end]) |part| {
-            try self.emitArrayMergeSegment(module_id, ast, part, reg, regs, false, fallible, region);
+        for (parts[0..before_end], roles[0..before_end]) |part, role| {
+            try self.emitArrayMergeSegment(module_id, ast, part, role, reg, regs, false, fallible, region);
         }
 
         if (solvable_index) |si| {
             var i = parts.len;
             while (i > si + 1) {
                 i -= 1;
-                try self.emitArrayMergeSegment(module_id, ast, parts[i], reg, regs, true, fallible, region);
+                try self.emitArrayMergeSegment(module_id, ast, parts[i], roles[i], reg, regs, true, fallible, region);
             }
             switch (parts[si]) {
                 .bind => |ls| {
@@ -4682,6 +4691,7 @@ pub const Compiler = struct {
         module_id: Module.Id,
         ast: *const Ast,
         part: Ast.Part,
+        role: Ast.ArrayMergePart,
         reg: u8,
         regs: SpanRegs,
         back: bool,
@@ -4691,9 +4701,8 @@ pub const Compiler = struct {
         const allocator = self.vm.allocator;
         const cursor = if (back) regs.end else regs.front;
         const opp = if (back) regs.front else regs.end;
-        switch (part) {
-            .sub => |set_id| {
-                const len = arrayMergePartFixedLen(ast, set_id).?;
+        switch (role) {
+            .chunk => |len| {
                 if (len == 0) return;
                 self.markFallible(fallible, try self.ir().push(allocator, .{ .match_span_chunk = .{
                     .op = .MatchSpanChunk,
@@ -4704,14 +4713,14 @@ pub const Compiler = struct {
                     .back = if (back) 1 else 0,
                     .len = len,
                 } }, region));
-                const set = &ast.constraint_sets.items[set_id];
+                const set = &ast.constraint_sets.items[part.sub];
                 try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, .{ .sub = .{
                     .src_reg = regs.chunk,
                     .on_fail = .{ .arm = fallible },
                     .bind_mode = .bind,
                 } }, region);
             },
-            else => {
+            .value => {
                 try self.emitEvaluablePartValue(module_id, ast, part, region);
                 self.markFallible(fallible, try self.ir().push(allocator, .{ .match_span_val = .{
                     .op = .MatchSpanVal,
@@ -4721,6 +4730,7 @@ pub const Compiler = struct {
                     .back = if (back) 1 else 0,
                 } }, region));
             },
+            .solvable => unreachable,
         }
     }
 
@@ -5041,7 +5051,7 @@ pub const Compiler = struct {
     ) Error!void {
         if (templateRangeLimits(ast, set_id) != null) {
             try self.emitTemplateRangeCast(module_id, ast, set_id, cast_src, cast_dst, fallible, region);
-        } else if (self.templateMergeSolvable(ast, set_id) != null) {
+        } else if (templateMergeSolvable(ast, set_id) != null) {
             try self.emitTemplateCast(module_id, ast, set_id, cast_src, cast_dst, dead_reg, fallible, region);
         } else if (self.templateRepeatSolvable(ast, set_id)) {
             try self.emitTemplateRepeat(module_id, ast, set_id, cast_src, fallible, region);
@@ -5142,7 +5152,8 @@ pub const Compiler = struct {
         const allocator = self.vm.allocator;
         const set = &ast.constraint_sets.items[set_id];
         const merge = set.constraints.items[0].kind.solve_merge;
-        const cast_ty: MatchCastKind = switch (self.templateMergeSolvable(ast, set_id).?) {
+        const step = templateMergeSolvable(ast, set_id).?;
+        const cast_ty: MatchCastKind = switch (step) {
             .number => .number,
             .boolean => .boolean,
         };
@@ -5151,7 +5162,7 @@ pub const Compiler = struct {
             .src = cast_src,
             .ty = cast_ty,
         } }, region));
-        try self.emitMergeSolve(module_id, ast, merge.ty, merge.parts.items, cast_dst, dead_reg, cast_ty == .number, fallible, region);
+        try self.emitMergeSolve(module_id, ast, step, merge.parts.items, cast_dst, dead_reg, cast_ty == .number, fallible, region);
     }
 
     fn emitTemplateRest(self: *Compiler, reg: u8, regs: TemplateRegs, region: Region) Error!void {
