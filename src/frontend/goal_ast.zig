@@ -481,7 +481,21 @@ pub const Lowering = union(enum) {
     template: TemplateKind,
     merge: MergeLowering,
     repeat: RepeatShape,
+    claim: ClaimShape,
     unsupported,
+};
+
+// An object merge's repeat part (claim_members): each group claims
+// pair_len members.
+pub const ClaimShape = struct {
+    pair_len: u8,
+    // An all-placeholder chunk ({_: _}) constrains no member, so the
+    // exact shape needs no group loop.
+    all_placeholder: bool,
+    // The exact (no-rest) shape solves its count from the member
+    // surplus; null for the inexact shape, whose count is a known
+    // product.
+    count: ?RepeatCount,
 };
 
 pub const MergeLowering = enum { number, boolean, array_span, object_claim, eval, string_cursor };
