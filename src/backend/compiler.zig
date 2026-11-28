@@ -2068,7 +2068,7 @@ pub const Compiler = struct {
             .search_key => |c| if (searchKeySupported(ast, c.key)) .step else .unsupported,
             .solve_merge => |c| if (self.mergeLowering(ast, c.ty, c.parts.items, c.solvable_index)) |merge| .{ .merge = merge } else .unsupported,
             .solve_repeat => |c| if (self.repeatShape(ast, c.pattern, c.count_factors.items, c.solvable_index)) |shape| .{ .repeat = shape } else .unsupported,
-            .claim_members => |c| if (self.claimMembersSupported(ast, c)) .step else .unsupported,
+            .claim_members => |c| if (self.claimMembersLowering(ast, c)) |shape| .{ .claim = shape } else .unsupported,
             .local => .unsupported,
         };
     }
@@ -2100,17 +2100,24 @@ pub const Compiler = struct {
     // the object's member count determines it. An inexact (rest) shape needs
     // a known count product — the surplus over the claimed groups feeds the
     // rest.
-    fn claimMembersSupported(self: *Compiler, ast: *const Ast, c: anytype) bool {
-        if (c.pattern != .sub) return false;
+    fn claimMembersLowering(self: *Compiler, ast: *const Ast, c: anytype) ?Ast.ClaimShape {
+        if (c.pattern != .sub) return null;
         const chunk_set_id = c.pattern.sub;
-        if (repeatObjectLen(ast, chunk_set_id) == null and repeatObjectSearchLen(ast, chunk_set_id) == null) return false;
+        const object_len = repeatObjectLen(ast, chunk_set_id);
+        var shape: Ast.ClaimShape = .{
+            .pair_len = object_len orelse repeatObjectSearchLen(ast, chunk_set_id) orelse return null,
+            .all_placeholder = object_len != null,
+            .count = null,
+        };
         if (c.exact) {
-            return self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index) != null;
+            shape.count = self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index) orelse return null;
+            return shape;
         }
         // A rest takes the members past the claimed groups, so the count
         // cannot be derived from the member total: it must be a known product.
-        if (c.solvable_index != null) return false;
-        return self.repeatCountKnown(ast, c.count_factors.items);
+        if (c.solvable_index != null) return null;
+        if (!self.repeatCountKnown(ast, c.count_factors.items)) return null;
+        return shape;
     }
 
     // Whether at most one constraint in the set competes for the shared
@@ -3667,14 +3674,11 @@ pub const Compiler = struct {
                     try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
                     const src_reg = placeReg(c.place);
                     const chunk_set_id = c.pattern.sub;
-                    const all_placeholder = repeatObjectLen(ast, chunk_set_id) != null;
-                    const pair_len: u8 = @intCast(if (repeatObjectLen(ast, chunk_set_id)) |l|
-                        l
-                    else
-                        repeatObjectSearchLen(ast, chunk_set_id).?);
+                    const shape = lowering.claim;
+                    const pair_len = shape.pair_len;
                     const seed_count: u8 = @intCast(hasKeyCount(constraints, c.place));
 
-                    if (c.exact) {
+                    if (shape.count) |count| {
                         // Shape A/B: the group count is the member surplus
                         // over the seed divided by the chunk's pairs.
                         self.markFallible(fallible, try self.ir().push(allocator, .{ .match_claim_count = .{
@@ -3684,11 +3688,11 @@ pub const Compiler = struct {
                             .seed = seed_count,
                             .count_dst = repeat_reg,
                         } }, step_region));
-                        try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                        try self.emitRepeatCountSolve(module_id, ast, count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
                         // Shape A: an all-placeholder chunk claims nothing
                         // specific and has no rest, so divisibility is the
                         // whole match — no group loop.
-                        if (all_placeholder) continue;
+                        if (shape.all_placeholder) continue;
 
                         // Shape B: seed the const keys, then claim groups
                         // until the array covers every member (coverage ==
