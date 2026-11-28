@@ -2864,6 +2864,160 @@ fn printConstraints(
         try writer.writeAll("\n");
         try printIndent(writer, indent);
         try self.printConstraint(writer, constraint, indent);
+        if (self.print_stage == .lowered) {
+            try writer.writeAll("\n");
+            try printIndent(writer, indent + 1);
+            try writer.writeAll("lowering: ");
+            try self.printLowering(writer, constraint.lowering, indent + 1);
+        }
+    }
+}
+
+fn printLowering(self: *Goal, writer: *Writer, lowering: Ast.Lowering, indent: u32) Writer.Error!void {
+    switch (lowering) {
+        .unclassified, .step, .unsupported => try writer.writeAll(@tagName(lowering)),
+        .template => |template| switch (template) {
+            .static => try writer.writeAll("template static"),
+            .cursor => |segs| {
+                try writer.writeAll("template cursor");
+                try self.printTemplateSegs(writer, segs, indent);
+            },
+        },
+        .merge => |merge| {
+            try writer.print("merge {s}", .{@tagName(merge)});
+            switch (merge) {
+                .number => |step| try printNumMergeStep(writer, step),
+                .boolean => |step| try printBoolMergeStep(writer, step),
+                .array_span => |roles| for (roles) |role| switch (role) {
+                    .chunk => |len| try writer.print(" (chunk {d})", .{len}),
+                    else => try writer.print(" {s}", .{@tagName(role)}),
+                },
+                .object_claim => |roles| for (roles) |role| switch (role) {
+                    .repeat => |r| try writer.print(" (repeat set={d} pair_len={d})", .{ r.chunk, r.pair_len }),
+                    else => try writer.print(" {s}", .{@tagName(role)}),
+                },
+                .eval => {},
+                .string_cursor => |segs| try self.printTemplateSegs(writer, segs, indent),
+            }
+        },
+        .repeat => |shape| {
+            try writer.print("repeat {s}", .{@tagName(shape)});
+            switch (shape) {
+                .value => |count| try self.printRepeatCount(writer, count, indent),
+                .range => |r| {
+                    try writer.writeAll(" ");
+                    try self.printLimit(writer, r.limits.lower, indent);
+                    try writer.writeAll(" ");
+                    try self.printLimit(writer, r.limits.upper, indent);
+                    try self.printRepeatCount(writer, r.count, indent);
+                },
+                .array => |a| {
+                    try writer.print(" len={d}", .{a.len});
+                    if (a.needs_loop) try writer.writeAll(" loop");
+                    try self.printRepeatCount(writer, a.count, indent);
+                },
+                .object => |o| {
+                    try writer.print(" len={d}", .{o.len});
+                    try self.printRepeatCount(writer, o.count, indent);
+                },
+                .object_search => |o| {
+                    try writer.print(" pair_len={d}", .{o.pair_len});
+                    try self.printRepeatCount(writer, o.count, indent);
+                },
+                .chunk, .identity => {},
+            }
+        },
+        .claim => |claim| {
+            try writer.print("claim pair_len={d}", .{claim.pair_len});
+            if (claim.all_placeholder) try writer.writeAll(" all_placeholder");
+            if (claim.count) |count| try self.printRepeatCount(writer, count, indent);
+        },
+    }
+}
+
+fn printRepeatCount(self: *Goal, writer: *Writer, count: Ast.RepeatCount, indent: u32) Writer.Error!void {
+    switch (count) {
+        .single => try writer.writeAll(" count=single"),
+        .product => |range| {
+            try writer.writeAll(" count=product");
+            if (range) |r| {
+                try writer.print(" (range {d} ", .{r.index});
+                try self.printLimit(writer, r.limits.lower, indent);
+                try writer.writeAll(" ");
+                try self.printLimit(writer, r.limits.upper, indent);
+                try writer.writeAll(")");
+            }
+        },
+    }
+}
+
+fn printNumMergeStep(writer: *Writer, step: Ast.NumMergeStep) Writer.Error!void {
+    try writer.print(" part={d} {s}", .{ step.part_index, @tagName(step.kind) });
+    switch (step.kind) {
+        .bind, .read => try writer.print(" ~{d}", .{step.slot}),
+        .sub => try writer.print(" set={d}", .{step.sub_set}),
+        .placeholder => {},
+    }
+    if (step.negate) try writer.writeAll(" negate");
+    if (step.has_runtime_part) try writer.writeAll(" runtime");
+}
+
+fn printBoolMergeStep(writer: *Writer, step: Ast.BoolMergeStep) Writer.Error!void {
+    try writer.print(" part={d} {s}", .{ step.part_index, @tagName(step.kind) });
+    switch (step.kind) {
+        .bind, .read => try writer.print(" ~{d}", .{step.slot}),
+        .placeholder => {},
+    }
+    if (step.static_true) try writer.writeAll(" static_true");
+}
+
+fn printTemplateSegs(self: *Goal, writer: *Writer, segs: []const Ast.TemplateSeg, indent: u32) Writer.Error!void {
+    for (segs) |seg| {
+        try writer.writeAll(" ");
+        switch (seg) {
+            .literal => |s| try writer.print("\"{s}\"", .{s}),
+            .constant => |id| {
+                try writer.writeAll("(constant ");
+                try self.printGoal(writer, id, indent);
+                try writer.writeAll(")");
+            },
+            .value => |part| {
+                try writer.writeAll("(value ");
+                try self.printPart(writer, part, indent);
+                try writer.writeAll(")");
+            },
+            .char_range => |limits| {
+                try writer.writeAll("(char_range ");
+                try self.printLimit(writer, limits.lower, indent);
+                try writer.writeAll(" ");
+                try self.printLimit(writer, limits.upper, indent);
+                try writer.writeAll(")");
+            },
+            .solvable => |solvable| switch (solvable) {
+                .raw => |part| {
+                    try writer.writeAll("(solvable ");
+                    try self.printPart(writer, part, indent);
+                    try writer.writeAll(")");
+                },
+                .range_cast => |limits| {
+                    try writer.writeAll("(range_cast ");
+                    try self.printLimit(writer, limits.lower, indent);
+                    try writer.writeAll(" ");
+                    try self.printLimit(writer, limits.upper, indent);
+                    try writer.writeAll(")");
+                },
+                .merge_cast => |m| {
+                    try writer.print("(merge_cast set={d} {s}", .{ m.set, @tagName(m.step) });
+                    switch (m.step) {
+                        .number => |step| try printNumMergeStep(writer, step),
+                        .boolean => |step| try printBoolMergeStep(writer, step),
+                    }
+                    try writer.writeAll(")");
+                },
+                .repeat => |set_id| try writer.print("(repeat set={d})", .{set_id}),
+                .structural => |set_id| try writer.print("(structural set={d})", .{set_id}),
+            },
+        }
     }
 }
 

@@ -289,10 +289,11 @@ pub fn finalize(self: *Frontend) !void {
     try self.analyzeGoalBindings();
     // Print the bound goal (when requested) ahead of any binding error, so
     // a rejected pattern's bound goal is visible above the diagnostic.
-    try self.printBoundGoal();
+    try self.printGoalAtStage(.bound);
     try self.reportGoalDiagnostics();
     try self.checkFunctionCalls();
     try self.lowerGoalConstraints();
+    try self.printGoalAtStage(.lowered);
 }
 
 // Fold every graph node's body, inlining scalar globals. Driven per node
@@ -479,12 +480,11 @@ fn reportGoalDiagnostics(self: *Frontend) !void {
     if (self.goal_diagnostics.items.len > 0) return Error.UnboundVariable;
 }
 
-fn printBoundGoal(self: *Frontend) !void {
-    const stage = self.print_goal_stage orelse return;
-    if (stage != .bound) return;
+fn printGoalAtStage(self: *Frontend, stage: Ast.Stage) !void {
+    if (self.print_goal_stage != stage) return;
     const target = self.target_module_id orelse return;
     const goal = self.goals.get(target) orelse return;
-    try goal.print(self.writers.debug, .bound);
+    try goal.print(self.writers.debug, stage);
 }
 
 fn reportResolverDiagnostics(self: *Frontend) !void {

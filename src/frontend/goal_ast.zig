@@ -66,7 +66,7 @@ pub const SetId = u32;
 
 // Pipeline stages the goal ast moves through; printing is parameterized
 // by the stage reached before the dump.
-pub const Stage = enum { created, folded, bound };
+pub const Stage = enum { created, folded, bound, lowered };
 
 pub const RNode = struct {
     region: Region,
