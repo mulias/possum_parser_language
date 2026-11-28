@@ -15,6 +15,7 @@ const Region = @import("region.zig").Region;
 const std = @import("std");
 const call_check = @import("frontend/call_check.zig");
 const binding = @import("frontend/goal_binding.zig");
+const goal_lowering = @import("frontend/goal_lowering.zig");
 
 vm: *VM,
 allocator: Allocator,
@@ -241,6 +242,15 @@ pub fn pathString(self: *const Frontend, path: PathTable.Id) [:0]const u8 {
     return self.strings.get(self.paths.flat(path));
 }
 
+// Surface naming determines an identifier's kind: parsers are
+// lowercase, values uppercase, with `_` and `@` prefixes skipped.
+pub fn nameIsValueCase(self: *const Frontend, name: PathTable.Id) bool {
+    const bytes = self.pathString(name);
+    var i: usize = 0;
+    while (i < bytes.len and (bytes[i] == '_' or bytes[i] == '@')) i += 1;
+    return i < bytes.len and std.ascii.isUpper(bytes[i]);
+}
+
 // Register an unqualified dump: every public export of the dumped module is
 // visible bare in the dumping module. A private dump is not re-exported.
 pub fn addModuleDump(
@@ -282,6 +292,7 @@ pub fn finalize(self: *Frontend) !void {
     try self.printBoundGoal();
     try self.reportGoalDiagnostics();
     try self.checkFunctionCalls();
+    try self.lowerGoalConstraints();
 }
 
 // Fold every graph node's body, inlining scalar globals. Driven per node
@@ -394,6 +405,16 @@ fn checkFunctionCalls(self: *Frontend) !void {
             }
             return Error.FunctionCallTypeMismatch;
         }
+    }
+}
+
+// Choose each constraint's lowering for the compiler. Payloads live in
+// the module's goal arena, with the ast.
+fn lowerGoalConstraints(self: *Frontend) !void {
+    var iter = self.goals.iterator();
+    while (iter.next()) |entry| {
+        const goal = entry.value_ptr.*;
+        try goal_lowering.lowerModule(self, goal.arena.allocator(), &goal.ast);
     }
 }
 
