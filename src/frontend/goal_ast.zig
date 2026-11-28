@@ -486,7 +486,17 @@ pub const Lowering = union(enum) {
 
 pub const MergeLowering = enum { number, boolean, array_span, object_claim, eval, string_cursor };
 
-pub const RepeatShape = enum { value, chunk, range, array, object, object_search, identity };
+pub const RepeatShape = union(enum) {
+    value: RepeatCount,
+    chunk,
+    range: struct { limits: RangeLimits, count: RepeatCount },
+    // `needs_loop`: the chunk constrains more than the root array's type
+    // and length, so each chunk is matched in a loop.
+    array: struct { len: u8, needs_loop: bool, count: RepeatCount },
+    object: struct { len: u8, count: RepeatCount },
+    object_search: struct { pair_len: u8, count: RepeatCount },
+    identity,
+};
 
 pub const RangeLimits = struct { lower: Limit, upper: Limit };
 
