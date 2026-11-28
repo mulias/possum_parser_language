@@ -2154,19 +2154,22 @@ pub const Compiler = struct {
     // zero-arity parser); a non-zero-arity global fails at emit.
     fn repeatShape(self: *Compiler, ast: *const Ast, pattern_part: Ast.Part, factors: []const Ast.Part, solvable_index: ?u32) ?Ast.RepeatShape {
         switch (pattern_part) {
-            .expr => |id| if (self.evaluableExpr(ast, id) and self.repeatCountLowering(ast, factors, solvable_index) != null) {
-                return .value;
+            .expr => |id| if (self.evaluableExpr(ast, id)) {
+                if (self.repeatCountLowering(ast, factors, solvable_index)) |count| return .{ .value = count };
             },
-            .read, .global => if (self.repeatCountLowering(ast, factors, solvable_index) != null) return .value,
+            .read, .global => if (self.repeatCountLowering(ast, factors, solvable_index)) |count| return .{ .value = count },
             .bind, .placeholder => {
                 if (self.repeatCountKnown(ast, factors)) return .chunk;
                 if (repeatCountBareUnbound(factors)) return .identity;
             },
-            .sub => |set_id| if (self.repeatCountLowering(ast, factors, solvable_index) != null) {
-                if (repeatRangeConstraint(ast, set_id) != null) return .range;
-                if (repeatArrayLen(ast, set_id) != null) return .array;
-                if (repeatObjectLen(ast, set_id) != null) return .object;
-                if (repeatObjectSearchLen(ast, set_id) != null) return .object_search;
+            .sub => |set_id| if (self.repeatCountLowering(ast, factors, solvable_index)) |count| {
+                if (repeatRangeConstraint(ast, set_id)) |range_constraint| {
+                    const rc = range_constraint.kind.in_range;
+                    return .{ .range = .{ .limits = .{ .lower = rc.lower, .upper = rc.upper }, .count = count } };
+                }
+                if (repeatArrayLen(ast, set_id)) |len| return .{ .array = .{ .len = len, .needs_loop = repeatChunkNeedsLoop(ast, set_id), .count = count } };
+                if (repeatObjectLen(ast, set_id)) |len| return .{ .object = .{ .len = len, .count = count } };
+                if (repeatObjectSearchLen(ast, set_id)) |len| return .{ .object_search = .{ .pair_len = len, .count = count } };
             },
             .local => {},
         }
@@ -2180,12 +2183,12 @@ pub const Compiler = struct {
     // leaf tests and binds, matched per chunk in a nested window. Rests
     // (variable length), ranges, searches, nested repeats, merges, and
     // templates inside a chunk are not supported.
-    fn repeatArrayLen(ast: *const Ast, set_id: Ast.SetId) ?u32 {
+    fn repeatArrayLen(ast: *const Ast, set_id: Ast.SetId) ?u8 {
         const set = &ast.constraint_sets.items[set_id];
         if (set.places.items.len == 0) return null;
 
         var root_array = false;
-        var len: ?u32 = null;
+        var len: ?u8 = null;
         for (set.constraints.items) |constraint| switch (constraint.kind) {
             .is_type => |c| if (c.place == 0) {
                 if (c.ty != .array) return null;
@@ -2222,12 +2225,12 @@ pub const Compiler = struct {
     // this shape — matching specific members of an unordered object per
     // chunk is not a static step sequence; object_search handles the
     // constrained-pair forms.
-    fn repeatObjectLen(ast: *const Ast, set_id: Ast.SetId) ?u32 {
+    fn repeatObjectLen(ast: *const Ast, set_id: Ast.SetId) ?u8 {
         const set = &ast.constraint_sets.items[set_id];
         if (set.places.items.len != 1) return null;
 
         var root_object = false;
-        var len: ?u32 = null;
+        var len: ?u8 = null;
         for (set.constraints.items) |constraint| switch (constraint.kind) {
             .is_type => |c| {
                 if (c.place != 0 or c.ty != .object) return null;
@@ -2261,7 +2264,7 @@ pub const Compiler = struct {
     // later groups compare (the rebound variant), so a binding or constant
     // key re-probing a claimed member fails a second group. Structural
     // const-key values are not supported.
-    fn repeatObjectSearchLen(ast: *const Ast, set_id: Ast.SetId) ?u32 {
+    fn repeatObjectSearchLen(ast: *const Ast, set_id: Ast.SetId) ?u8 {
         const set = &ast.constraint_sets.items[set_id];
         // Place 0 is the scrutinee; any others are const-key member
         // projections (`key %0 "..."`) whose leaf value constraints match
@@ -2276,7 +2279,7 @@ pub const Compiler = struct {
         }
 
         var root_object = false;
-        var len: ?u32 = null;
+        var len: ?u8 = null;
         for (set.constraints.items) |constraint| switch (constraint.kind) {
             .is_type => |c| {
                 if (c.place == 0) {
@@ -3472,21 +3475,20 @@ pub const Compiler = struct {
                         // A known pattern: push its value, derive the
                         // count from the place's value, and solve the
                         // count factors against the derived count.
-                        .value => {
+                        .value => |count| {
                             try self.emitEvaluablePartValue(module_id, ast, c.pattern, step_region);
                             self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
                                 .op = .MatchRepeatValue,
                                 .byte1 = src_reg,
                                 .byte2 = repeat_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(module_id, ast, count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
                         },
                         // A codepoint range: scan the string, derive the
                         // codepoint count, and test the count operand
                         // against it.
-                        .range => {
-                            const range_constraint = repeatRangeConstraint(ast, c.pattern.sub).?;
-                            const rc = range_constraint.kind.in_range;
+                        .range => |shape| {
+                            const rc = shape.limits;
                             var lower_eval: ?Ast.NodeId = null;
                             var upper_eval: ?Ast.NodeId = null;
                             const lower_desc = try self.rangeDescriptor(module_id, ast, rc.lower, step_region, &lower_eval);
@@ -3501,7 +3503,7 @@ pub const Compiler = struct {
                                 .upper_kind = upper_desc.kind,
                                 .upper_arg = upper_desc.arg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(module_id, ast, shape.count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
                         },
                         // A fixed-length array sub-pattern: derive the
                         // chunk count from the length, test the count
@@ -3512,9 +3514,8 @@ pub const Compiler = struct {
                         // against those binds (the static form of the
                         // plan's has_rebound_pattern re-lowering), enforcing
                         // that every chunk is identical.
-                        .array => {
+                        .array => |shape| {
                             const chunk_set = &ast.constraint_sets.items[c.pattern.sub];
-                            const sub_len = repeatArrayLen(ast, c.pattern.sub).?;
                             // MatchRepeatInit measures arrays and objects
                             // alike, so pin the container type first: an
                             // array chunk must not count an object's members.
@@ -3526,23 +3527,23 @@ pub const Compiler = struct {
                             self.markFallible(fallible, try self.ir().push(allocator, .{ .match_repeat_init = .{
                                 .op = .MatchRepeatInit,
                                 .src = src_reg,
-                                .len = @intCast(sub_len),
+                                .len = shape.len,
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(module_id, ast, shape.count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
 
                             // A chunk with no constrained elements (all
                             // placeholders, like Array.length's [_] * L)
                             // needs no loop: the length check is the
                             // whole match.
-                            if (!repeatChunkNeedsLoop(ast, c.pattern.sub)) continue;
+                            if (!shape.needs_loop) continue;
 
                             const first_next = try self.ir().push(allocator, .{ .match_repeat_next = .{
                                 .op = .MatchRepeatNext,
                                 .src = src_reg,
                                 .base = repeat_base_reg,
-                                .len = @intCast(sub_len),
+                                .len = shape.len,
                                 .chunk_dst = repeat_chunk_reg,
                                 .target = Ir.unpatched_jump,
                             } }, step_region);
@@ -3553,7 +3554,7 @@ pub const Compiler = struct {
                                 .op = .MatchRepeatNext,
                                 .src = src_reg,
                                 .base = repeat_base_reg,
-                                .len = @intCast(sub_len),
+                                .len = shape.len,
                                 .chunk_dst = repeat_chunk_reg,
                                 .target = Ir.unpatched_jump,
                             } }, step_region);
@@ -3569,8 +3570,7 @@ pub const Compiler = struct {
                         // from length, then test the count operand. No
                         // per-member loop — the placeholders accept every
                         // member, so the divisibility check is the whole match.
-                        .object => {
-                            const member_len = repeatObjectLen(ast, c.pattern.sub).?;
+                        .object => |shape| {
                             // Pin the container type: MatchRepeatInit counts
                             // an array's elements too, but an object chunk
                             // must reject an array value.
@@ -3582,11 +3582,11 @@ pub const Compiler = struct {
                             self.markFallible(fallible, try self.ir().push(allocator, .{ .match_repeat_init = .{
                                 .op = .MatchRepeatInit,
                                 .src = src_reg,
-                                .len = @intCast(member_len),
+                                .len = shape.len,
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(module_id, ast, shape.count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
                         },
                         // A constrained-pair object sub-pattern ({K: V},
                         // {_: 1}, {_: 1, _: 2}): derive the group count as
@@ -3595,8 +3595,7 @@ pub const Compiler = struct {
                         // the pair's binders; later groups compare (the
                         // rebound variant), so a binding or constant key
                         // re-probing a claimed member fails a second group.
-                        .object_search => {
-                            const pair_count = repeatObjectSearchLen(ast, c.pattern.sub).?;
+                        .object_search => |shape| {
                             self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
                                 .op = .MatchType,
                                 .byte1 = src_reg,
@@ -3605,11 +3604,11 @@ pub const Compiler = struct {
                             self.markFallible(fallible, try self.ir().push(allocator, .{ .match_repeat_init = .{
                                 .op = .MatchRepeatInit,
                                 .src = src_reg,
-                                .len = @intCast(pair_count),
+                                .len = shape.pair_len,
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(module_id, ast, shape.count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
 
                             // The repeat pattern owns the whole object, so
                             // the claim array seeds empty; the group loop
