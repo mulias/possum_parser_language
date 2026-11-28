@@ -2105,7 +2105,7 @@ pub const Compiler = struct {
         const chunk_set_id = c.pattern.sub;
         if (repeatObjectLen(ast, chunk_set_id) == null and repeatObjectSearchLen(ast, chunk_set_id) == null) return false;
         if (c.exact) {
-            return self.repeatCountFactorsSupported(ast, c.count_factors.items, c.solvable_index);
+            return self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index) != null;
         }
         // A rest takes the members past the claimed groups, so the count
         // cannot be derived from the member total: it must be a known product.
@@ -2154,15 +2154,15 @@ pub const Compiler = struct {
     // zero-arity parser); a non-zero-arity global fails at emit.
     fn repeatShape(self: *Compiler, ast: *const Ast, pattern_part: Ast.Part, factors: []const Ast.Part, solvable_index: ?u32) ?Ast.RepeatShape {
         switch (pattern_part) {
-            .expr => |id| if (self.evaluableExpr(ast, id) and self.repeatCountFactorsSupported(ast, factors, solvable_index)) {
+            .expr => |id| if (self.evaluableExpr(ast, id) and self.repeatCountLowering(ast, factors, solvable_index) != null) {
                 return .value;
             },
-            .read, .global => if (self.repeatCountFactorsSupported(ast, factors, solvable_index)) return .value,
+            .read, .global => if (self.repeatCountLowering(ast, factors, solvable_index) != null) return .value,
             .bind, .placeholder => {
                 if (self.repeatCountKnown(ast, factors)) return .chunk;
                 if (repeatCountBareUnbound(factors)) return .identity;
             },
-            .sub => |set_id| if (self.repeatCountFactorsSupported(ast, factors, solvable_index)) {
+            .sub => |set_id| if (self.repeatCountLowering(ast, factors, solvable_index) != null) {
                 if (repeatRangeConstraint(ast, set_id) != null) return .range;
                 if (repeatArrayLen(ast, set_id) != null) return .array;
                 if (repeatObjectLen(ast, set_id) != null) return .object;
@@ -2358,40 +2358,47 @@ pub const Compiler = struct {
         };
     }
 
-    // Whether the count factors lower to inline steps against the derived
-    // count register. A single factor keeps the established single-Part
-    // shapes (exact/bound counts, a bind, a placeholder, a range or leaf
-    // count-set) plus a lone evaluable scalar. Multiple factors form a
-    // product: every non-solvable factor must be an evaluable scalar the
-    // derived count divides by, leaving the residual for the one unbound
-    // factor (solvable_index) to bind.
-    fn repeatCountFactorsSupported(self: *Compiler, ast: *const Ast, factors: []const Ast.Part, solvable_index: ?u32) bool {
+    // How the count factors lower to inline steps against the derived
+    // count register, or null. A single factor keeps the established
+    // single-Part shapes (exact/bound counts, a bind, a placeholder, a
+    // range or leaf count-set); a lone evaluable scalar or global is a
+    // one-factor product. Multiple factors form a product: every
+    // non-solvable factor must be an evaluable scalar the derived count
+    // divides by, leaving the residual for the one unbound factor
+    // (solvable_index) to bind.
+    fn repeatCountLowering(self: *Compiler, ast: *const Ast, factors: []const Ast.Part, solvable_index: ?u32) ?Ast.RepeatCount {
         if (factors.len == 1) {
             return switch (factors[0]) {
-                .placeholder, .bind, .read, .global => true,
-                .expr => |id| self.evaluableExpr(ast, id),
-                .sub => |set_id| repeatCountSetSupported(ast, set_id),
-                .local => false,
+                .placeholder, .bind, .read => .single,
+                .global => .{ .product = null },
+                .expr => |id| if (ast.constPatternNode(id))
+                    .single
+                else if (self.evaluableExpr(ast, id))
+                    .{ .product = null }
+                else
+                    null,
+                .sub => |set_id| if (repeatCountSetSupported(ast, set_id)) .single else null,
+                .local => null,
             };
         }
-        var range_seen = false;
+        var range: ?Ast.RangeFactor = null;
         for (factors, 0..) |factor, i| {
             if (solvable_index) |s| if (i == s) continue;
             switch (factor) {
                 .read, .global => {},
-                .expr => |id| if (!self.evaluableExpr(ast, id)) return false,
+                .expr => |id| if (!self.evaluableExpr(ast, id)) return null,
                 // At most one range factor; solved as `r` in the count
                 // product (r · U = residual) for a trailing unbound, or
                 // bound-checked against the residual when none follows.
                 .sub => |set_id| {
-                    if (range_seen) return false;
-                    if (repeatRangeConstraint(ast, set_id) == null) return false;
-                    range_seen = true;
+                    if (range != null) return null;
+                    const rc = (repeatRangeConstraint(ast, set_id) orelse return null).kind.in_range;
+                    range = .{ .index = @intCast(i), .limits = .{ .lower = rc.lower, .upper = rc.upper } };
                 },
-                else => return false,
+                else => return null,
             }
         }
-        return true;
+        return .{ .product = range };
     }
 
     // A count sub-set steps when it is a single place constrained by
@@ -3472,7 +3479,7 @@ pub const Compiler = struct {
                                 .byte1 = src_reg,
                                 .byte2 = repeat_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
                         },
                         // A codepoint range: scan the string, derive the
                         // codepoint count, and test the count operand
@@ -3494,7 +3501,7 @@ pub const Compiler = struct {
                                 .upper_kind = upper_desc.kind,
                                 .upper_arg = upper_desc.arg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
                         },
                         // A fixed-length array sub-pattern: derive the
                         // chunk count from the length, test the count
@@ -3523,7 +3530,7 @@ pub const Compiler = struct {
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
 
                             // A chunk with no constrained elements (all
                             // placeholders, like Array.length's [_] * L)
@@ -3579,7 +3586,7 @@ pub const Compiler = struct {
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
                         },
                         // A constrained-pair object sub-pattern ({K: V},
                         // {_: 1}, {_: 1, _: 2}): derive the group count as
@@ -3602,7 +3609,7 @@ pub const Compiler = struct {
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
 
                             // The repeat pattern owns the whole object, so
                             // the claim array seeds empty; the group loop
@@ -3678,7 +3685,7 @@ pub const Compiler = struct {
                             .seed = seed_count,
                             .count_dst = repeat_reg,
                         } }, step_region));
-                        try self.emitRepeatCountSolve(module_id, ast, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                        try self.emitRepeatCountSolve(module_id, ast, self.repeatCountLowering(ast, c.count_factors.items, c.solvable_index).?, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
                         // Shape A: an all-placeholder chunk claims nothing
                         // specific and has no rest, so divisibility is the
                         // whole match — no group loop.
@@ -4071,6 +4078,7 @@ pub const Compiler = struct {
         self: *Compiler,
         module_id: Module.Id,
         ast: *const Ast,
+        count: Ast.RepeatCount,
         factors: []const Ast.Part,
         solvable_index: ?u32,
         reg: u8,
@@ -4078,24 +4086,16 @@ pub const Compiler = struct {
         region: Region,
     ) Error!void {
         const allocator = self.vm.allocator;
-        if (factors.len == 1) {
-            switch (factors[0]) {
-                .placeholder, .bind, .read, .sub => return self.emitRepeatCountSteps(module_id, ast, factors[0], reg, fallible, region),
-                .expr => |id| if (ast.constPatternNode(id)) {
-                    return self.emitRepeatCountSteps(module_id, ast, factors[0], reg, fallible, region);
-                },
-                else => {},
-            }
-        }
-        // A range factor (at most one, guaranteed by repeatCountFactorsSupported)
-        // is solved after the scalar factors divide out: greedy r · U = residual
-        // for a trailing unbound U, else a bound-check on the residual.
-        const range_idx: ?usize = for (factors, 0..) |factor, i| {
-            if (factor == .sub) break i;
-        } else null;
-        if (range_idx) |ri| {
-            try self.emitRepeatScalarDivide(module_id, ast, factors, ri, solvable_index, reg, fallible, region);
-            const rc = repeatRangeConstraint(ast, factors[ri].sub).?.kind.in_range;
+        const range = switch (count) {
+            .single => return self.emitRepeatCountSteps(module_id, ast, factors[0], reg, fallible, region),
+            .product => |range| range,
+        };
+        // A range factor is solved after the scalar factors divide out:
+        // greedy r · U = residual for a trailing unbound U, else a
+        // bound-check on the residual.
+        if (range) |r| {
+            try self.emitRepeatScalarDivide(module_id, ast, factors, r.index, solvable_index, reg, fallible, region);
+            const rc = r.limits;
             if (solvable_index) |s| {
                 var lower_eval: ?Ast.NodeId = null;
                 var upper_eval: ?Ast.NodeId = null;

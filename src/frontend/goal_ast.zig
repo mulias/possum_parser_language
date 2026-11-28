@@ -488,6 +488,23 @@ pub const MergeLowering = enum { number, boolean, array_span, object_claim, eval
 
 pub const RepeatShape = enum { value, chunk, range, array, object, object_search, identity };
 
+pub const RangeLimits = struct { lower: Limit, upper: Limit };
+
+// How a repeat's count factors solve against the derived count.
+pub const RepeatCount = union(enum) {
+    // A lone factor tested against the derived count by its own steps.
+    single,
+    // A product: the evaluable scalars divide the derived count and the
+    // unbound solvable, if any, binds the residual. A range factor solves
+    // or bound-checks the residual after the scalars divide out.
+    product: ?RangeFactor,
+};
+
+pub const RangeFactor = struct {
+    index: u32,
+    limits: RangeLimits,
+};
+
 pub const TemplateKind = enum {
     // Path A: literals around exactly one bind/placeholder, ≤255
     // literal bytes — the static prefix/suffix/slice layout, no cursor
