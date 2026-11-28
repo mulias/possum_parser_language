@@ -971,7 +971,7 @@ pub const Compiler = struct {
         width: u8,
     };
 
-    fn windowLayout(ast: *const Ast, places: []const Ast.PlaceDef, constraints: []const Ast.Constraint, lowerings: []const Lowering) error{ UnsupportedPattern, PatternTooLarge }!WindowLayout {
+    fn windowLayout(ast: *const Ast, places: []const Ast.PlaceDef, constraints: []const Ast.Constraint, lowerings: []const Ast.Lowering) error{ UnsupportedPattern, PatternTooLarge }!WindowLayout {
         var search_groups: u32 = 0;
         var repeat_block: u32 = 0;
         var span_block: u32 = 0;
@@ -2030,21 +2030,8 @@ pub const Compiler = struct {
         try self.writeMatchSteps(module_id, ast, match.places.items, arm.constraints.items, .input, region);
     }
 
-    // How one constraint of a match window lowers to steps. Chosen once per
-    // window (constraintLowerings) and read by the window layout and the
-    // emitters.
-    const Lowering = union(enum) {
-        step,
-        template: TemplateKind,
-        merge: MergeLowering,
-        repeat: RepeatShape,
-        unsupported,
-    };
-
-    const MergeLowering = enum { number, boolean, array_span, object_claim, eval, string_cursor };
-
-    fn constraintLowerings(self: *Compiler, ast: *const Ast, constraints: []const Ast.Constraint) error{OutOfMemory}![]Lowering {
-        const lowerings = try self.vm.allocator.alloc(Lowering, constraints.len);
+    fn constraintLowerings(self: *Compiler, ast: *const Ast, constraints: []const Ast.Constraint) error{OutOfMemory}![]Ast.Lowering {
+        const lowerings = try self.vm.allocator.alloc(Ast.Lowering, constraints.len);
         for (constraints, lowerings) |constraint, *lowering| lowering.* = self.constraintLowering(ast, constraint);
         // Only one claimer may share the claim register block per window.
         if (!singleClaimer(constraints, lowerings)) {
@@ -2056,7 +2043,7 @@ pub const Compiler = struct {
         return lowerings;
     }
 
-    fn constraintLowering(self: *Compiler, ast: *const Ast, constraint: Ast.Constraint) Lowering {
+    fn constraintLowering(self: *Compiler, ast: *const Ast, constraint: Ast.Constraint) Ast.Lowering {
         return switch (constraint.kind) {
             .is_type => .step,
             .len_eq, .len_min, .keys_exact, .keys_min => .step,
@@ -2089,7 +2076,7 @@ pub const Compiler = struct {
     // The merge's static type picks its emitter; an untyped merge takes the
     // runtime-typed residual, and a string merge prefers it over the span
     // cursor.
-    fn mergeLowering(self: *Compiler, ast: *const Ast, ty: ?Ast.ValueType, parts: []const Ast.Part, solvable_index: ?u32) ?MergeLowering {
+    fn mergeLowering(self: *Compiler, ast: *const Ast, ty: ?Ast.ValueType, parts: []const Ast.Part, solvable_index: ?u32) ?Ast.MergeLowering {
         const merge_ty = ty orelse return if (self.mergeEvalSupported(ast, ty, parts, solvable_index)) .eval else null;
         return switch (merge_ty) {
             .number => if (classifyNumMergeStep(ast, ty, parts) != null) .number else null,
@@ -2131,7 +2118,7 @@ pub const Compiler = struct {
     // until its members_rest place materializes, so a second claim, an
     // object_search solve_repeat, or an object solve_merge (each of which
     // reseeds the array) would alias it.
-    fn singleClaimer(constraints: []const Ast.Constraint, lowerings: []const Lowering) bool {
+    fn singleClaimer(constraints: []const Ast.Constraint, lowerings: []const Ast.Lowering) bool {
         var claimers: u32 = 0;
         for (constraints, lowerings) |constraint, lowering| switch (constraint.kind) {
             .claim_members => claimers += 1,
@@ -2149,8 +2136,6 @@ pub const Compiler = struct {
         return claimers <= 1;
     }
 
-    const RepeatShape = enum { value, chunk, range, array, object, object_search, identity };
-
     // How a solve_repeat lowers to inline steps. `value`: the pattern
     // operand evaluates at match time (a constant, a bound read, a module
     // global, or any evaluable expression — a call, merge, or literal
@@ -2167,7 +2152,7 @@ pub const Compiler = struct {
     // under-constrained trailing part with no scrutinee left to claim). A
     // module global pushes via the eval bridge (constant, or a call for a
     // zero-arity parser); a non-zero-arity global fails at emit.
-    fn repeatShape(self: *Compiler, ast: *const Ast, pattern_part: Ast.Part, factors: []const Ast.Part, solvable_index: ?u32) ?RepeatShape {
+    fn repeatShape(self: *Compiler, ast: *const Ast, pattern_part: Ast.Part, factors: []const Ast.Part, solvable_index: ?u32) ?Ast.RepeatShape {
         switch (pattern_part) {
             .expr => |id| if (self.evaluableExpr(ast, id) and self.repeatCountFactorsSupported(ast, factors, solvable_index)) {
                 return .value;
@@ -2878,39 +2863,7 @@ pub const Compiler = struct {
         };
     }
 
-    const TemplateKind = enum {
-        // Path A: literals around exactly one bind/placeholder, ≤255
-        // literal bytes — the static prefix/suffix/slice layout, no cursor
-        // registers.
-        static,
-        // Path B: cursor registers chomp each segment; handles const-fold,
-        // value, range, no-solvable, and structural-cast shapes.
-        cursor,
-    };
-
-    // How one template segment part lowers to cursor-path steps.
-    const TemplatePartKind = enum {
-        // A constant expression: folds into the adjacent literal bytes.
-        literal_fold,
-        // A bound read or an evaluable call: evaluated, stringified, and
-        // byte-compared (MatchSpanVal). Never the solvable.
-        value,
-        // A character range sub-pattern: MatchStrChar + range test. Never
-        // the solvable.
-        char_range,
-        // A bare binder or placeholder: the raw substring solvable.
-        solvable_raw,
-        // A structural sub-pattern cast from the byte range by its root
-        // type. Handled in the cast phase.
-        solvable_cast,
-        // A template sub-pattern: concatenation is associative, so its
-        // segments splice inline into the enclosing segment list.
-        splice,
-        // Rejects the whole template.
-        unsupported,
-    };
-
-    fn templatePartKind(self: *Compiler, ast: *const Ast, part: Ast.Part) TemplatePartKind {
+    fn templatePartKind(self: *Compiler, ast: *const Ast, part: Ast.Part) Ast.TemplatePartKind {
         return switch (part) {
             .placeholder, .bind => .solvable_raw,
             .read => .value,
@@ -3068,7 +3021,7 @@ pub const Compiler = struct {
 
     // Whether a template destructure lowers to inline steps, and by which
     // strategy. Null rejects the template.
-    fn templateLowering(self: *Compiler, ast: *const Ast, segments: []const Ast.Segment) ?TemplateKind {
+    fn templateLowering(self: *Compiler, ast: *const Ast, segments: []const Ast.Segment) ?Ast.TemplateKind {
         // Path A: the static layout — only literals plus exactly one
         // bind/placeholder, within the 255-byte literal cap.
         var specials: u32 = 0;

@@ -406,6 +406,53 @@ pub const Segment = union(enum) {
     part: Part,
 };
 
+// How one constraint of a match window lowers to steps. Chosen once per
+// window (constraintLowerings) and read by the window layout and the
+// emitters.
+pub const Lowering = union(enum) {
+    step,
+    template: TemplateKind,
+    merge: MergeLowering,
+    repeat: RepeatShape,
+    unsupported,
+};
+
+pub const MergeLowering = enum { number, boolean, array_span, object_claim, eval, string_cursor };
+
+pub const RepeatShape = enum { value, chunk, range, array, object, object_search, identity };
+
+pub const TemplateKind = enum {
+    // Path A: literals around exactly one bind/placeholder, ≤255
+    // literal bytes — the static prefix/suffix/slice layout, no cursor
+    // registers.
+    static,
+    // Path B: cursor registers chomp each segment; handles const-fold,
+    // value, range, no-solvable, and structural-cast shapes.
+    cursor,
+};
+
+// How one template segment part lowers to cursor-path steps.
+pub const TemplatePartKind = enum {
+    // A constant expression: folds into the adjacent literal bytes.
+    literal_fold,
+    // A bound read or an evaluable call: evaluated, stringified, and
+    // byte-compared (MatchSpanVal). Never the solvable.
+    value,
+    // A character range sub-pattern: MatchStrChar + range test. Never
+    // the solvable.
+    char_range,
+    // A bare binder or placeholder: the raw substring solvable.
+    solvable_raw,
+    // A structural sub-pattern cast from the byte range by its root
+    // type. Handled in the cast phase.
+    solvable_cast,
+    // A template sub-pattern: concatenation is associative, so its
+    // segments splice inline into the enclosing segment list.
+    splice,
+    // Rejects the whole template.
+    unsupported,
+};
+
 pub const Merge = struct {
     left: NodeId,
     right: NodeId,
