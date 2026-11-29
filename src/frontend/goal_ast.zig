@@ -393,13 +393,15 @@ pub const Constraint = struct {
         // the one unbound factor the count solve binds. exact is true when
         // no rest part follows: the member count is then determined by
         // divisibility and coverage rather than a keys_exact test.
-        claim_members: struct {
-            place: PlaceId,
-            pattern: Part,
-            count_factors: ArrayList(Part),
-            solvable_index: ?u32,
-            exact: bool,
-        },
+        claim_members: ClaimMembers,
+    };
+
+    pub const ClaimMembers = struct {
+        place: PlaceId,
+        pattern: Part,
+        count_factors: ArrayList(Part),
+        solvable_index: ?u32,
+        exact: bool,
     };
 };
 

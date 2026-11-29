@@ -95,7 +95,7 @@ fn mergeLowering(self: GoalLowering, allocator: Allocator, ast: *const Ast, ty: 
 // the object's member count determines it. An inexact (rest) shape needs
 // a known count product — the surplus over the claimed groups feeds the
 // rest.
-fn claimMembersLowering(self: GoalLowering, ast: *const Ast, c: anytype) ?Ast.ClaimLowering {
+fn claimMembersLowering(self: GoalLowering, ast: *const Ast, c: Ast.Constraint.ClaimMembers) ?Ast.ClaimLowering {
     if (c.pattern != .sub) return null;
     const chunk_set_id = c.pattern.sub;
     const object_len = repeatObjectLen(ast, chunk_set_id);
