@@ -3257,7 +3257,7 @@ pub const Compiler = struct {
         // "123e65" round-trip). This mirrors the plan's value.merge(-0). A
         // structural sub leftover keeps the MatchMergeNum step, whose number
         // check the child window relies on.
-        if (src_is_number and sum == 0 and !step.negate and step.kind != .sub) {
+        if (src_is_number and sum == 0 and !step.negate and step.leftover != .sub) {
             try self.emitNumMergeLeftover(module_id, ast, step, src_reg, fallible, region);
             return;
         }
@@ -3288,21 +3288,21 @@ pub const Compiler = struct {
             .byte2 = src_reg,
             .constant = constant,
         } }, region));
-        switch (step.kind) {
-            .bind => _ = try self.ir().push(allocator, .{ .match_bytes = .{
+        switch (step.leftover) {
+            .bind => |slot| _ = try self.ir().push(allocator, .{ .match_bytes = .{
                 .op = .MatchBind,
-                .byte1 = step.slot,
+                .byte1 = slot,
                 .byte2 = dead_reg,
             } }, region),
             // A static-true claim already forced the scrutinee true and
             // leaves the read unconstrained (`true OR L` holds for any
             // L); only a static-false claim verifies L equals the
             // residual scrutinee.
-            .read => if (!step.static_true) {
+            .read => |slot| if (!step.static_true) {
                 self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
                     .reg = dead_reg,
                     .kind = .slot,
-                    .arg = step.slot,
+                    .arg = slot,
                 } }, region));
             },
             .placeholder => {},
@@ -3375,20 +3375,20 @@ pub const Compiler = struct {
         region: Region,
     ) Error!void {
         const allocator = self.vm.allocator;
-        switch (step.kind) {
-            .bind => _ = try self.ir().push(allocator, .{ .match_bytes = .{
+        switch (step.leftover) {
+            .bind => |slot| _ = try self.ir().push(allocator, .{ .match_bytes = .{
                 .op = .MatchBind,
-                .byte1 = step.slot,
+                .byte1 = slot,
                 .byte2 = reg,
             } }, region),
-            .read => self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
+            .read => |slot| self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
                 .reg = reg,
                 .kind = .slot,
-                .arg = step.slot,
+                .arg = slot,
             } }, region)),
             .placeholder => {},
-            .sub => {
-                const set = &ast.constraint_sets.items[step.sub_set];
+            .sub => |set_id| {
+                const set = &ast.constraint_sets.items[set_id];
                 try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, .{ .sub = .{ .src_reg = reg, .on_fail = .{ .arm = fallible } } }, region);
             },
         }

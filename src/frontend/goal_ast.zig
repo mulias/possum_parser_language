@@ -520,25 +520,35 @@ pub const MergeStep = union(enum) {
 pub const NumMergeStep = struct {
     part_index: usize,
     negate: bool,
-    // bind/read/placeholder take the residual into a slot; sub feeds it
-    // as the scrutinee of a nested structural sub-pattern (a repeat or
-    // range) matched in a child window.
-    kind: enum { bind, read, placeholder, sub },
-    slot: u8,
-    // The sub-pattern's constraint set, valid only when kind == .sub.
-    sub_set: SetId,
+    leftover: Leftover,
     // A non-leftover part evaluates at match time (a bound read,
     // global, or call) rather than folding to a compile-time constant,
     // so the residual subtracts it with a MatchSubtractEval step.
     has_runtime_part: bool,
+
+    // The part that takes the residual. bind/read/placeholder take it
+    // into a slot; sub feeds it as the scrutinee of a nested structural
+    // sub-pattern (a repeat or range) matched in a child window.
+    pub const Leftover = union(enum) {
+        bind: u8,
+        read: u8,
+        placeholder,
+        sub: SetId,
+    };
 };
 
 pub const BoolMergeStep = struct {
     part_index: usize,
-    kind: enum { bind, read, placeholder },
-    slot: u8,
+    leftover: Leftover,
     // The logical OR of every literal-bool part but the leftover.
     static_true: bool,
+
+    // The part that takes the residual, binding or comparing a slot.
+    pub const Leftover = union(enum) {
+        bind: u8,
+        read: u8,
+        placeholder,
+    };
 };
 
 // How an array-merge part matches on the span cursor.
