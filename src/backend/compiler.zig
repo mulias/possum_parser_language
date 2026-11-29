@@ -2447,7 +2447,7 @@ pub const Compiler = struct {
                     // window. A mismatch fails the arm since no other member
                     // can carry this key. An unknown (binding) key falls
                     // through to the scanning path.
-                    const known_key = if (ast.firstSetConstraint(c.key)) |kc| switch (kc.kind) {
+                    const known_key = if (ast.soleRootConstraint(c.key)) |kc| switch (kc.kind) {
                         .eq_slot => |s| blk: {
                             try self.emitUnaryOp(.GetLocal, s.slot, step_region);
                             break :blk true;
@@ -2485,7 +2485,7 @@ pub const Compiler = struct {
                     // candidate's binds are overwritten when the loop advances,
                     // and a failed arm never reads them.
                     const key_set = &ast.constraint_sets.items[c.key];
-                    const key_bind: ?u8 = if (ast.firstSetConstraint(c.key)) |kc| switch (kc.kind) {
+                    const key_bind: ?u8 = if (ast.soleRootConstraint(c.key)) |kc| switch (kc.kind) {
                         .bind => |b| b.slot,
                         else => null,
                     } else null;
