@@ -3830,7 +3830,7 @@ pub const Compiler = struct {
         }
     }
 
-    const EffSeg = union(enum) {
+    const CompiledTemplateSegment = union(enum) {
         // A run of literal bytes (adjacent literals and folded constants),
         // already interned as a string constant.
         lit: u16,
@@ -3868,8 +3868,8 @@ pub const Compiler = struct {
             .byte2 = 2,
         } }, region));
 
-        var effs = ArrayList(EffSeg).empty;
-        defer effs.deinit(allocator);
+        var compiled_segments = ArrayList(CompiledTemplateSegment).empty;
+        defer compiled_segments.deinit(allocator);
         var lit = ArrayList(u8).empty;
         defer lit.deinit(allocator);
         var solvable_index: ?usize = null;
@@ -3883,21 +3883,21 @@ pub const Compiler = struct {
                 try lit.appendSlice(allocator, bytes);
             },
             .value => |part| {
-                try self.flushTemplateLit(module_id, &effs, &lit, region);
-                try effs.append(allocator, .{ .value = part });
+                try self.flushTemplateLit(module_id, &compiled_segments, &lit, region);
+                try compiled_segments.append(allocator, .{ .value = part });
             },
             .char_range => |limits| {
-                try self.flushTemplateLit(module_id, &effs, &lit, region);
-                try effs.append(allocator, .{ .char_range = limits });
+                try self.flushTemplateLit(module_id, &compiled_segments, &lit, region);
+                try compiled_segments.append(allocator, .{ .char_range = limits });
             },
             .solvable => |solvable| {
-                try self.flushTemplateLit(module_id, &effs, &lit, region);
-                solvable_index = effs.items.len;
-                try effs.append(allocator, .{ .solvable = solvable });
+                try self.flushTemplateLit(module_id, &compiled_segments, &lit, region);
+                solvable_index = compiled_segments.items.len;
+                try compiled_segments.append(allocator, .{ .solvable = solvable });
             },
         };
-        try self.flushTemplateLit(module_id, &effs, &lit, region);
-        try self.emitCursorSegs(module_id, ast, effs.items, solvable_index, reg, regs, dead_reg, fallible, region);
+        try self.flushTemplateLit(module_id, &compiled_segments, &lit, region);
+        try self.emitCursorSegs(module_id, ast, compiled_segments.items, solvable_index, reg, regs, dead_reg, fallible, region);
     }
 
     // The cursor-path emission over normalized segments, shared by
@@ -3906,7 +3906,7 @@ pub const Compiler = struct {
         self: *Compiler,
         module_id: Module.Id,
         ast: *const Ast,
-        effs: []const EffSeg,
+        compiled_segments: []const CompiledTemplateSegment,
         solvable_index: ?usize,
         reg: u8,
         regs: TemplateRegs,
@@ -3920,8 +3920,8 @@ pub const Compiler = struct {
         // is 0 and end is the byte length by construction. The cursors and
         // the rest substring are pure overhead — the source value is the
         // rest — so skip MatchSpanInit/MatchSpanRest and act on reg directly.
-        if (solvable_index != null and solvable_index.? == 0 and effs.len == 1) {
-            switch (effs[0].solvable) {
+        if (solvable_index != null and solvable_index.? == 0 and compiled_segments.len == 1) {
+            switch (compiled_segments[0].solvable) {
                 .raw => |part| try self.emitLeftoverPart(part, reg, fallible, region),
                 else => |cast| try self.emitTemplateSubCast(module_id, ast, cast, reg, regs.rest, dead_reg, fallible, region),
             }
@@ -3935,22 +3935,22 @@ pub const Compiler = struct {
             .end = regs.end,
         } }, region);
 
-        const before_end = solvable_index orelse effs.len;
+        const before_end = solvable_index orelse compiled_segments.len;
 
         // Before-segments: chomp the front cursor forward, in source order.
-        for (effs[0..before_end]) |seg| {
+        for (compiled_segments[0..before_end]) |seg| {
             try self.emitTemplateSegment(module_id, ast, seg, reg, regs, false, fallible, region);
         }
 
         // After-segments: chomp the end cursor backward, in reverse order.
         if (solvable_index) |si| {
-            var i = effs.len;
+            var i = compiled_segments.len;
             while (i > si + 1) {
                 i -= 1;
-                try self.emitTemplateSegment(module_id, ast, effs[i], reg, regs, true, fallible, region);
+                try self.emitTemplateSegment(module_id, ast, compiled_segments[i], reg, regs, true, fallible, region);
             }
 
-            switch (effs[si].solvable) {
+            switch (compiled_segments[si].solvable) {
                 .raw => |part| switch (part) {
                     .bind => |ls| {
                         try self.emitTemplateRest(reg, regs, region);
@@ -4125,14 +4125,14 @@ pub const Compiler = struct {
     fn flushTemplateLit(
         self: *Compiler,
         module_id: Module.Id,
-        effs: *ArrayList(EffSeg),
+        compiled_segments: *ArrayList(CompiledTemplateSegment),
         lit: *ArrayList(u8),
         region: Region,
     ) Error!void {
         if (lit.items.len == 0) return;
         const sid = try self.vm.strings.insert(lit.items);
         const constant = try self.makeConstantU16(module_id, Elem.string(sid), region);
-        try effs.append(self.vm.allocator, .{ .lit = constant });
+        try compiled_segments.append(self.vm.allocator, .{ .lit = constant });
         lit.clearRetainingCapacity();
     }
 
@@ -4143,7 +4143,7 @@ pub const Compiler = struct {
         self: *Compiler,
         module_id: Module.Id,
         ast: *const Ast,
-        seg: EffSeg,
+        seg: CompiledTemplateSegment,
         reg: u8,
         regs: TemplateRegs,
         back: bool,
