@@ -451,10 +451,16 @@ pub fn templateSubTemplate(self: *const Goal, set_id: SetId) ?[]const Segment {
     };
 }
 
-pub fn firstSetConstraint(self: *const Goal, set_id: SetId) ?*const Constraint {
+// The set's constraint when it is the only one and it tests the set's
+// root value (place 0); null otherwise.
+pub fn soleRootConstraint(self: *const Goal, set_id: SetId) ?*const Constraint {
     const set = &self.constraint_sets.items[set_id];
-    if (set.constraints.items.len == 0) return null;
-    return &set.constraints.items[0];
+    if (set.constraints.items.len != 1) return null;
+    const constraint = &set.constraints.items[0];
+    const place = switch (constraint.kind) {
+        inline else => |c| c.place,
+    };
+    return if (place == 0) constraint else null;
 }
 
 // The place a constraint primarily tests or binds, across the kinds a
