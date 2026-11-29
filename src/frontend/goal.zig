@@ -2060,7 +2060,7 @@ fn patternExprGoal(self: *Goal, pattern: *Pattern.RNode) Error!NodeId {
 
 // Goal→goal constant folding: constant merges, multiplications, and
 // negations fold bottom-up on the goals array, and each match/repeat's
-// pattern folds in place. Lowering (lowerGoals) runs afterward, so no
+// pattern folds in place. Decomposition (decomposePatterns) runs afterward, so no
 // constraint-level folding is needed. Nodes rewrite in place; ids stay
 // stable.
 // Fold one graph node's body subtree, inlining scalar globals through
@@ -2176,7 +2176,7 @@ fn foldPatternKeepingRegion(self: *Goal, pattern: *Pattern.RNode) FoldError!*Pat
 // the goals present before the sweep are visited, and each node is
 // lowered by value then written back by index — addGoal may reallocate
 // the goals list and invalidate a held pointer.
-pub fn lowerGoals(self: *Goal) Error!void {
+pub fn decomposePatterns(self: *Goal) Error!void {
     const original_len = self.ast.goals.items.len;
     var i: usize = 0;
     while (i < original_len) : (i += 1) {
