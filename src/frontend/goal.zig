@@ -2935,7 +2935,7 @@ fn printLowering(self: *Goal, writer: *Writer, lowering: Ast.Lowering, indent: u
     }
 }
 
-fn printRepeatCount(self: *Goal, writer: *Writer, count: Ast.RepeatCount, indent: u32) Writer.Error!void {
+fn printRepeatCount(self: *Goal, writer: *Writer, count: Ast.RepeatCountLowering, indent: u32) Writer.Error!void {
     switch (count) {
         .single => try writer.writeAll(" count=single"),
         .product => |range| {

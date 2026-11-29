@@ -484,14 +484,14 @@ pub const Lowering = union(enum) {
     step,
     template: TemplateLowering,
     merge: MergeLowering,
-    repeat: RepeatShape,
-    claim: ClaimShape,
+    repeat: RepeatLowering,
+    claim: ClaimLowering,
     unsupported,
 };
 
 // An object merge's repeat part (claim_members): each group claims
 // pair_len members.
-pub const ClaimShape = struct {
+pub const ClaimLowering = struct {
     pair_len: u8,
     // An all-placeholder chunk ({_: _}) constrains no member, so the
     // exact shape needs no group loop.
@@ -499,7 +499,7 @@ pub const ClaimShape = struct {
     // The exact (no-rest) shape solves its count from the member
     // surplus; null for the inexact shape, whose count is a known
     // product.
-    count: ?RepeatCount,
+    count: ?RepeatCountLowering,
 };
 
 pub const MergeLowering = union(enum) {
@@ -566,22 +566,22 @@ pub const ObjectMergePart = union(enum) {
     solvable,
 };
 
-pub const RepeatShape = union(enum) {
-    value: RepeatCount,
+pub const RepeatLowering = union(enum) {
+    value: RepeatCountLowering,
     chunk,
-    range: struct { limits: RangeLimits, count: RepeatCount },
+    range: struct { limits: RangeLimits, count: RepeatCountLowering },
     // `needs_loop`: the chunk constrains more than the root array's type
     // and length, so each chunk is matched in a loop.
-    array: struct { len: u8, needs_loop: bool, count: RepeatCount },
-    object: struct { len: u8, count: RepeatCount },
-    object_search: struct { pair_len: u8, count: RepeatCount },
+    array: struct { len: u8, needs_loop: bool, count: RepeatCountLowering },
+    object: struct { len: u8, count: RepeatCountLowering },
+    object_search: struct { pair_len: u8, count: RepeatCountLowering },
     identity,
 };
 
 pub const RangeLimits = struct { lower: Limit, upper: Limit };
 
 // How a repeat's count factors solve against the derived count.
-pub const RepeatCount = union(enum) {
+pub const RepeatCountLowering = union(enum) {
     // A lone factor tested against the derived count by its own steps.
     single,
     // A product: the evaluable scalars divide the derived count and the

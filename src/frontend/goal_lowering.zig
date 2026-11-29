@@ -62,7 +62,7 @@ fn constraintLowering(self: GoalLowering, allocator: Allocator, ast: *const Ast,
         // way the value's window is the same.
         .search_key => |c| if (searchKeySupported(ast, c.key)) .step else .unsupported,
         .solve_merge => |c| if (try self.mergeLowering(allocator, ast, c.ty, c.parts.items, c.solvable_index)) |merge| .{ .merge = merge } else .unsupported,
-        .solve_repeat => |c| if (self.repeatShape(ast, c.pattern, c.count_factors.items, c.solvable_index)) |shape| .{ .repeat = shape } else .unsupported,
+        .solve_repeat => |c| if (self.repeatLowering(ast, c.pattern, c.count_factors.items, c.solvable_index)) |shape| .{ .repeat = shape } else .unsupported,
         .claim_members => |c| if (self.claimMembersLowering(ast, c)) |shape| .{ .claim = shape } else .unsupported,
         .local => .unsupported,
     };
@@ -95,11 +95,11 @@ fn mergeLowering(self: GoalLowering, allocator: Allocator, ast: *const Ast, ty: 
 // the object's member count determines it. An inexact (rest) shape needs
 // a known count product — the surplus over the claimed groups feeds the
 // rest.
-fn claimMembersLowering(self: GoalLowering, ast: *const Ast, c: anytype) ?Ast.ClaimShape {
+fn claimMembersLowering(self: GoalLowering, ast: *const Ast, c: anytype) ?Ast.ClaimLowering {
     if (c.pattern != .sub) return null;
     const chunk_set_id = c.pattern.sub;
     const object_len = repeatObjectLen(ast, chunk_set_id);
-    var shape: Ast.ClaimShape = .{
+    var shape: Ast.ClaimLowering = .{
         .pair_len = object_len orelse repeatObjectSearchLen(ast, chunk_set_id) orelse return null,
         .all_placeholder = object_len != null,
         .count = null,
@@ -154,7 +154,7 @@ fn singleClaimer(constraints: []const Ast.Constraint) bool {
 // under-constrained trailing part with no scrutinee left to claim). A
 // module global pushes via the eval bridge (constant, or a call for a
 // zero-arity parser); a non-zero-arity global fails at emit.
-fn repeatShape(self: GoalLowering, ast: *const Ast, pattern_part: Ast.Part, factors: []const Ast.Part, solvable_index: ?u32) ?Ast.RepeatShape {
+fn repeatLowering(self: GoalLowering, ast: *const Ast, pattern_part: Ast.Part, factors: []const Ast.Part, solvable_index: ?u32) ?Ast.RepeatLowering {
     switch (pattern_part) {
         .expr => |id| if (self.evaluableExpr(ast, id)) {
             if (self.repeatCountLowering(ast, factors, solvable_index)) |count| return .{ .value = count };
@@ -371,7 +371,7 @@ fn repeatRangeLimitSupported(ast: *const Ast, limit: Ast.Limit) bool {
 // non-solvable factor must be an evaluable scalar the derived count
 // divides by, leaving the residual for the one unbound factor
 // (solvable_index) to bind.
-fn repeatCountLowering(self: GoalLowering, ast: *const Ast, factors: []const Ast.Part, solvable_index: ?u32) ?Ast.RepeatCount {
+fn repeatCountLowering(self: GoalLowering, ast: *const Ast, factors: []const Ast.Part, solvable_index: ?u32) ?Ast.RepeatCountLowering {
     if (factors.len == 1) {
         return switch (factors[0]) {
             .placeholder, .bind, .read => .single,
@@ -435,7 +435,7 @@ fn repeatCountKnown(self: GoalLowering, ast: *const Ast, factors: []const Ast.Pa
 
 // A count that is a single unbound binder or placeholder — nothing to
 // evaluate and nothing to solve against. Paired with a greedy bare-binder
-// pattern it is the repeat's identity (see repeatShape `.identity`).
+// pattern it is the repeat's identity (see repeatLowering `.identity`).
 fn repeatCountBareUnbound(factors: []const Ast.Part) bool {
     return factors.len == 1 and switch (factors[0]) {
         .bind, .placeholder => true,
@@ -902,7 +902,7 @@ fn templateRepeatSolvable(self: GoalLowering, ast: *const Ast, set_id: Ast.SetId
     const set = &ast.constraint_sets.items[set_id];
     if (set.constraints.items.len != 1) return false;
     return switch (set.constraints.items[0].kind) {
-        .solve_repeat => |c| self.repeatShape(ast, c.pattern, c.count_factors.items, c.solvable_index) != null,
+        .solve_repeat => |c| self.repeatLowering(ast, c.pattern, c.count_factors.items, c.solvable_index) != null,
         else => false,
     };
 }
