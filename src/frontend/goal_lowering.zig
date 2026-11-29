@@ -481,10 +481,10 @@ fn classifyNumMergeStep(
             const set = &ast.constraint_sets.items[part.sub];
             if (set.constraints.items.len == 1 and set.constraints.items[0].kind == .negated) break :structural;
             if (found) |f| {
-                if (f.kind != .read or f.negate) return null;
+                if (f.leftover != .read or f.negate) return null;
                 has_runtime = true;
             }
-            found = .{ .part_index = i, .negate = false, .kind = .sub, .slot = 0, .sub_set = part.sub, .has_runtime_part = false };
+            found = .{ .part_index = i, .negate = false, .leftover = .{ .sub = part.sub }, .has_runtime_part = false };
             continue;
         }
         var negate = false;
@@ -508,20 +508,20 @@ fn classifyNumMergeStep(
                 if (found) |f| {
                     // A read already taken as the leftover demotes to a
                     // summed part when a genuine unbound appears.
-                    if (f.kind != .read or f.negate) return null;
+                    if (f.leftover != .read or f.negate) return null;
                     has_runtime = true;
                 }
-                found = switch (inner) {
-                    .bind => |l| .{ .part_index = i, .negate = negate, .kind = .bind, .slot = l.slot, .sub_set = 0, .has_runtime_part = false },
-                    .placeholder => .{ .part_index = i, .negate = negate, .kind = .placeholder, .slot = 0, .sub_set = 0, .has_runtime_part = false },
+                found = .{ .part_index = i, .negate = negate, .leftover = switch (inner) {
+                    .bind => |l| .{ .bind = l.slot },
+                    .placeholder => .placeholder,
                     else => unreachable,
-                };
+                }, .has_runtime_part = false };
             },
             // A read is the leftover only until a genuine unbound part
             // claims that role; otherwise it is a summed runtime value.
             .read => |l| {
                 if (found == null) {
-                    found = .{ .part_index = i, .negate = negate, .kind = .read, .slot = l.slot, .sub_set = 0, .has_runtime_part = false };
+                    found = .{ .part_index = i, .negate = negate, .leftover = .{ .read = l.slot }, .has_runtime_part = false };
                 } else {
                     if (negate) return null;
                     has_runtime = true;
@@ -724,23 +724,22 @@ fn classifyBoolMergeStep(
             },
             .bind => |l| {
                 if (found != null) return null;
-                found = .{ .part_index = i, .kind = .bind, .slot = l.slot, .static_true = false };
+                found = .{ .part_index = i, .leftover = .{ .bind = l.slot }, .static_true = false };
             },
             .read => |l| {
                 if (found != null) return null;
-                found = .{ .part_index = i, .kind = .read, .slot = l.slot, .static_true = false };
+                found = .{ .part_index = i, .leftover = .{ .read = l.slot }, .static_true = false };
             },
             .placeholder => {
                 if (found != null) return null;
-                found = .{ .part_index = i, .kind = .placeholder, .slot = 0, .static_true = false };
+                found = .{ .part_index = i, .leftover = .placeholder, .static_true = false };
             },
             else => return null,
         }
     }
-    if (found) |f| {
-        return .{ .part_index = f.part_index, .kind = f.kind, .slot = f.slot, .static_true = static_true };
-    }
-    return null;
+    var step = found orelse return null;
+    step.static_true = static_true;
+    return step;
 }
 
 // How each part of an array merge matches on the span-cursor

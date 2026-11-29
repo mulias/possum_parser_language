@@ -2952,10 +2952,10 @@ fn printRepeatCount(self: *Goal, writer: *Writer, count: Ast.RepeatCountLowering
 }
 
 fn printNumMergeStep(writer: *Writer, step: Ast.NumMergeStep) Writer.Error!void {
-    try writer.print(" part={d} {s}", .{ step.part_index, @tagName(step.kind) });
-    switch (step.kind) {
-        .bind, .read => try writer.print(" ~{d}", .{step.slot}),
-        .sub => try writer.print(" set={d}", .{step.sub_set}),
+    try writer.print(" part={d} {s}", .{ step.part_index, @tagName(step.leftover) });
+    switch (step.leftover) {
+        .bind, .read => |slot| try writer.print(" ~{d}", .{slot}),
+        .sub => |set_id| try writer.print(" set={d}", .{set_id}),
         .placeholder => {},
     }
     if (step.negate) try writer.writeAll(" negate");
@@ -2963,9 +2963,9 @@ fn printNumMergeStep(writer: *Writer, step: Ast.NumMergeStep) Writer.Error!void 
 }
 
 fn printBoolMergeStep(writer: *Writer, step: Ast.BoolMergeStep) Writer.Error!void {
-    try writer.print(" part={d} {s}", .{ step.part_index, @tagName(step.kind) });
-    switch (step.kind) {
-        .bind, .read => try writer.print(" ~{d}", .{step.slot}),
+    try writer.print(" part={d} {s}", .{ step.part_index, @tagName(step.leftover) });
+    switch (step.leftover) {
+        .bind, .read => |slot| try writer.print(" ~{d}", .{slot}),
         .placeholder => {},
     }
     if (step.static_true) try writer.writeAll(" static_true");
