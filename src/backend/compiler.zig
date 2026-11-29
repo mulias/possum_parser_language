@@ -3107,7 +3107,7 @@ pub const Compiler = struct {
         self: *Compiler,
         module_id: Module.Id,
         ast: *const Ast,
-        count: Ast.RepeatCount,
+        count: Ast.RepeatCountLowering,
         factors: []const Ast.Part,
         solvable_index: ?u32,
         reg: u8,
