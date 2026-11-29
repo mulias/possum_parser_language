@@ -449,7 +449,7 @@ pub fn templateSubTemplate(self: *const Goal, set_id: SetId) ?[]const Segment {
     };
 }
 
-pub fn singleSetConstraint(self: *const Goal, set_id: SetId) ?*const Constraint {
+pub fn firstSetConstraint(self: *const Goal, set_id: SetId) ?*const Constraint {
     const set = &self.constraint_sets.items[set_id];
     if (set.constraints.items.len == 0) return null;
     return &set.constraints.items[0];
