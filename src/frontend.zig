@@ -285,14 +285,14 @@ pub fn finalize(self: *Frontend) !void {
     // Value folding runs after resolution: it can drop an identifier
     // operand the resolver must have already recorded.
     try self.foldGoals();
-    try self.lowerGoals();
+    try self.decomposeGoalPatterns();
     try self.analyzeGoalBindings();
     // Print the bound goal (when requested) ahead of any binding error, so
     // a rejected pattern's bound goal is visible above the diagnostic.
     try self.printGoalAtStage(.bound);
     try self.reportGoalDiagnostics();
     try self.checkFunctionCalls();
-    try self.lowerGoalConstraints();
+    try self.selectConstraintLowerings();
     try self.printGoalAtStage(.lowered);
 }
 
@@ -368,10 +368,10 @@ fn foldTerminalKey(self: *Frontend, key: GlobalKey) ?GlobalKey {
     };
 }
 
-fn lowerGoals(self: *Frontend) !void {
+fn decomposeGoalPatterns(self: *Frontend) !void {
     var iter = self.goals.iterator();
     while (iter.next()) |entry| {
-        try entry.value_ptr.*.lowerGoals();
+        try entry.value_ptr.*.decomposePatterns();
     }
 
     if (self.print_goal_stage) |stage| {
@@ -411,7 +411,7 @@ fn checkFunctionCalls(self: *Frontend) !void {
 
 // Choose each constraint's lowering for the compiler. Payloads live in
 // the module's goal arena, with the ast.
-fn lowerGoalConstraints(self: *Frontend) !void {
+fn selectConstraintLowerings(self: *Frontend) !void {
     var iter = self.goals.iterator();
     while (iter.next()) |entry| {
         const goal = entry.value_ptr.*;
