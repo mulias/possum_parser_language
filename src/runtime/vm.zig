@@ -1596,7 +1596,6 @@ pub const VM = struct {
                 // compare it against the place register. Roots a Dyn result
                 // while comparing.
                 const register = self.readByte();
-                _ = self.readByte();
                 const evaluated = self.pop();
                 var rooted = false;
                 if (evaluated.isType(.Dyn)) {

@@ -68,7 +68,7 @@ pub const Ir = struct {
         // MatchType (reg, class): semidet type test.
         match_type: struct { reg: u8, class: MatchTypeClass },
         // MatchEval (reg): semidet — pop the evaluated value and compare it
-        // against reg. Written with one unused byte after reg.
+        // against reg.
         match_eval: struct { reg: u8 },
         // MatchSubtractEval/MatchDivideEval (dst, src): semidet — pop an
         // evaluated number and write src minus or divided by it into dst.
@@ -387,7 +387,6 @@ pub const Ir = struct {
                 .match_eval => |m| {
                     try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.reg, region);
-                    try chunk.write(allocator, 0, region);
                 },
                 .match_residual_eval => |m| {
                     try chunk.writeOp(allocator, insn_op, region);
@@ -676,7 +675,7 @@ pub const Ir = struct {
             .match_elem => 5,
             .match_slice => 5,
             .match_type => 3,
-            .match_eval => 3,
+            .match_eval => 2,
             .match_residual_eval => 3,
             .match_merge_eval => 4,
             .match_repeat_eval => 3,
