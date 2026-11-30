@@ -214,17 +214,18 @@ names since an unknown UpperCamelCase name is an unbound local.
   [UnboundVariable]
   [1]
 
-Placeholders are never bound, so a placeholder argument is rejected.
+A pattern function call argument is a value, so a placeholder argument is
+rejected.
 
   $ possum -p '2 -> Num.Add(_, 1)' -i '2'
   
-  Program Error: variable '_' is unbound here: variables in pattern function calls must be bound
+  Validation Error: '_' can only be used in patterns, not in value context
   
   program:1:13-14:
   1 \xe2\x96\x8f 2 -> Num.Add(_, 1) (esc)
     \xe2\x96\x8f              ^ (esc)
   
-  [UnboundVariable]
+  [PlaceholderOutsidePattern]
   [1]
 
 An argument bound on only some paths with no binding occurrence in the
