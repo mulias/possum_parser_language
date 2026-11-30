@@ -211,7 +211,7 @@ pub const Parser = struct {
         const t = self.token;
         try self.advance();
         return self.ast.create(.{ .Identifier = .{
-            .name = t.lexeme,
+            .name = "_",
             .builtin = false,
             .underscored = false,
             .kind = .Underscore,

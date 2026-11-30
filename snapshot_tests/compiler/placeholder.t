@@ -92,6 +92,33 @@ fully defined, so `_` is rejected everywhere outside of patterns.
   [PlaceholderOutsidePattern]
   [1]
 
+Any run of underscores is a placeholder.
+
+  $ possum -p '"a" -> __ $ 1' -i 'a'
+  1
+
+  $ possum -p '"a" -> __ $ __' -i 'a'
+  
+  Validation Error: '_' can only be used in patterns, not in value context
+  
+  program:1:12-14:
+  1 \xe2\x96\x8f "a" -> __ $ __ (esc)
+    \xe2\x96\x8f             ^^ (esc)
+  
+  [PlaceholderOutsidePattern]
+  [1]
+
+  $ possum -p '"a" + ___' -i 'a'
+  
+  Validation Error: '_' can only be used in patterns, not in parser context
+  
+  program:1:6-9:
+  1 \xe2\x96\x8f "a" + ___ (esc)
+    \xe2\x96\x8f       ^^^ (esc)
+  
+  [PlaceholderOutsidePattern]
+  [1]
+
 Leading underscores on a name mark it private, not a placeholder.
 
   $ possum -p '__p = "a" ; __P = 1 ; __p $ __P' -i 'a'
