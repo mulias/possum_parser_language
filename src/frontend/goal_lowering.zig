@@ -96,7 +96,7 @@ fn constraintLowering(self: GoalLowering, allocator: Allocator, ast: *const Ast,
         // member, whose own steps reject an unsupported value. A bound
         // key probes its member directly; an unbound key scans; either
         // way the value's window is the same.
-        .search_key => |c| if (searchKeySupported(ast, c.key)) .step else .unsupported,
+        .search_key => |c| if (searchKeySupported(ast, c.key)) .{ .search = searchKeyMode(ast, c.key) } else .unsupported,
         .solve_merge => |c| if (try self.mergeLowering(allocator, ast, c.ty, c.parts.items, c.solvable_index)) |merge| .{ .merge = merge } else .unsupported,
         .solve_repeat => |c| if (self.repeatLowering(ast, c.pattern, c.count_factors.items, c.solvable_index)) |shape| .{ .repeat = shape } else .unsupported,
         .claim_members => |c| if (self.claimMembersLowering(ast, c)) |shape| .{ .claim = shape } else .unsupported,
@@ -491,6 +491,22 @@ fn searchKeySupported(ast: *const Ast, set_id: Ast.SetId) bool {
     const set = &ast.constraint_sets.items[set_id];
     if (set.places.items.len != 1 or set.constraints.items.len != 1) return true;
     return set.constraints.items[0].kind != .eq_const;
+}
+
+// A key that is a single bound local, module global, or evaluated
+// expression is known before the search and probes its member; any other
+// key scans. A scanned key binds when it is a single binder, matches its
+// key sub-pattern when it has constraints, and accepts any key otherwise.
+fn searchKeyMode(ast: *const Ast, set_id: Ast.SetId) Ast.SearchKey {
+    if (ast.soleRootConstraint(set_id)) |constraint| switch (constraint.kind) {
+        .eq_slot => |c| return .{ .probe = .{ .slot = c.slot } },
+        .eq_global => |c| return .{ .probe = .{ .global = c.name } },
+        .eval_eq => |c| return .{ .probe = .{ .expr = c.expr } },
+        .bind => |c| return .{ .scan_bind = c.slot },
+        else => {},
+    };
+    const set = &ast.constraint_sets.items[set_id];
+    return if (set.constraints.items.len > 0) .scan_match else .scan_any;
 }
 
 // A number merge steps when exactly one part is the leftover — a bind,

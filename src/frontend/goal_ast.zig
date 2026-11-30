@@ -494,7 +494,29 @@ pub const Lowering = union(enum) {
     merge: MergeLowering,
     repeat: RepeatLowering,
     claim: ClaimLowering,
+    search: SearchKey,
     unsupported,
+};
+
+// How a search pair (search_key) selects the member its value matches,
+// read from the key sub-pattern.
+pub const SearchKey = union(enum) {
+    // A known key probes its member directly: the key is pushed, then
+    // MatchClaimKey looks it up.
+    probe: KeyProbe,
+    // An unknown key scans for the first unclaimed member, then binds the
+    // key to this slot, matches it against the key sub-pattern in a child
+    // window, or accepts any key.
+    scan_bind: u8,
+    scan_match,
+    scan_any,
+};
+
+// Where a probed search key's value comes from.
+pub const KeyProbe = union(enum) {
+    slot: u8,
+    global: PathTable.Id,
+    expr: NodeId,
 };
 
 // An object merge's repeat part (claim_members): each group claims
