@@ -27,6 +27,42 @@ pub fn lowerModule(frontend: *const Frontend, allocator: Allocator, ast: *Ast) e
     }
 }
 
+pub fn hasUnsupported(constraints: []const Ast.Constraint) bool {
+    for (constraints) |constraint| {
+        if (constraint.lowering == .unsupported) return true;
+    }
+    return false;
+}
+
+// A typed solve_merge whose parts are all values — yet with no
+// solvable part and no binder — is the residue of an unresolvable
+// scheduling cycle: each merge's eval reads a slot another stuck merge
+// was expected to bind, so the fixpoint never orders them, falls back
+// to source order, and leaves a merge with nothing to solve for and
+// reads that stay unbound.
+//
+// A merge with a solvable-shaped part (a binder, or a nested structural
+// sub-pattern such as a range or repeat) does have something to solve;
+// it is an unlowered feature, not a cycle. Binding analysis records a
+// leftover binder in solvable_index, so a null index with a bind or
+// placeholder part cannot occur — the sub-pattern check is what
+// separates the solvable-but-unlowered merges from genuine cycles.
+pub fn hasUnresolvableCycle(constraints: []const Ast.Constraint) bool {
+    for (constraints) |constraint| switch (constraint.kind) {
+        .solve_merge => |c| {
+            if (c.ty == null or c.solvable_index != null) continue;
+            var has_solvable_part = false;
+            for (c.parts.items) |part| switch (part) {
+                .bind, .placeholder, .sub => has_solvable_part = true,
+                else => {},
+            };
+            if (!has_solvable_part) return true;
+        },
+        else => {},
+    };
+    return false;
+}
+
 fn lowerConstraints(self: GoalLowering, allocator: Allocator, ast: *const Ast, constraints: []Ast.Constraint) error{OutOfMemory}!void {
     for (constraints) |*constraint| constraint.lowering = try self.constraintLowering(allocator, ast, constraint.*);
     // Only one claimer may share the claim register block per window.

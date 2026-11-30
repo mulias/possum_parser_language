@@ -66,8 +66,6 @@ pub const Compiler = struct {
     };
 
     const Error = error{
-        UnsupportedPattern,
-        UnresolvablePatternCycle,
         NegatedNonNumber,
         InvalidAst,
         MaxFunctionArgs,
@@ -1784,51 +1782,6 @@ pub const Compiler = struct {
         try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, region);
     }
 
-    // A typed solve_merge whose parts are all values — yet with no
-    // solvable part and no binder — is the residue of an unresolvable
-    // scheduling cycle: each merge's eval reads a slot another stuck merge
-    // was expected to bind, so the fixpoint never orders them, falls back
-    // to source order, and leaves a merge with nothing to solve for and
-    // reads that stay unbound.
-    //
-    // A merge with a solvable-shaped part (a binder, or a nested structural
-    // sub-pattern such as a range or repeat) does have something to solve;
-    // it is an unlowered feature, not a cycle. Binding analysis records a
-    // leftover binder in solvable_index, so a null index with a bind or
-    // placeholder part cannot occur — the sub-pattern check is what
-    // separates the solvable-but-unlowered merges from genuine cycles.
-    fn hasUnresolvableCycle(constraints: []const Ast.Constraint) bool {
-        for (constraints) |constraint| switch (constraint.kind) {
-            .solve_merge => |c| {
-                if (c.ty == null or c.solvable_index != null) continue;
-                var has_solvable_part = false;
-                for (c.parts.items) |part| switch (part) {
-                    .bind, .placeholder, .sub => has_solvable_part = true,
-                    else => {},
-                };
-                if (!has_solvable_part) return true;
-            },
-            else => {},
-        };
-        return false;
-    }
-
-    // Turn an unsupported constraint set into an error: a genuine
-    // scheduling cycle gets its own diagnostic; anything else is a pattern
-    // the match-step lowering does not yet support.
-    fn rejectUnsupported(self: *Compiler, module_id: Module.Id, constraints: []const Ast.Constraint, region: Region) Error {
-        if (hasUnresolvableCycle(constraints)) {
-            self.printError(
-                module_id,
-                region,
-                "unresolvable cycle in pattern: its constraints each depend on a value another binds, so no evaluation order exists",
-                .{},
-            ) catch |e| return e;
-            return error.UnresolvablePatternCycle;
-        }
-        return error.UnsupportedPattern;
-    }
-
     // ===== Match lowering =====
 
     fn writeGoalMatch(self: *Compiler, module_id: Module.Id, ast: *const Ast, match: *const Ast.Match, match_region: Region) Error!void {
@@ -1950,7 +1903,7 @@ const PatternScope = struct {
         }
     };
 
-    fn windowLayout(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint) error{ UnsupportedPattern, PatternTooLarge }!WindowLayout {
+    fn windowLayout(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint) error{PatternTooLarge}!WindowLayout {
         var search_groups: u32 = 0;
         var repeat_block: u32 = 0;
         var span_block: u32 = 0;
@@ -1967,10 +1920,7 @@ const PatternScope = struct {
                 if (first) search_groups += 1;
             },
             .solve_repeat => {
-                const shape = switch (constraint.lowering) {
-                    .repeat => |shape| shape,
-                    else => return error.UnsupportedPattern,
-                };
+                const shape = constraint.lowering.repeat;
                 repeat_block = @max(repeat_block, @as(u32, switch (shape) {
                     .array => 3,
                     .object, .object_search => 2,
@@ -2053,12 +2003,9 @@ const PatternScope = struct {
     ) Error!PatternScope {
         const allocator = compiler.vm.allocator;
         // Match scratch is addressed relative to the per-match window.
-        const layout = windowLayout(places, constraints) catch |err| switch (err) {
-            error.UnsupportedPattern => return compiler.rejectUnsupported(module_id, constraints, region),
-            error.PatternTooLarge => {
-                try compiler.printError(module_id, region, "Pattern too large to compile.", .{});
-                return Error.MaxFunctionLocals;
-            },
+        const layout = windowLayout(places, constraints) catch {
+            try compiler.printError(module_id, region, "Pattern too large to compile.", .{});
+            return Error.MaxFunctionLocals;
         };
 
         const materialized = try allocator.alloc(bool, places.len);
@@ -2303,8 +2250,8 @@ const PatternScope = struct {
         for (self.constraints) |constraint| {
             const lowering = constraint.lowering;
             switch (lowering) {
-                .unclassified => unreachable,
-                .unsupported => return self.compiler.rejectUnsupported(self.module_id, self.constraints, region),
+                // The frontend rejects unsupported patterns before compiling.
+                .unclassified, .unsupported => unreachable,
                 else => {},
             }
             const step_region = constraint.region;

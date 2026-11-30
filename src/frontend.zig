@@ -73,6 +73,8 @@ pub const Error = error{
     UnknownModule,
     FunctionCallTypeMismatch,
     AliasCycle,
+    UnsupportedPattern,
+    UnresolvablePatternCycle,
 };
 
 pub const AliasResolution = union(enum) {
@@ -294,6 +296,7 @@ pub fn finalize(self: *Frontend) !void {
     try self.checkFunctionCalls();
     try self.selectConstraintLowerings();
     try self.printGoalAtStage(.lowered);
+    try self.reportUnsupportedPatterns();
 }
 
 // Fold every graph node's body, inlining scalar globals. Driven per node
@@ -417,6 +420,40 @@ fn selectConstraintLowerings(self: *Frontend) !void {
         const goal = entry.value_ptr.*;
         try goal_lowering.lowerModule(self, goal.arena.allocator(), &goal.ast);
     }
+}
+
+// Reject every match arm and constraint set with a constraint the
+// match-step lowering does not support, so the compiler only emits. A
+// genuine scheduling cycle gets its own diagnostic.
+fn reportUnsupportedPatterns(self: *Frontend) !void {
+    var iter = self.goals.iterator();
+    while (iter.next()) |entry| {
+        const module_id = entry.key_ptr.*;
+        const ast = &entry.value_ptr.*.ast;
+        for (ast.goals.items) |rnode| switch (rnode.node) {
+            .match => |match| for (match.arms.items) |arm| {
+                try self.checkPatternScope(module_id, arm.constraints.items, arm.region);
+            },
+            else => {},
+        };
+        for (ast.constraint_sets.items) |set| {
+            try self.checkPatternScope(module_id, set.constraints.items, set.region);
+        }
+    }
+}
+
+fn checkPatternScope(self: *Frontend, module_id: Module.Id, constraints: []const Ast.Constraint, region: Region) !void {
+    if (!goal_lowering.hasUnsupported(constraints)) return;
+    if (goal_lowering.hasUnresolvableCycle(constraints)) {
+        try self.printError(
+            module_id,
+            region,
+            "unresolvable cycle in pattern: its constraints each depend on a value another binds, so no evaluation order exists",
+            .{},
+        );
+        return Error.UnresolvablePatternCycle;
+    }
+    return Error.UnsupportedPattern;
 }
 
 fn analyzeGoalBindings(self: *Frontend) !void {
