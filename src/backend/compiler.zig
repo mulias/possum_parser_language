@@ -1853,15 +1853,17 @@ pub const Compiler = struct {
         constraints: []const Ast.Constraint,
         region: Region,
     ) Error!void {
+        // An already-failed scrutinee skips the steps and stays the result.
+        // The skip lands past the whole match, so no window is open there.
+        const skipJump = try self.emitJump(.JumpIfFailure, region);
         if (PatternScope.plainBindSlot(places, constraints)) |slot| {
-            const skipJump = try self.emitJump(.JumpIfFailure, region);
             try self.emitUnaryOp(.BindLocal, slot, region);
-            self.patchJump(skipJump);
-            return;
+        } else {
+            var scope = try PatternScope.init(self, module_id, ast, places, constraints, .bind, null, region);
+            defer scope.deinit();
+            try scope.write(.input, region);
         }
-        var scope = try PatternScope.init(self, module_id, ast, places, constraints, .bind, null, region);
-        defer scope.deinit();
-        try scope.write(.input, region);
+        self.patchJump(skipJump);
     }
 };
 
@@ -2250,33 +2252,21 @@ const PatternScope = struct {
     // the same code emits a root arm (match.places / arm.constraints) or a
     // nested sub-pattern's ConstraintSet.
     fn write(self: *PatternScope, scrutinee: StepScrutinee, region: Region) Error!void {
-        const ast = self.ast;
-        const layout = self.layout;
-        const key_reg = layout.search_key;
-        const value_reg = layout.search_value;
-        const cursor_reg = layout.search_cursor;
-        const repeat_reg = layout.repeat;
-        const repeat_base_reg = repeat_reg + 1;
-        const repeat_chunk_reg = repeat_reg + 2;
-        const os_regs = layout.object_claim;
-        const os_claim = os_regs.claim;
+        const enter_idx = try self.open(scrutinee, region);
+        try self.writeSteps(region);
+        try self.close(scrutinee, enter_idx, region);
+    }
 
-        // An already-failed scrutinee skips the steps and stays the result.
-        // Only a root arm sees the
-        // value-stack input; a nested sub-pattern's scrutinee is a member
-        // register that a prior test already accepted.
-        const skipJump: ?Ir.Index = switch (scrutinee) {
-            .input => try self.compiler.emitJump(.JumpIfFailure, region),
-            .sub => null,
-        };
-
-        // Open the per-match window sized to this arm's scratch. A root
-        // arm's skip path jumps past the whole match, so no window is open
-        // there; success and failure both converge on the MatchWindowExit
-        // emitted after the steps.
+    // Open the per-match window sized to this arm's scratch and load the
+    // scrutinee into slot 0. A root arm's scrutinee is the value-stack
+    // input; a nested sub-pattern's is a register in the enclosing window
+    // that a prior test already accepted. Success and failure both converge
+    // on the MatchWindowExit emitted by close. Returns the window entry,
+    // whose fail target close patches.
+    fn open(self: *PatternScope, scrutinee: StepScrutinee, region: Region) Error!Ir.Index {
         const enter_idx = try self.push(.{ .w_enter = .{
             .op = .MatchWindowEnter,
-            .width = layout.width,
+            .width = self.layout.width,
             .target = Ir.unpatched_jump,
         } }, region);
 
@@ -2289,6 +2279,20 @@ const PatternScope = struct {
             } }, region),
         }
         self.materialized[0] = true;
+        return enter_idx;
+    }
+
+    fn writeSteps(self: *PatternScope, region: Region) Error!void {
+        const ast = self.ast;
+        const layout = self.layout;
+        const key_reg = layout.search_key;
+        const value_reg = layout.search_value;
+        const cursor_reg = layout.search_cursor;
+        const repeat_reg = layout.repeat;
+        const repeat_base_reg = repeat_reg + 1;
+        const repeat_chunk_reg = repeat_reg + 2;
+        const os_regs = layout.object_claim;
+        const os_claim = os_regs.claim;
 
         // Seed each search group's claim array with its place's const keys
         // before the steps run: pairs probe and grow it (MatchClaimKey /
@@ -2759,7 +2763,11 @@ const PatternScope = struct {
                 else => unreachable,
             }
         }
+    }
 
+    // Close the window opened at enter_idx. A fallible scope gets a shared
+    // fail block that routes per the scrutinee's fail disposition.
+    fn close(self: *PatternScope, scrutinee: StepScrutinee, enter_idx: Ir.Index, region: Region) Error!void {
         const compiler = self.compiler;
         if (!self.fallible) {
             // Every step was deterministic; there is no failure path. Point
@@ -2767,7 +2775,6 @@ const PatternScope = struct {
             // range, then close. Success falls through to the exit.
             compiler.patchJump(enter_idx);
             try compiler.emitOp(.MatchWindowExit, region);
-            if (skipJump) |j| compiler.patchJump(j);
             return;
         }
         const okJump = try compiler.emitJump(.Jump, region);
@@ -2778,11 +2785,9 @@ const PatternScope = struct {
             .input => {
                 try compiler.emitOp(.MatchFail, region);
                 // Both success (okJump) and failure (fall-through from
-                // MatchFail) run the window exit; the skip lands past it
-                // with no window open.
+                // MatchFail) run the window exit.
                 compiler.patchJump(okJump);
                 try compiler.emitOp(.MatchWindowExit, region);
-                compiler.patchJump(skipJump.?);
             },
             .sub => |s| {
                 // Failure closes this window then routes per the fail
