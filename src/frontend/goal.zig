@@ -2123,7 +2123,7 @@ fn foldNodeRec(self: *Goal, id: NodeId) FoldError!void {
         .mult => |op| {
             try self.foldNodeRec(op.left);
             try self.foldNodeRec(op.right);
-            if (try self.foldedMult(self.goalNode(op.left), self.goalNode(op.right))) |folded| {
+            if (try foldedRepeat(self.goalNode(op.left), self.goalNode(op.right))) |folded| {
                 self.ast.goals.items[id].node = folded;
             }
         },
@@ -2422,19 +2422,6 @@ fn foldedMerge(self: *Goal, a: Ast.GoalNode, b: Ast.GoalNode) FoldError!?Ast.Goa
         },
         else => null,
     };
-}
-
-// Value multiplication follows Elem.repeat, folding only constant-size
-// results like foldedRepeat. A placeholder left side absorbs any count
-// and stays a placeholder; a placeholder count never folds.
-fn foldedMult(self: *Goal, a: Ast.GoalNode, b: Ast.GoalNode) FoldError!?Ast.GoalNode {
-    if (self.isPlaceholderNode(b)) return null;
-    if (self.isPlaceholderNode(a)) return a;
-    return foldedRepeat(a, b);
-}
-
-fn isPlaceholderNode(self: *Goal, node: Ast.GoalNode) bool {
-    return node == .ident and self.isPlaceholder(node.ident.name);
 }
 
 fn foldedNeg(inner: Ast.GoalNode) ?Ast.GoalNode {
