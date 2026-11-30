@@ -2268,7 +2268,6 @@ const PatternScope = struct {
     // whose fail target close patches.
     fn open(self: *PatternScope, scrutinee: StepScrutinee, region: Region) Error!Ir.Index {
         const enter_idx = try self.push(.{ .w_enter = .{
-            .op = .MatchWindowEnter,
             .width = self.layout.width,
             .target = Ir.unpatched_jump,
         } }, region);
@@ -2536,7 +2535,6 @@ const PatternScope = struct {
                             // array chunk must not count an object's members.
                             _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .array } }, step_region);
                             _ = try self.push(.{ .match_repeat_init = .{
-                                .op = .MatchRepeatInit,
                                 .src = src_reg,
                                 .len = shape.len,
                                 .count_dst = repeat_reg,
@@ -2551,7 +2549,6 @@ const PatternScope = struct {
                             if (!shape.needs_loop) continue;
 
                             const first_next = try self.push(.{ .match_repeat_next = .{
-                                .op = .MatchRepeatNext,
                                 .src = src_reg,
                                 .base = repeat_base_reg,
                                 .len = shape.len,
@@ -2562,7 +2559,6 @@ const PatternScope = struct {
 
                             const loop_head = self.compiler.ir().nextIndex();
                             const loop_next = try self.push(.{ .match_repeat_next = .{
-                                .op = .MatchRepeatNext,
                                 .src = src_reg,
                                 .base = repeat_base_reg,
                                 .len = shape.len,
@@ -2587,7 +2583,6 @@ const PatternScope = struct {
                             // must reject an array value.
                             _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .object } }, step_region);
                             _ = try self.push(.{ .match_repeat_init = .{
-                                .op = .MatchRepeatInit,
                                 .src = src_reg,
                                 .len = shape.len,
                                 .count_dst = repeat_reg,
@@ -2605,7 +2600,6 @@ const PatternScope = struct {
                         .object_search => |shape| {
                             _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .object } }, step_region);
                             _ = try self.push(.{ .match_repeat_init = .{
-                                .op = .MatchRepeatInit,
                                 .src = src_reg,
                                 .len = shape.pair_len,
                                 .count_dst = repeat_reg,
@@ -2674,7 +2668,6 @@ const PatternScope = struct {
                         // Shape A/B: the group count is the member surplus
                         // over the seed divided by the chunk's pairs.
                         _ = try self.push(.{ .match_claim_count = .{
-                            .op = .MatchClaimCount,
                             .src = src_reg,
                             .pair_len = pair_len,
                             .seed = seed_count,
@@ -2702,7 +2695,6 @@ const PatternScope = struct {
                         _ = try self.push(.{ .match_claim_seed = .{ .dst = os_claim, .keys = seed_constant } }, step_region);
                         try self.writeRepeatCountProduct(c.count_factors.items, null, step_region);
                         _ = try self.push(.{ .match_count_load = .{
-                            .op = .MatchCountLoad,
                             .dst = repeat_reg,
                             .pair_len = pair_len,
                             .claim = os_claim,
@@ -2765,7 +2757,6 @@ const PatternScope = struct {
     // the window when src is not an object. Feeds a MatchClaimDoneCount exit.
     fn emitMemberCount(self: *PatternScope, src_reg: u8, dst: u8, region: Region) Error!void {
         _ = try self.push(.{ .match_claim_count = .{
-            .op = .MatchClaimCount,
             .src = src_reg,
             .pair_len = 1,
             .seed = 0,
@@ -2777,7 +2768,6 @@ const PatternScope = struct {
     // the member is absent or already claimed.
     fn emitClaimKey(self: *PatternScope, src: u8, claim: u8, key_dst: u8, val_dst: u8, region: Region) Error!void {
         _ = try self.push(.{ .match_claim_key = .{
-            .op = .MatchClaimKey,
             .key_dst = key_dst,
             .val_dst = val_dst,
             .src = src,
@@ -2792,7 +2782,6 @@ const PatternScope = struct {
         try self.compiler.emitUnaryOp(.MatchIterInit, cursor, region);
         const loop = self.compiler.ir().nextIndex();
         _ = try self.push(.{ .match_claim_scan = .{
-            .op = .MatchClaimScan,
             .key_dst = key_dst,
             .val_dst = val_dst,
             .src = src,
@@ -3375,7 +3364,7 @@ const PatternScope = struct {
         first_mode: BindMode,
         region: Region,
     ) Error!void {
-        const done: Ir.Operand = .{ .match_claim_done = .{ .op = .MatchClaimDoneCount, .claim = regs.claim, .src = regs.target, .target = Ir.unpatched_jump } };
+        const done: Ir.Operand = .{ .match_claim_done = .{ .claim = regs.claim, .src = regs.target, .target = Ir.unpatched_jump } };
         const guard = try self.push(done, region);
         try self.emitObjectRepeatGroup(chunk_set_id, src_reg, regs, first_mode, region);
         const loop_head = self.compiler.ir().nextIndex();
@@ -3417,7 +3406,6 @@ const PatternScope = struct {
                 .repeat => |r| {
                     try self.writeRepeatCountProduct(r.count_factors, null, region);
                     _ = try self.push(.{ .match_count_load = .{
-                        .op = .MatchCountLoad,
                         .dst = regs.target,
                         .pair_len = r.pair_len,
                         .claim = regs.claim,
@@ -3437,7 +3425,6 @@ const PatternScope = struct {
             switch (parts[si]) {
                 .bind => |ls| {
                     _ = try self.push(.{ .match_claim_rest = .{
-                        .op = .MatchClaimRest,
                         .dst = self.layout.dead,
                         .src = src_reg,
                         .claim = regs.claim,
@@ -3461,7 +3448,6 @@ const PatternScope = struct {
             // exact coverage; falling short fails the window.
             try self.emitMemberCount(src_reg, regs.target, region);
             const done = try self.push(.{ .match_claim_done = .{
-                .op = .MatchClaimDoneCount,
                 .claim = regs.claim,
                 .src = regs.target,
                 .target = Ir.unpatched_jump,
@@ -3492,7 +3478,6 @@ const PatternScope = struct {
         // before slicing); MatchSpanInit then reads the element count.
         _ = try self.push(.{ .match_type = .{ .reg = reg, .class = .array } }, region);
         _ = try self.push(.{ .match_span_init = .{
-            .op = .MatchSpanInit,
             .src = reg,
             .front = regs.front,
             .end = regs.end,
@@ -3512,7 +3497,6 @@ const PatternScope = struct {
             switch (parts[si]) {
                 .bind => |ls| {
                     _ = try self.push(.{ .match_span_rest = .{
-                        .op = .MatchSpanRest,
                         .dst = regs.rest,
                         .src = reg,
                         .front = regs.front,
@@ -3553,7 +3537,6 @@ const PatternScope = struct {
             .chunk => |len| {
                 if (len == 0) return;
                 _ = try self.push(.{ .match_span_chunk = .{
-                    .op = .MatchSpanChunk,
                     .dst = regs.chunk,
                     .src = reg,
                     .cursor = cursor,
@@ -3566,7 +3549,6 @@ const PatternScope = struct {
             .value => {
                 try self.emitEvaluablePartValue(part, region);
                 _ = try self.push(.{ .match_span_val = .{
-                    .op = .MatchSpanVal,
                     .src = reg,
                     .cursor = cursor,
                     .opp = opp,
@@ -3712,7 +3694,6 @@ const PatternScope = struct {
         }
 
         _ = try self.push(.{ .match_span_init = .{
-            .op = .MatchSpanInit,
             .src = reg,
             .front = regs.front,
             .end = regs.end,
@@ -3866,7 +3847,6 @@ const PatternScope = struct {
     fn emitTemplateRest(self: *PatternScope, reg: u8, region: Region) Error!void {
         const regs = self.layout.templateRegs();
         _ = try self.push(.{ .match_span_rest = .{
-            .op = .MatchSpanRest,
             .dst = regs.rest,
             .src = reg,
             .front = regs.front,
@@ -3902,7 +3882,6 @@ const PatternScope = struct {
         const opp = if (from == .back) regs.front else regs.end;
         switch (seg) {
             .lit => |constant| _ = try self.push(.{ .match_str_lit = .{
-                .op = .MatchStrLit,
                 .src = reg,
                 .cursor = cursor,
                 .opp = opp,
@@ -3912,7 +3891,6 @@ const PatternScope = struct {
             .value => |part| {
                 try self.emitEvaluablePartValue(part, region);
                 _ = try self.push(.{ .match_span_val = .{
-                    .op = .MatchSpanVal,
                     .src = reg,
                     .cursor = cursor,
                     .opp = opp,
@@ -3921,7 +3899,6 @@ const PatternScope = struct {
             },
             .char_range => |limits| {
                 _ = try self.push(.{ .match_str_char = .{
-                    .op = .MatchStrChar,
                     .dst = regs.char,
                     .src = reg,
                     .cursor = cursor,
@@ -4034,7 +4011,6 @@ const PatternScope = struct {
         region: Region,
     ) Error!void {
         _ = try self.push(.{ .match_bound = .{
-            .op = .MatchBound,
             .reg = reg,
             .side = side,
             .kind = kind,
@@ -4148,7 +4124,6 @@ const PatternScope = struct {
                     findClaimGroup(self.search_groups, r.src);
                 if (claim) |group| {
                     _ = try self.push(.{ .match_claim_rest = .{
-                        .op = .MatchClaimRest,
                         .dst = placeReg(place),
                         .src = placeReg(r.src),
                         .claim = group.reg,
