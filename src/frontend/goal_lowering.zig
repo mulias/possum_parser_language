@@ -19,12 +19,36 @@ pub fn lowerModule(frontend: *const Frontend, allocator: Allocator, ast: *Ast) e
     for (ast.goals.items) |*rnode| switch (rnode.node) {
         .match => |*match| for (match.arms.items) |*arm| {
             try self.lowerConstraints(allocator, ast, arm.constraints.items);
+            arm.object_keys = try objectKeys(allocator, arm.constraints.items);
         },
         else => {},
     };
     for (ast.constraint_sets.items) |*set| {
         try self.lowerConstraints(allocator, ast, set.constraints.items);
+        set.object_keys = try objectKeys(allocator, set.constraints.items);
     }
+}
+
+// The const keys of each object place a scope's has_key constraints name,
+// by place in first-key order.
+fn objectKeys(allocator: Allocator, constraints: []const Ast.Constraint) error{OutOfMemory}![]const Ast.ObjectKeys {
+    var groups = ArrayList(Ast.ObjectKeys).empty;
+    for (constraints) |constraint| switch (constraint.kind) {
+        .has_key => |c| if (Ast.ObjectKeys.of(groups.items, c.place).len == 0) {
+            try groups.append(allocator, .{ .place = c.place, .keys = try placeKeys(allocator, constraints, c.place) });
+        },
+        else => {},
+    };
+    return groups.items;
+}
+
+fn placeKeys(allocator: Allocator, constraints: []const Ast.Constraint, place: Ast.PlaceId) error{OutOfMemory}![]const Frontend.StringTable.Id {
+    var keys = ArrayList(Frontend.StringTable.Id).empty;
+    for (constraints) |constraint| switch (constraint.kind) {
+        .has_key => |c| if (c.place == place) try keys.append(allocator, c.sid),
+        else => {},
+    };
+    return keys.items;
 }
 
 pub fn hasUnsupported(constraints: []const Ast.Constraint) bool {
