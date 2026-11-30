@@ -2878,10 +2878,7 @@ const PatternScope = struct {
         self: *PatternScope,
         chunk_set_id: Ast.SetId,
         src_reg: u8,
-        claim_reg: u8,
-        key_dst: u8,
-        val_dst: u8,
-        cursor_reg: u8,
+        regs: ClaimRegs,
         bind_mode: BindMode,
         region: Region,
     ) Error!void {
@@ -2893,9 +2890,9 @@ const PatternScope = struct {
             .has_key => |c| {
                 const key_sid = try self.compiler.vm.strings.insert(self.compiler.frontend.strings.get(c.sid));
                 try self.compiler.writeConstant(self.module_id, Elem.string(key_sid), region);
-                try self.emitClaimKey(src_reg, claim_reg, key_dst, val_dst, region);
-                try self.emitObjectRepeatConstValue(chunk_set_id, c.sid, val_dst, bind_mode, region);
-                try self.emitClaimAdd(claim_reg, key_dst, region);
+                try self.emitClaimKey(src_reg, regs.claim, regs.key, regs.val, region);
+                try self.emitObjectRepeatConstValue(chunk_set_id, c.sid, regs.val, bind_mode, region);
+                try self.emitClaimAdd(regs.claim, regs.key, region);
             },
             .search_key => |c| {
                 const key_set = &self.ast.constraint_sets.items[c.key];
@@ -2909,25 +2906,25 @@ const PatternScope = struct {
                     // Rebound known key: read its slot and probe directly.
                     // A member group 0 already claimed under this key fails.
                     try self.compiler.emitUnaryOp(.GetLocal, key_bind.?, region);
-                    try self.emitClaimKey(src_reg, claim_reg, key_dst, val_dst, region);
+                    try self.emitClaimKey(src_reg, regs.claim, regs.key, regs.val, region);
                     if (value_set.constraints.items.len > 0) {
-                        try self.writeSubPattern(c.value, val_dst, .parent, bind_mode, region);
+                        try self.writeSubPattern(c.value, regs.val, .parent, bind_mode, region);
                     }
                 } else {
                     // Scan for the first unclaimed member the value accepts.
-                    const loop = try self.emitClaimScan(src_reg, claim_reg, key_dst, val_dst, cursor_reg, region);
+                    const loop = try self.emitClaimScan(src_reg, regs.claim, regs.key, regs.val, regs.cursor, region);
                     if (bind_mode == .bind and key_bind != null) {
                         _ = try self.push(.{ .match_bytes = .{
                             .op = .MatchBind,
                             .byte1 = key_bind.?,
-                            .byte2 = key_dst,
+                            .byte2 = regs.key,
                         } }, region);
                     }
                     if (value_set.constraints.items.len > 0) {
-                        try self.writeSubPattern(c.value, val_dst, .{ .retry = loop }, bind_mode, region);
+                        try self.writeSubPattern(c.value, regs.val, .{ .retry = loop }, bind_mode, region);
                     }
                 }
-                try self.emitClaimAdd(claim_reg, key_dst, region);
+                try self.emitClaimAdd(regs.claim, regs.key, region);
             },
             // The chunk's structural gates (enforced by MatchType +
             // MatchRepeatInit and the group loop's arity) and the const-key
@@ -3499,10 +3496,10 @@ const PatternScope = struct {
     ) Error!void {
         const done: Ir.Operand = .{ .match_claim_done = .{ .op = .MatchClaimDoneCount, .claim = regs.claim, .src = regs.target, .target = Ir.unpatched_jump } };
         const guard = try self.push(done, region);
-        try self.emitObjectRepeatGroup(chunk_set_id, src_reg, regs.claim, regs.key, regs.val, regs.cursor, first_mode, region);
+        try self.emitObjectRepeatGroup(chunk_set_id, src_reg, regs, first_mode, region);
         const loop_head = self.compiler.ir().nextIndex();
         const loop_done = try self.push(done, region);
-        try self.emitObjectRepeatGroup(chunk_set_id, src_reg, regs.claim, regs.key, regs.val, regs.cursor, .compare, region);
+        try self.emitObjectRepeatGroup(chunk_set_id, src_reg, regs, .compare, region);
         try self.compiler.emitJumpBack(.JumpBack, loop_head, region);
         self.compiler.patchJump(guard);
         self.compiler.patchJump(loop_done);
@@ -3550,7 +3547,7 @@ const PatternScope = struct {
                     } }, region);
                     try self.emitObjectGroupLoop(r.chunk, src_reg, regs, bind_mode, region);
                 },
-                .group => try self.emitObjectRepeatGroup(part.sub, src_reg, regs.claim, regs.key, regs.val, regs.cursor, bind_mode, region),
+                .group => try self.emitObjectRepeatGroup(part.sub, src_reg, regs, bind_mode, region),
                 .value => {
                     try self.emitEvaluablePartValue(part, region);
                     _ = try self.push(.{ .match_test = .{
