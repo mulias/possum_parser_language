@@ -125,7 +125,7 @@ fn instructionDefs(operand: Ir.Operand) SlotSet {
     switch (operand) {
         // MatchBind overwrites its bound local (an unbound-var range bound
         // now lowers to its own MatchBind, so it flows through here too).
-        .match_bytes => |m| if (m.op == .MatchBind) defs.set(m.byte1),
+        .match_bind => |m| defs.set(m.slot),
         else => {
             const op = Ir.operandOp(operand);
             if (Ir.localSlotDefOperand(op, operand)) |slot| defs.set(slot);

@@ -1072,8 +1072,9 @@ pub const VM = struct {
             },
             .MatchStrLit => {
                 // Compare the literal at the cursor, bounded by the opposite
-                // cursor, then advance (front, back=0) or retreat (end,
-                // back=1) the cursor. A misfit or byte mismatch fails.
+                // cursor, then advance (front cursor, from the front) or
+                // retreat (end cursor, from the back) the cursor. A misfit or
+                // byte mismatch fails.
                 const src = self.readByte();
                 const cursor = self.readByte();
                 const opp = self.readByte();
@@ -1622,7 +1623,7 @@ pub const VM = struct {
                 // constant or bound-local bound. The range-value type gate
                 // is carried by this comparison (compareRangeBound rejects
                 // non-number, non-codepoint values); a bound-less range
-                // gets an explicit MatchType class-3 gate instead.
+                // gets an explicit MatchType range_value gate instead.
                 const reg = self.readByte();
                 const side: MatchBoundSide = @enumFromInt(self.readByte());
                 const kind: RangeLimitKind = @enumFromInt(self.readByte());
