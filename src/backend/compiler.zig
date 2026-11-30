@@ -908,132 +908,6 @@ pub const Compiler = struct {
         _ = self.decl_nodes.pop();
     }
 
-    // The register layout of one arm's match window: each place
-    // is its own register (placeReg), then the dead register, then the
-    // blocks below in order. A pure-place arm — no search/repeat/span/
-    // object-claim block — has width exactly places.len + 1.
-    const WindowLayout = struct {
-        dead: u8,
-        // The search claim block: one claim array register per object
-        // place the arm searches (seeded with the place's const keys before
-        // the steps run), from search_claims up, then a shared key, value,
-        // and cursor register reused across pairs. Empty when the arm does
-        // not search.
-        search_claims: u8,
-        search_key: u8,
-        search_value: u8,
-        search_cursor: u8,
-        // The repeat block holds a repeat's derived count or solved chunk
-        // while its tests and binds run, plus the loop base and the
-        // materialized-chunk register for array-chunk repeats; repeats in
-        // one arm reuse it sequentially.
-        repeat: u8,
-        // The span-cursor block: front and end cursors, the rest
-        // destination, and a character register for template range
-        // segments. Cursor templates and array merges share it: a template
-        // needs all four, an array merge only the first three.
-        span: u8,
-        // The object-repeat claim block: the claim array, then a key,
-        // value, and cursor register shared across the group loop's pairs,
-        // then a target register holding the group loop's exit bound.
-        // Always positioned, but counted in width only when an
-        // object_search repeat, a claim_members merge, or an object merge
-        // needs it.
-        object_claim: PatternScope.ClaimRegs,
-        width: u8,
-    };
-
-    fn windowLayout(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint) error{ UnsupportedPattern, PatternTooLarge }!WindowLayout {
-        var search_groups: u32 = 0;
-        var repeat_block: u32 = 0;
-        var span_block: u32 = 0;
-        var object_claim_block: u32 = 0;
-        for (constraints, 0..) |constraint, i| switch (constraint.kind) {
-            // One claim array register per distinct searched place.
-            .search_key => |c| {
-                const first = for (constraints[0..i]) |prior| {
-                    switch (prior.kind) {
-                        .search_key => |p| if (p.place == c.place) break false,
-                        else => {},
-                    }
-                } else true;
-                if (first) search_groups += 1;
-            },
-            .solve_repeat => {
-                const shape = switch (constraint.lowering) {
-                    .repeat => |shape| shape,
-                    else => return error.UnsupportedPattern,
-                };
-                repeat_block = @max(repeat_block, @as(u32, switch (shape) {
-                    .array => 3,
-                    .object, .object_search => 2,
-                    else => 1,
-                }));
-                if (shape == .object_search) object_claim_block = 5;
-            },
-            // The count register lives in the repeat block; the claim array
-            // plus a shared key/val/cursor use the object claim block.
-            .claim_members => {
-                repeat_block = @max(repeat_block, 1);
-                object_claim_block = 5;
-            },
-            .match_template => switch (constraint.lowering) {
-                .template => |template| if (template == .cursor) {
-                    span_block = @max(span_block, 4);
-                },
-                else => {},
-            },
-            .solve_merge => switch (constraint.lowering) {
-                .merge => |merge| switch (merge) {
-                    .array_span => |roles| span_block = @max(span_block, @as(u32, if (arrayMergeNeedsChunk(roles)) 4 else 3)),
-                    .object_claim => object_claim_block = 5,
-                    .string_cursor => span_block = @max(span_block, 4),
-                    .number, .boolean, .eval => {},
-                },
-                else => {},
-            },
-            else => {},
-        };
-        const dead: u32 = @intCast(places.len);
-        const search_claims = dead + 1;
-        const search_key = search_claims + search_groups;
-        const search_block: u32 = if (search_groups > 0) search_groups + 3 else 0;
-        const repeat = search_claims + search_block;
-        const span = repeat + repeat_block;
-        const object_claim = span + span_block;
-        const width = object_claim + object_claim_block;
-        const last_reg = object_claim + 4;
-        if (width > 255 or last_reg > 255) return error.PatternTooLarge;
-        return .{
-            .dead = @intCast(dead),
-            .search_claims = @intCast(search_claims),
-            .search_key = @intCast(search_key),
-            .search_value = @intCast(search_key + 1),
-            .search_cursor = @intCast(search_key + 2),
-            .repeat = @intCast(repeat),
-            .span = @intCast(span),
-            .object_claim = .{
-                .claim = @intCast(object_claim),
-                .key = @intCast(object_claim + 1),
-                .val = @intCast(object_claim + 2),
-                .cursor = @intCast(object_claim + 3),
-                .target = @intCast(last_reg),
-            },
-            .width = @intCast(width),
-        };
-    }
-
-    // Whether an array merge has a non-empty structural part, which needs
-    // the chunk register (the fourth span-block slot) to materialize the
-    // MatchSpanChunk slice for its child window.
-    fn arrayMergeNeedsChunk(roles: []const Ast.ArrayMergePart) bool {
-        for (roles) |role| switch (role) {
-            .chunk => |len| if (len > 0) return true,
-            else => {},
-        };
-        return false;
-    }
-
     fn writeGoal(self: *Compiler, module_id: Module.Id, ast: *const Ast, id: Ast.NodeId) Error!void {
         const rnode = ast.goals.items[id];
         const region = rnode.region;
@@ -2000,7 +1874,7 @@ const PatternScope = struct {
     ast: *const Ast,
     places: []const Ast.PlaceDef,
     constraints: []const Ast.Constraint,
-    layout: Compiler.WindowLayout,
+    layout: WindowLayout,
     materialized: []bool,
     // One search group per searched place, in first-search order, each
     // with its claim array register. Pairs probe and grow the claim array
@@ -2028,6 +1902,132 @@ const PatternScope = struct {
         reg: u8,
     };
 
+    // The register layout of one arm's match window: each place
+    // is its own register (placeReg), then the dead register, then the
+    // blocks below in order. A pure-place arm — no search/repeat/span/
+    // object-claim block — has width exactly places.len + 1.
+    const WindowLayout = struct {
+        dead: u8,
+        // The search claim block: one claim array register per object
+        // place the arm searches (seeded with the place's const keys before
+        // the steps run), from search_claims up, then a shared key, value,
+        // and cursor register reused across pairs. Empty when the arm does
+        // not search.
+        search_claims: u8,
+        search_key: u8,
+        search_value: u8,
+        search_cursor: u8,
+        // The repeat block holds a repeat's derived count or solved chunk
+        // while its tests and binds run, plus the loop base and the
+        // materialized-chunk register for array-chunk repeats; repeats in
+        // one arm reuse it sequentially.
+        repeat: u8,
+        // The span-cursor block: front and end cursors, the rest
+        // destination, and a character register for template range
+        // segments. Cursor templates and array merges share it: a template
+        // needs all four, an array merge only the first three.
+        span: u8,
+        // The object-repeat claim block: the claim array, then a key,
+        // value, and cursor register shared across the group loop's pairs,
+        // then a target register holding the group loop's exit bound.
+        // Always positioned, but counted in width only when an
+        // object_search repeat, a claim_members merge, or an object merge
+        // needs it.
+        object_claim: ClaimRegs,
+        width: u8,
+    };
+
+    fn windowLayout(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint) error{ UnsupportedPattern, PatternTooLarge }!WindowLayout {
+        var search_groups: u32 = 0;
+        var repeat_block: u32 = 0;
+        var span_block: u32 = 0;
+        var object_claim_block: u32 = 0;
+        for (constraints, 0..) |constraint, i| switch (constraint.kind) {
+            // One claim array register per distinct searched place.
+            .search_key => |c| {
+                const first = for (constraints[0..i]) |prior| {
+                    switch (prior.kind) {
+                        .search_key => |p| if (p.place == c.place) break false,
+                        else => {},
+                    }
+                } else true;
+                if (first) search_groups += 1;
+            },
+            .solve_repeat => {
+                const shape = switch (constraint.lowering) {
+                    .repeat => |shape| shape,
+                    else => return error.UnsupportedPattern,
+                };
+                repeat_block = @max(repeat_block, @as(u32, switch (shape) {
+                    .array => 3,
+                    .object, .object_search => 2,
+                    else => 1,
+                }));
+                if (shape == .object_search) object_claim_block = 5;
+            },
+            // The count register lives in the repeat block; the claim array
+            // plus a shared key/val/cursor use the object claim block.
+            .claim_members => {
+                repeat_block = @max(repeat_block, 1);
+                object_claim_block = 5;
+            },
+            .match_template => switch (constraint.lowering) {
+                .template => |template| if (template == .cursor) {
+                    span_block = @max(span_block, 4);
+                },
+                else => {},
+            },
+            .solve_merge => switch (constraint.lowering) {
+                .merge => |merge| switch (merge) {
+                    .array_span => |roles| span_block = @max(span_block, @as(u32, if (arrayMergeNeedsChunk(roles)) 4 else 3)),
+                    .object_claim => object_claim_block = 5,
+                    .string_cursor => span_block = @max(span_block, 4),
+                    .number, .boolean, .eval => {},
+                },
+                else => {},
+            },
+            else => {},
+        };
+        const dead: u32 = @intCast(places.len);
+        const search_claims = dead + 1;
+        const search_key = search_claims + search_groups;
+        const search_block: u32 = if (search_groups > 0) search_groups + 3 else 0;
+        const repeat = search_claims + search_block;
+        const span = repeat + repeat_block;
+        const object_claim = span + span_block;
+        const width = object_claim + object_claim_block;
+        const last_reg = object_claim + 4;
+        if (width > 255 or last_reg > 255) return error.PatternTooLarge;
+        return .{
+            .dead = @intCast(dead),
+            .search_claims = @intCast(search_claims),
+            .search_key = @intCast(search_key),
+            .search_value = @intCast(search_key + 1),
+            .search_cursor = @intCast(search_key + 2),
+            .repeat = @intCast(repeat),
+            .span = @intCast(span),
+            .object_claim = .{
+                .claim = @intCast(object_claim),
+                .key = @intCast(object_claim + 1),
+                .val = @intCast(object_claim + 2),
+                .cursor = @intCast(object_claim + 3),
+                .target = @intCast(last_reg),
+            },
+            .width = @intCast(width),
+        };
+    }
+
+    // Whether an array merge has a non-empty structural part, which needs
+    // the chunk register (the fourth span-block slot) to materialize the
+    // MatchSpanChunk slice for its child window.
+    fn arrayMergeNeedsChunk(roles: []const Ast.ArrayMergePart) bool {
+        for (roles) |role| switch (role) {
+            .chunk => |len| if (len > 0) return true,
+            else => {},
+        };
+        return false;
+    }
+
     fn init(
         compiler: *Compiler,
         module_id: Module.Id,
@@ -2040,7 +2040,7 @@ const PatternScope = struct {
     ) Error!PatternScope {
         const allocator = compiler.vm.allocator;
         // Match scratch is addressed relative to the per-match window.
-        const layout = Compiler.windowLayout(places, constraints) catch |err| switch (err) {
+        const layout = windowLayout(places, constraints) catch |err| switch (err) {
             error.UnsupportedPattern => return compiler.rejectUnsupported(module_id, constraints, region),
             error.PatternTooLarge => {
                 try compiler.printError(module_id, region, "Pattern too large to compile.", .{});
