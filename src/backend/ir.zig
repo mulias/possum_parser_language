@@ -777,10 +777,11 @@ pub const Ir = struct {
 
     // The local slot an instruction overwrites without reading its previous
     // value, if any. Match scratch registers live on the match register
-    // stack, not the frame, so only SetLocal targets a frame slot here.
+    // stack, not the frame, so only SetLocal and BindLocal target a frame
+    // slot here.
     pub fn localSlotDefOperand(op: OpCode, operand: Operand) ?u32 {
         return switch (op) {
-            .SetLocal => switch (operand) {
+            .BindLocal, .SetLocal => switch (operand) {
                 .byte => |b| b.byte,
                 else => null,
             },

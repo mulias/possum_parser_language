@@ -720,6 +720,21 @@ pub const VM = struct {
                 self.setLocal(slot, self.pop());
                 previous.release();
             },
+            .BindLocal => {
+                // A destructure whose whole pattern is one unbound variable:
+                // it cannot fail, so it opens no window.
+                const slot = self.readByte();
+                const value = self.peek(0);
+                const previous = self.getLocal(slot);
+                value.retain();
+                self.setLocal(slot, value);
+                previous.release();
+                if (self.config.explain) {
+                    const slot_operand_ip = self.cur_frame.ip - 1;
+                    try self.emitExplainDestructureBegin(self.cur_frame.function.chunk.regions.items[slot_operand_ip]);
+                    try self.emitExplainDestructureEnd(false);
+                }
+            },
             .GetLocalMove => {
                 // Emitted at the slot's last read on every path: the
                 // slot's handle transfers to the stack without an

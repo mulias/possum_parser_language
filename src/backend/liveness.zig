@@ -13,7 +13,8 @@ pub const SlotSet = std.bit_set.StaticBitSet(max_locals);
 // CallFunctionLocal, CallTailFunctionLocal, CaptureLocal) and by the match
 // ops that compare against a bound local (slot-kind MatchCmp, read-kind
 // range bounds). A slot is defined — overwritten without reading — by
-// SetLocal and MatchBind; a definition kills the slot's liveness above it.
+// SetLocal, BindLocal, and MatchBind; a definition kills the slot's liveness
+// above it.
 // The bind kill is sound because binding analysis admits a bind occurrence
 // only where the slot is unbound or out of scope on every reaching path, so
 // nothing reachable from above can read the value the bind replaces, even
@@ -121,7 +122,7 @@ fn instructionReads(operand: Ir.Operand) SlotSet {
 fn instructionDefs(operand: Ir.Operand) SlotSet {
     var defs = SlotSet.initEmpty();
     // Match scratch register defs live on the match register stack; only
-    // MatchBind's bound local and SetLocal slots are frame slots.
+    // MatchBind's bound local and SetLocal/BindLocal slots are frame slots.
     switch (operand) {
         // MatchBind overwrites its bound local (an unbound-var range bound
         // now lowers to its own MatchBind, so it flows through here too).

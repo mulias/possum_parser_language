@@ -175,17 +175,14 @@
   ========================================
   0000    | PushVar Pos
   0002    | CallFunctionConstant 3: @input.offset
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 28
-  0020    | GetConstant 4: @at
-  0022    | GetLocalMove l1
-  0024    | GetLocalMove l0
-  0026    | CallTailFunction 2
-  0028    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 20
+  0012    | GetConstant 4: @at
+  0014    | GetLocalMove l1
+  0016    | GetLocalMove l0
+  0018    | CallTailFunction 2
+  0020    | End
   ========================================
   
   ================1:maybe=================
@@ -626,17 +623,14 @@
   ========================================
   0000    | PushVar Pos
   0002    | CallFunctionConstant 3: @input.offset
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 28
-  0020    | GetConstant 4: @at
-  0022    | GetLocalMove l1
-  0024    | GetLocalMove l0
-  0026    | CallTailFunction 2
-  0028    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 20
+  0012    | GetConstant 4: @at
+  0014    | GetLocalMove l1
+  0016    | GetLocalMove l0
+  0018    | CallTailFunction 2
+  0020    | End
   ========================================
   
   ================3:unless================
@@ -698,14 +692,11 @@
   ========================================
   0000    | PushVar Elem
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 1: [_]
-  0022    | GetLocalMove l1
-  0024    | InsertAtIndex 0
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 1: [_]
+  0014    | GetLocalMove l1
+  0016    | InsertAtIndex 0
+  0018    | End
   ========================================

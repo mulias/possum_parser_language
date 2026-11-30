@@ -77,7 +77,7 @@
   0002    | GetConstant 2: maybe
   0004    | GetConstant 3: @fn0
   0006    | CallFunction 1
-  0008    | TakeRight 8 -> 40
+  0008    | TakeRight 8 -> 32
   0011    | SetInputMark
   0012    | GetConstant 4: _with_root_table
   0014    | GetLocal l0
@@ -86,20 +86,17 @@
   0021    | GetConstant 5: _no_root_table
   0023    | GetLocalMove l0
   0025    | CallFunction 1
-  0027    | JumpIfFailure 27 -> 40
-  0030    | MatchWindowEnter 2 fail->39
-  0034    | MatchScrutinee r0
-  0036    | MatchBind l1 r0
-  0039    | MatchWindowExit
-  0040    | TakeRight 40 -> 58
-  0043    | GetConstant 2: maybe
-  0045    | GetConstant 6: @fn1
-  0047    | CallFunction 1
-  0049    | TakeRight 49 -> 58
-  0052    | GetConstant 7: _Doc.Value
-  0054    | GetLocalMove l1
-  0056    | CallTailFunction 1
-  0058    | End
+  0027    | JumpIfFailure 27 -> 32
+  0030    | BindLocal l1
+  0032    | TakeRight 32 -> 50
+  0035    | GetConstant 2: maybe
+  0037    | GetConstant 6: @fn1
+  0039    | CallFunction 1
+  0041    | TakeRight 41 -> 50
+  0044    | GetConstant 7: _Doc.Value
+  0046    | GetLocalMove l1
+  0048    | CallTailFunction 1
+  0050    | End
   ========================================
   
   ===========1:_with_root_table===========
@@ -112,24 +109,21 @@
   0005    | GetLocal l0
   0007    | CallFunctionConstant 14: _Doc.Empty
   0009    | CallFunction 2
-  0011    | JumpIfFailure 11 -> 24
-  0014    | MatchWindowEnter 2 fail->23
-  0018    | MatchScrutinee r0
-  0020    | MatchBind l1 r0
-  0023    | MatchWindowExit
-  0024    | TakeRight 24 -> 50
-  0027    | SetInputMark
-  0028    | CallFunctionConstant 15: _ws
-  0030    | TakeRight 30 -> 41
-  0033    | GetConstant 16: _tables
-  0035    | GetLocalMove l0
-  0037    | GetLocal l1
-  0039    | CallFunction 2
-  0041    | Or 41 -> 50
-  0044    | GetConstant 17: const
-  0046    | GetLocalMove l1
-  0048    | CallTailFunction 1
-  0050    | End
+  0011    | JumpIfFailure 11 -> 16
+  0014    | BindLocal l1
+  0016    | TakeRight 16 -> 42
+  0019    | SetInputMark
+  0020    | CallFunctionConstant 15: _ws
+  0022    | TakeRight 22 -> 33
+  0025    | GetConstant 16: _tables
+  0027    | GetLocalMove l0
+  0029    | GetLocal l1
+  0031    | CallFunction 2
+  0033    | Or 33 -> 42
+  0036    | GetConstant 17: const
+  0038    | GetLocalMove l1
+  0040    | CallTailFunction 1
+  0042    | End
   ========================================
   
   =============1:_root_table==============
@@ -160,17 +154,14 @@
   0017    | GetLocal l0
   0019    | CallFunctionConstant 14: _Doc.Empty
   0021    | CallFunction 2
-  0023    | JumpIfFailure 23 -> 36
-  0026    | MatchWindowEnter 2 fail->35
-  0030    | MatchScrutinee r0
-  0032    | MatchBind l1 r0
-  0035    | MatchWindowExit
-  0036    | TakeRight 36 -> 47
-  0039    | GetConstant 16: _tables
-  0041    | GetLocalMove l0
-  0043    | GetLocalMove l1
-  0045    | CallTailFunction 2
-  0047    | End
+  0023    | JumpIfFailure 23 -> 28
+  0026    | BindLocal l1
+  0028    | TakeRight 28 -> 39
+  0031    | GetConstant 16: _tables
+  0033    | GetLocalMove l0
+  0035    | GetLocalMove l1
+  0037    | CallTailFunction 2
+  0039    | End
   ========================================
   
   ===============1:_tables================
@@ -194,21 +185,18 @@
   0023    | GetLocal l0
   0025    | GetLocal l1
   0027    | CallFunction 2
-  0029    | JumpIfFailure 29 -> 42
-  0032    | MatchWindowEnter 2 fail->41
-  0036    | MatchScrutinee r0
-  0038    | MatchBind l2 r0
-  0041    | MatchWindowExit
-  0042    | ConditionalThen 42 -> 56
-  0045    | GetConstant 16: _tables
-  0047    | GetLocalMove l0
-  0049    | GetLocalMove l2
-  0051    | CallTailFunction 2
-  0053    | Jump 53 -> 62
-  0056    | GetConstant 17: const
-  0058    | GetLocalMove l1
-  0060    | CallTailFunction 1
-  0062    | End
+  0029    | JumpIfFailure 29 -> 34
+  0032    | BindLocal l2
+  0034    | ConditionalThen 34 -> 48
+  0037    | GetConstant 16: _tables
+  0039    | GetLocalMove l0
+  0041    | GetLocalMove l2
+  0043    | CallTailFunction 2
+  0045    | Jump 45 -> 54
+  0048    | GetConstant 17: const
+  0050    | GetLocalMove l1
+  0052    | CallTailFunction 1
+  0054    | End
   ========================================
   
   ================1:_table================
@@ -220,28 +208,25 @@
   ========================================
   0000    | PushVar2 HeaderPath
   0003    | CallFunctionConstant 95: _table_header
-  0005    | JumpIfFailure 5 -> 18
-  0008    | MatchWindowEnter 2 fail->17
-  0012    | MatchScrutinee r0
-  0014    | MatchBind l2 r0
-  0017    | MatchWindowExit
-  0018    | TakeRight 18 -> 23
-  0021    | CallFunctionConstant 20: _ws_newline
-  0023    | TakeRight 23 -> 52
-  0026    | SetInputMark
-  0027    | GetConstant 18: _table_body
-  0029    | GetLocalMove l0
-  0031    | GetLocal l2
-  0033    | GetLocal l1
-  0035    | CallFunction 3
-  0037    | Or 37 -> 52
-  0040    | GetConstant 17: const
-  0042    | GetConstant 96: _Doc.EnsureTableAtPath
-  0044    | GetLocalMove l1
-  0046    | GetLocalMove l2
-  0048    | CallFunction 2
-  0050    | CallTailFunction 1
-  0052    | End
+  0005    | JumpIfFailure 5 -> 10
+  0008    | BindLocal l2
+  0010    | TakeRight 10 -> 15
+  0013    | CallFunctionConstant 20: _ws_newline
+  0015    | TakeRight 15 -> 44
+  0018    | SetInputMark
+  0019    | GetConstant 18: _table_body
+  0021    | GetLocalMove l0
+  0023    | GetLocal l2
+  0025    | GetLocal l1
+  0027    | CallFunction 3
+  0029    | Or 29 -> 44
+  0032    | GetConstant 17: const
+  0034    | GetConstant 96: _Doc.EnsureTableAtPath
+  0036    | GetLocalMove l1
+  0038    | GetLocalMove l2
+  0040    | CallFunction 2
+  0042    | CallTailFunction 1
+  0044    | End
   ========================================
   
   ===========1:_array_of_tables===========
@@ -253,32 +238,26 @@
   0000    | PushVar2 HeaderPath
   0003    | PushVar2 InnerDoc
   0006    | CallFunctionConstant 99: _array_of_tables_header
-  0008    | JumpIfFailure 8 -> 21
-  0011    | MatchWindowEnter 2 fail->20
-  0015    | MatchScrutinee r0
-  0017    | MatchBind l2 r0
-  0020    | MatchWindowExit
-  0021    | TakeRight 21 -> 26
-  0024    | CallFunctionConstant 20: _ws_newline
-  0026    | TakeRight 26 -> 67
-  0029    | GetConstant 53: default
-  0031    | GetConstant 100: @fn2
-  0033    | CreateClosure 1
-  0035    | CaptureLocal l0
-  0037    | CallFunctionConstant 14: _Doc.Empty
-  0039    | CallFunction 2
-  0041    | JumpIfFailure 41 -> 54
-  0044    | MatchWindowEnter 2 fail->53
-  0048    | MatchScrutinee r0
-  0050    | MatchBind l3 r0
-  0053    | MatchWindowExit
-  0054    | TakeRight 54 -> 67
-  0057    | GetConstant 101: _Doc.AppendAtPath
-  0059    | GetLocalMove l1
-  0061    | GetLocalMove l2
-  0063    | GetLocalMove l3
-  0065    | CallTailFunction 3
-  0067    | End
+  0008    | JumpIfFailure 8 -> 13
+  0011    | BindLocal l2
+  0013    | TakeRight 13 -> 18
+  0016    | CallFunctionConstant 20: _ws_newline
+  0018    | TakeRight 18 -> 51
+  0021    | GetConstant 53: default
+  0023    | GetConstant 100: @fn2
+  0025    | CreateClosure 1
+  0027    | CaptureLocal l0
+  0029    | CallFunctionConstant 14: _Doc.Empty
+  0031    | CallFunction 2
+  0033    | JumpIfFailure 33 -> 38
+  0036    | BindLocal l3
+  0038    | TakeRight 38 -> 51
+  0041    | GetConstant 101: _Doc.AppendAtPath
+  0043    | GetLocalMove l1
+  0045    | GetLocalMove l2
+  0047    | GetLocalMove l3
+  0049    | CallTailFunction 3
+  0051    | End
   ========================================
   
   =================1:_ws==================
@@ -382,7 +361,7 @@
   0051    | MatchWindowExit
   0052    | TakeRight 52 -> 57
   0055    | CallFunctionConstant 20: _ws_newline
-  0057    | TakeRight 57 -> 89
+  0057    | TakeRight 57 -> 81
   0060    | GetConstant 17: const
   0062    | GetConstant 21: _Doc.InsertPairAtHeaderPath
   0064    | GetLocalMove l2
@@ -391,23 +370,20 @@
   0070    | GetLocalMove l4
   0072    | CallFunction 4
   0074    | CallFunction 1
-  0076    | JumpIfFailure 76 -> 89
-  0079    | MatchWindowEnter 2 fail->88
-  0083    | MatchScrutinee r0
-  0085    | MatchBind l5 r0
-  0088    | MatchWindowExit
-  0089    | TakeRight 89 -> 112
-  0092    | SetInputMark
-  0093    | GetConstant 18: _table_body
-  0095    | GetLocalMove l0
-  0097    | GetLocalMove l1
-  0099    | GetLocal l5
-  0101    | CallFunction 3
-  0103    | Or 103 -> 112
-  0106    | GetConstant 17: const
-  0108    | GetLocalMove l5
-  0110    | CallTailFunction 1
-  0112    | End
+  0076    | JumpIfFailure 76 -> 81
+  0079    | BindLocal l5
+  0081    | TakeRight 81 -> 104
+  0084    | SetInputMark
+  0085    | GetConstant 18: _table_body
+  0087    | GetLocalMove l0
+  0089    | GetLocalMove l1
+  0091    | GetLocal l5
+  0093    | CallFunction 3
+  0095    | Or 95 -> 104
+  0098    | GetConstant 17: const
+  0100    | GetLocalMove l5
+  0102    | CallTailFunction 1
+  0104    | End
   ========================================
   
   =============1:_table_pair==============
@@ -591,23 +567,20 @@
   ========================================
   0000    | PushVar2 Value
   0003    | CallFunctionLocal l2
-  0005    | JumpIfFailure 5 -> 18
-  0008    | MatchWindowEnter 2 fail->17
-  0012    | MatchScrutinee r0
-  0014    | MatchBind l3 r0
-  0017    | MatchWindowExit
-  0018    | TakeRight 18 -> 44
-  0021    | GetConstantMutable 207: {_0_, _1_, _2_}
-  0023    | PushString2 "type"
-  0026    | GetLocalMove l0
-  0028    | InsertKeyVal 0
-  0030    | PushString2 "subtype"
-  0033    | GetLocalMove l1
-  0035    | InsertKeyVal 1
-  0037    | PushString2 "value"
-  0040    | GetLocalMove l3
-  0042    | InsertKeyVal 2
-  0044    | End
+  0005    | JumpIfFailure 5 -> 10
+  0008    | BindLocal l3
+  0010    | TakeRight 10 -> 36
+  0013    | GetConstantMutable 207: {_0_, _1_, _2_}
+  0015    | PushString2 "type"
+  0018    | GetLocalMove l0
+  0020    | InsertKeyVal 0
+  0022    | PushString2 "subtype"
+  0025    | GetLocalMove l1
+  0027    | InsertKeyVal 1
+  0029    | PushString2 "value"
+  0032    | GetLocalMove l3
+  0034    | InsertKeyVal 2
+  0036    | End
   ========================================
   
   ================1:string================
@@ -730,16 +703,13 @@
   0009    | GetConstant 202: _nonempty_inline_table
   0011    | GetLocalMove l0
   0013    | CallFunction 1
-  0015    | JumpIfFailure 15 -> 28
-  0018    | MatchWindowEnter 2 fail->27
-  0022    | MatchScrutinee r0
-  0024    | MatchBind l1 r0
-  0027    | MatchWindowExit
-  0028    | TakeRight 28 -> 37
-  0031    | GetConstant 7: _Doc.Value
-  0033    | GetLocalMove l1
-  0035    | CallTailFunction 1
-  0037    | End
+  0015    | JumpIfFailure 15 -> 20
+  0018    | BindLocal l1
+  0020    | TakeRight 20 -> 29
+  0023    | GetConstant 7: _Doc.Value
+  0025    | GetLocalMove l1
+  0027    | CallTailFunction 1
+  0029    | End
   ========================================
   
   =========1:_empty_inline_table==========
@@ -776,25 +746,22 @@
   0019    | GetLocal l0
   0021    | CallFunctionConstant 14: _Doc.Empty
   0023    | CallFunction 2
-  0025    | JumpIfFailure 25 -> 38
-  0028    | MatchWindowEnter 2 fail->37
-  0032    | MatchScrutinee r0
-  0034    | MatchBind l1 r0
-  0037    | MatchWindowExit
-  0038    | TakeRight 38 -> 65
-  0041    | GetConstant 204: _inline_table_body
-  0043    | GetLocalMove l0
-  0045    | GetLocalMove l1
-  0047    | CallFunction 2
-  0049    | JumpIfFailure 49 -> 59
-  0052    | GetConstant 2: maybe
-  0054    | GetConstant 59: spaces
-  0056    | CallFunction 1
-  0058    | TakeLeft
-  0059    | JumpIfFailure 59 -> 65
-  0062    | ParseChar '}'
-  0064    | TakeLeft
-  0065    | End
+  0025    | JumpIfFailure 25 -> 30
+  0028    | BindLocal l1
+  0030    | TakeRight 30 -> 57
+  0033    | GetConstant 204: _inline_table_body
+  0035    | GetLocalMove l0
+  0037    | GetLocalMove l1
+  0039    | CallFunction 2
+  0041    | JumpIfFailure 41 -> 51
+  0044    | GetConstant 2: maybe
+  0046    | GetConstant 59: spaces
+  0048    | CallFunction 1
+  0050    | TakeLeft
+  0051    | JumpIfFailure 51 -> 57
+  0054    | ParseChar '}'
+  0056    | TakeLeft
+  0057    | End
   ========================================
   
   ==========1:_inline_table_body==========
@@ -811,21 +778,18 @@
   0011    | GetLocal l0
   0013    | GetLocal l1
   0015    | CallFunction 2
-  0017    | JumpIfFailure 17 -> 30
-  0020    | MatchWindowEnter 2 fail->29
-  0024    | MatchScrutinee r0
-  0026    | MatchBind l2 r0
-  0029    | MatchWindowExit
-  0030    | ConditionalThen 30 -> 44
-  0033    | GetConstant 204: _inline_table_body
-  0035    | GetLocalMove l0
-  0037    | GetLocalMove l2
-  0039    | CallTailFunction 2
-  0041    | Jump 41 -> 50
-  0044    | GetConstant 17: const
-  0046    | GetLocalMove l1
-  0048    | CallTailFunction 1
-  0050    | End
+  0017    | JumpIfFailure 17 -> 22
+  0020    | BindLocal l2
+  0022    | ConditionalThen 22 -> 36
+  0025    | GetConstant 204: _inline_table_body
+  0027    | GetLocalMove l0
+  0029    | GetLocalMove l2
+  0031    | CallTailFunction 2
+  0033    | Jump 33 -> 42
+  0036    | GetConstant 17: const
+  0038    | GetLocalMove l1
+  0040    | CallTailFunction 1
+  0042    | End
   ========================================
   
   ==========1:_inline_table_pair==========
@@ -842,41 +806,35 @@
   0006    | GetConstant 2: maybe
   0008    | GetConstant 59: spaces
   0010    | CallFunction 1
-  0012    | TakeRight 12 -> 30
+  0012    | TakeRight 12 -> 22
   0015    | CallFunctionConstant 23: _path
-  0017    | JumpIfFailure 17 -> 30
-  0020    | MatchWindowEnter 2 fail->29
-  0024    | MatchScrutinee r0
-  0026    | MatchBind l2 r0
-  0029    | MatchWindowExit
-  0030    | TakeRight 30 -> 39
-  0033    | GetConstant 2: maybe
-  0035    | GetConstant 59: spaces
-  0037    | CallFunction 1
-  0039    | TakeRight 39 -> 44
-  0042    | ParseChar '='
-  0044    | TakeRight 44 -> 53
-  0047    | GetConstant 2: maybe
-  0049    | GetConstant 59: spaces
-  0051    | CallFunction 1
-  0053    | TakeRight 53 -> 71
-  0056    | CallFunctionLocal l0
-  0058    | JumpIfFailure 58 -> 71
-  0061    | MatchWindowEnter 2 fail->70
-  0065    | MatchScrutinee r0
-  0067    | MatchBind l3 r0
-  0070    | MatchWindowExit
-  0071    | TakeRight 71 -> 93
-  0074    | GetConstant 2: maybe
-  0076    | GetConstant 59: spaces
-  0078    | CallFunction 1
-  0080    | TakeRight 80 -> 93
-  0083    | GetConstant 66: _Doc.InsertAtPath
-  0085    | GetLocalMove l1
-  0087    | GetLocalMove l2
-  0089    | GetLocalMove l3
-  0091    | CallTailFunction 3
-  0093    | End
+  0017    | JumpIfFailure 17 -> 22
+  0020    | BindLocal l2
+  0022    | TakeRight 22 -> 31
+  0025    | GetConstant 2: maybe
+  0027    | GetConstant 59: spaces
+  0029    | CallFunction 1
+  0031    | TakeRight 31 -> 36
+  0034    | ParseChar '='
+  0036    | TakeRight 36 -> 45
+  0039    | GetConstant 2: maybe
+  0041    | GetConstant 59: spaces
+  0043    | CallFunction 1
+  0045    | TakeRight 45 -> 55
+  0048    | CallFunctionLocal l0
+  0050    | JumpIfFailure 50 -> 55
+  0053    | BindLocal l3
+  0055    | TakeRight 55 -> 77
+  0058    | GetConstant 2: maybe
+  0060    | GetConstant 59: spaces
+  0062    | CallFunction 1
+  0064    | TakeRight 64 -> 77
+  0067    | GetConstant 66: _Doc.InsertAtPath
+  0069    | GetLocalMove l1
+  0071    | GetLocalMove l2
+  0073    | GetLocalMove l3
+  0075    | CallTailFunction 3
+  0077    | End
   ========================================
   
   =======1:string.multi_line_basic========
@@ -1129,42 +1087,36 @@
   0028    | JumpBack 28 -> 16
   0031    | Swap
   0032    | Drop
-  0033    | JumpIfFailure 33 -> 46
-  0036    | MatchWindowEnter 2 fail->45
-  0040    | MatchScrutinee r0
-  0042    | MatchBind l0 r0
-  0045    | MatchWindowExit
-  0046    | TakeRight 46 -> 55
-  0049    | GetConstant 50: @Codepoint
-  0051    | GetLocal l0
-  0053    | CallFunction 1
-  0055    | Or 55 -> 109
-  0058    | CallFunctionConstant 51: "\U"
-  0060    | TakeRight 60 -> 87
-  0063    | PushNull
-  0064    | PushInteger 8
-  0066    | ValidateRepeatPattern
-  0067    | JumpIfZero 67 -> 86
-  0070    | Swap
-  0071    | CallFunctionConstant 49: hex_numeral
-  0073    | Merge
-  0074    | JumpIfFailure 74 -> 85
+  0033    | JumpIfFailure 33 -> 38
+  0036    | BindLocal l0
+  0038    | TakeRight 38 -> 47
+  0041    | GetConstant 50: @Codepoint
+  0043    | GetLocal l0
+  0045    | CallFunction 1
+  0047    | Or 47 -> 93
+  0050    | CallFunctionConstant 51: "\U"
+  0052    | TakeRight 52 -> 79
+  0055    | PushNull
+  0056    | PushInteger 8
+  0058    | ValidateRepeatPattern
+  0059    | JumpIfZero 59 -> 78
+  0062    | Swap
+  0063    | CallFunctionConstant 49: hex_numeral
+  0065    | Merge
+  0066    | JumpIfFailure 66 -> 77
+  0069    | Swap
+  0070    | Decrement
+  0071    | JumpIfZero 71 -> 78
+  0074    | JumpBack 74 -> 62
   0077    | Swap
-  0078    | Decrement
-  0079    | JumpIfZero 79 -> 86
-  0082    | JumpBack 82 -> 70
-  0085    | Swap
-  0086    | Drop
-  0087    | JumpIfFailure 87 -> 100
-  0090    | MatchWindowEnter 2 fail->99
-  0094    | MatchScrutinee r0
-  0096    | MatchBind l0 r0
-  0099    | MatchWindowExit
-  0100    | TakeRight 100 -> 109
-  0103    | GetConstant 50: @Codepoint
-  0105    | GetLocalMove l0
-  0107    | CallTailFunction 1
-  0109    | End
+  0078    | Drop
+  0079    | JumpIfFailure 79 -> 84
+  0082    | BindLocal l0
+  0084    | TakeRight 84 -> 93
+  0087    | GetConstant 50: @Codepoint
+  0089    | GetLocalMove l0
+  0091    | CallTailFunction 1
+  0093    | End
   ========================================
   
   ===========1:datetime.offset============
@@ -1500,21 +1452,18 @@
   ========================================
   0000    | PushVar2 Digits
   0003    | CallFunctionConstant 152: "0b"
-  0005    | TakeRight 5 -> 38
+  0005    | TakeRight 5 -> 30
   0008    | GetConstant 153: one_or_both
   0010    | GetConstant 154: @fn34
   0012    | GetConstant 155: @fn37
   0014    | CallFunction 2
-  0016    | JumpIfFailure 16 -> 29
-  0019    | MatchWindowEnter 2 fail->28
-  0023    | MatchScrutinee r0
-  0025    | MatchBind l0 r0
-  0028    | MatchWindowExit
-  0029    | TakeRight 29 -> 38
-  0032    | GetConstant 156: Num.FromBinaryDigits
-  0034    | GetLocalMove l0
-  0036    | CallTailFunction 1
-  0038    | End
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l0
+  0021    | TakeRight 21 -> 30
+  0024    | GetConstant 156: Num.FromBinaryDigits
+  0026    | GetLocalMove l0
+  0028    | CallTailFunction 1
+  0030    | End
   ========================================
   
   =========1:number.octal_integer=========
@@ -1527,21 +1476,18 @@
   ========================================
   0000    | PushVar2 Digits
   0003    | CallFunctionConstant 163: "0o"
-  0005    | TakeRight 5 -> 38
+  0005    | TakeRight 5 -> 30
   0008    | GetConstant 153: one_or_both
   0010    | GetConstant 164: @fn39
   0012    | GetConstant 165: @fn42
   0014    | CallFunction 2
-  0016    | JumpIfFailure 16 -> 29
-  0019    | MatchWindowEnter 2 fail->28
-  0023    | MatchScrutinee r0
-  0025    | MatchBind l0 r0
-  0028    | MatchWindowExit
-  0029    | TakeRight 29 -> 38
-  0032    | GetConstant 166: Num.FromOctalDigits
-  0034    | GetLocalMove l0
-  0036    | CallTailFunction 1
-  0038    | End
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l0
+  0021    | TakeRight 21 -> 30
+  0024    | GetConstant 166: Num.FromOctalDigits
+  0026    | GetLocalMove l0
+  0028    | CallTailFunction 1
+  0030    | End
   ========================================
   
   ==========1:number.hex_integer==========
@@ -1554,21 +1500,18 @@
   ========================================
   0000    | PushVar2 Digits
   0003    | CallFunctionConstant 172: "0x"
-  0005    | TakeRight 5 -> 38
+  0005    | TakeRight 5 -> 30
   0008    | GetConstant 153: one_or_both
   0010    | GetConstant 173: @fn44
   0012    | GetConstant 174: @fn47
   0014    | CallFunction 2
-  0016    | JumpIfFailure 16 -> 29
-  0019    | MatchWindowEnter 2 fail->28
-  0023    | MatchScrutinee r0
-  0025    | MatchBind l0 r0
-  0028    | MatchWindowExit
-  0029    | TakeRight 29 -> 38
-  0032    | GetConstant 175: Num.FromHexDigits
-  0034    | GetLocalMove l0
-  0036    | CallTailFunction 1
-  0038    | End
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l0
+  0021    | TakeRight 21 -> 30
+  0024    | GetConstant 175: Num.FromHexDigits
+  0026    | GetLocalMove l0
+  0028    | CallTailFunction 1
+  0030    | End
   ========================================
   
   ==============1:_Doc.Empty==============
@@ -1821,7 +1764,7 @@
   0048    | GetLocalMove l4
   0050    | GetLocalMove l2
   0052    | CallTailFunction 3
-  0054    | Jump 54 -> 201
+  0054    | Jump 54 -> 193
   0057    | SetInputMark
   0058    | GetLocalMove l1
   0060    | JumpIfFailure 60 -> 97
@@ -1836,7 +1779,7 @@
   0092    | Jump 92 -> 96
   0095    | MatchFail
   0096    | MatchWindowExit
-  0097    | ConditionalThen 97 -> 199
+  0097    | ConditionalThen 97 -> 191
   0100    | SetInputMark
   0101    | GetConstant 72: _Doc.Has
   0103    | GetLocal l0
@@ -1866,25 +1809,22 @@
   0154    | GetLocalMove l2
   0156    | GetLocalMove l3
   0158    | CallFunction 4
-  0160    | JumpIfFailure 160 -> 173
-  0163    | MatchWindowEnter 2 fail->172
-  0167    | MatchScrutinee r0
-  0169    | MatchBind l6 r0
-  0172    | MatchWindowExit
-  0173    | TakeRight 173 -> 196
-  0176    | GetConstant 75: _Doc.Insert
-  0178    | GetLocalMove l0
-  0180    | GetLocalMove l4
-  0182    | GetConstant 7: _Doc.Value
-  0184    | GetLocal l6
-  0186    | CallFunction 1
-  0188    | GetConstant 76: _Doc.Type
-  0190    | GetLocalMove l6
-  0192    | CallFunction 1
-  0194    | CallTailFunction 4
-  0196    | Jump 196 -> 201
-  0199    | GetLocalMove l0
-  0201    | End
+  0160    | JumpIfFailure 160 -> 165
+  0163    | BindLocal l6
+  0165    | TakeRight 165 -> 188
+  0168    | GetConstant 75: _Doc.Insert
+  0170    | GetLocalMove l0
+  0172    | GetLocalMove l4
+  0174    | GetConstant 7: _Doc.Value
+  0176    | GetLocal l6
+  0178    | CallFunction 1
+  0180    | GetConstant 76: _Doc.Type
+  0182    | GetLocalMove l6
+  0184    | CallFunction 1
+  0186    | CallTailFunction 4
+  0188    | Jump 188 -> 193
+  0191    | GetLocalMove l0
+  0193    | End
   ========================================
   
   ==========1:_Doc.ValueUpdater===========
@@ -1961,18 +1901,15 @@
   0026    | PushEmptyArray
   0027    | GetConstant 106: ["array_of_tables", []]
   0029    | CallFunction 4
-  0031    | JumpIfFailure 31 -> 44
-  0034    | MatchWindowEnter 2 fail->43
-  0038    | MatchScrutinee r0
-  0040    | MatchBind l3 r0
-  0043    | MatchWindowExit
-  0044    | TakeRight 44 -> 57
-  0047    | GetConstant 107: _Doc.AppendToArrayOfTables
-  0049    | GetLocalMove l3
-  0051    | GetLocalMove l1
-  0053    | GetLocalMove l2
-  0055    | CallTailFunction 3
-  0057    | End
+  0031    | JumpIfFailure 31 -> 36
+  0034    | BindLocal l3
+  0036    | TakeRight 36 -> 49
+  0039    | GetConstant 107: _Doc.AppendToArrayOfTables
+  0041    | GetLocalMove l3
+  0043    | GetLocalMove l1
+  0045    | GetLocalMove l2
+  0047    | CallTailFunction 3
+  0049    | End
   ========================================
   
   =====1:_Doc.InsertPairAtHeaderPath======
@@ -2035,7 +1972,7 @@
   0046    | Jump 46 -> 50
   0049    | MatchFail
   0050    | MatchWindowExit
-  0051    | TakeRight 51 -> 92
+  0051    | TakeRight 51 -> 84
   0054    | SetInputMark
   0055    | GetConstant 72: _Doc.Has
   0057    | GetLocal l0
@@ -2048,38 +1985,32 @@
   0072    | CallFunction 2
   0074    | Jump 74 -> 79
   0077    | CallFunctionConstant 14: _Doc.Empty
-  0079    | JumpIfFailure 79 -> 92
-  0082    | MatchWindowEnter 2 fail->91
-  0086    | MatchScrutinee r0
-  0088    | MatchBind l5 r0
-  0091    | MatchWindowExit
-  0092    | TakeRight 92 -> 101
-  0095    | GetConstant 73: _Doc.IsTable
-  0097    | GetLocal l5
-  0099    | CallFunction 1
-  0101    | TakeRight 101 -> 127
-  0104    | GetConstant 66: _Doc.InsertAtPath
-  0106    | GetLocalMove l5
-  0108    | GetLocalMove l3
-  0110    | GetLocalMove l4
-  0112    | CallFunction 3
-  0114    | JumpIfFailure 114 -> 127
-  0117    | MatchWindowEnter 2 fail->126
-  0121    | MatchScrutinee r0
-  0123    | MatchBind l6 r0
-  0126    | MatchWindowExit
-  0127    | TakeRight 127 -> 150
-  0130    | GetConstant 75: _Doc.Insert
-  0132    | GetLocalMove l0
-  0134    | GetLocalMove l1
-  0136    | GetConstant 7: _Doc.Value
-  0138    | GetLocal l6
-  0140    | CallFunction 1
-  0142    | GetConstant 76: _Doc.Type
-  0144    | GetLocalMove l6
-  0146    | CallFunction 1
-  0148    | CallTailFunction 4
-  0150    | End
+  0079    | JumpIfFailure 79 -> 84
+  0082    | BindLocal l5
+  0084    | TakeRight 84 -> 93
+  0087    | GetConstant 73: _Doc.IsTable
+  0089    | GetLocal l5
+  0091    | CallFunction 1
+  0093    | TakeRight 93 -> 111
+  0096    | GetConstant 66: _Doc.InsertAtPath
+  0098    | GetLocalMove l5
+  0100    | GetLocalMove l3
+  0102    | GetLocalMove l4
+  0104    | CallFunction 3
+  0106    | JumpIfFailure 106 -> 111
+  0109    | BindLocal l6
+  0111    | TakeRight 111 -> 134
+  0114    | GetConstant 75: _Doc.Insert
+  0116    | GetLocalMove l0
+  0118    | GetLocalMove l1
+  0120    | GetConstant 7: _Doc.Value
+  0122    | GetLocal l6
+  0124    | CallFunction 1
+  0126    | GetConstant 76: _Doc.Type
+  0128    | GetLocalMove l6
+  0130    | CallFunction 1
+  0132    | CallTailFunction 4
+  0134    | End
   ========================================
   
   =======1:_Doc.UpdateAtHeaderPath========
@@ -2161,89 +2092,80 @@
   0012    | GetLocal l0
   0014    | GetLocal l1
   0016    | CallFunction 2
-  0018    | ConditionalThen 18 -> 161
+  0018    | ConditionalThen 18 -> 145
   0021    | GetConstant 74: _Doc.Get
   0023    | GetLocal l0
   0025    | GetLocal l1
   0027    | CallFunction 2
-  0029    | JumpIfFailure 29 -> 42
-  0032    | MatchWindowEnter 2 fail->41
-  0036    | MatchScrutinee r0
-  0038    | MatchBind l5 r0
-  0041    | MatchWindowExit
-  0042    | TakeRight 42 -> 135
-  0045    | SetInputMark
-  0046    | GetConstant 76: _Doc.Type
-  0048    | GetLocal l5
-  0050    | CallFunction 1
-  0052    | JumpIfFailure 52 -> 83
-  0055    | MatchWindowEnter 3 fail->81
-  0059    | MatchScrutinee r0
-  0061    | MatchType r0 array
-  0064    | MatchCount r0 >=1
-  0068    | MatchElem r1 r0[0]
-  0073    | MatchCmp r1 == "array_of_tables"
-  0078    | Jump 78 -> 82
-  0081    | MatchFail
-  0082    | MatchWindowExit
-  0083    | ConditionalThen 83 -> 101
-  0086    | GetConstant 87: _Doc.UpdateAtLastAoTElement
-  0088    | GetLocalMove l5
-  0090    | GetLocalMove l2
-  0092    | GetLocalMove l3
-  0094    | GetLocalMove l4
-  0096    | CallFunction 4
-  0098    | Jump 98 -> 122
-  0101    | GetConstant 73: _Doc.IsTable
-  0103    | GetLocal l5
-  0105    | CallFunction 1
-  0107    | TakeRight 107 -> 122
-  0110    | GetConstant 67: _Doc.UpdateAtHeaderPath
-  0112    | GetLocalMove l5
-  0114    | GetLocalMove l2
-  0116    | GetLocalMove l3
-  0118    | GetLocalMove l4
-  0120    | CallFunction 4
-  0122    | JumpIfFailure 122 -> 135
-  0125    | MatchWindowEnter 2 fail->134
-  0129    | MatchScrutinee r0
-  0131    | MatchBind l6 r0
-  0134    | MatchWindowExit
-  0135    | TakeRight 135 -> 158
-  0138    | GetConstant 75: _Doc.Insert
-  0140    | GetLocalMove l0
-  0142    | GetLocalMove l1
-  0144    | GetConstant 7: _Doc.Value
-  0146    | GetLocal l6
-  0148    | CallFunction 1
-  0150    | GetConstant 76: _Doc.Type
-  0152    | GetLocalMove l6
-  0154    | CallFunction 1
-  0156    | CallTailFunction 4
-  0158    | Jump 158 -> 209
-  0161    | GetConstant 67: _Doc.UpdateAtHeaderPath
-  0163    | CallFunctionConstant 14: _Doc.Empty
-  0165    | GetLocalMove l2
-  0167    | GetLocalMove l3
-  0169    | GetLocalMove l4
-  0171    | CallFunction 4
-  0173    | JumpIfFailure 173 -> 186
-  0176    | MatchWindowEnter 2 fail->185
-  0180    | MatchScrutinee r0
-  0182    | MatchBind l7 r0
-  0185    | MatchWindowExit
-  0186    | TakeRight 186 -> 209
-  0189    | GetConstant 75: _Doc.Insert
-  0191    | GetLocalMove l0
-  0193    | GetLocalMove l1
-  0195    | GetConstant 7: _Doc.Value
-  0197    | GetLocal l7
-  0199    | CallFunction 1
-  0201    | GetConstant 76: _Doc.Type
-  0203    | GetLocalMove l7
-  0205    | CallFunction 1
-  0207    | CallTailFunction 4
-  0209    | End
+  0029    | JumpIfFailure 29 -> 34
+  0032    | BindLocal l5
+  0034    | TakeRight 34 -> 119
+  0037    | SetInputMark
+  0038    | GetConstant 76: _Doc.Type
+  0040    | GetLocal l5
+  0042    | CallFunction 1
+  0044    | JumpIfFailure 44 -> 75
+  0047    | MatchWindowEnter 3 fail->73
+  0051    | MatchScrutinee r0
+  0053    | MatchType r0 array
+  0056    | MatchCount r0 >=1
+  0060    | MatchElem r1 r0[0]
+  0065    | MatchCmp r1 == "array_of_tables"
+  0070    | Jump 70 -> 74
+  0073    | MatchFail
+  0074    | MatchWindowExit
+  0075    | ConditionalThen 75 -> 93
+  0078    | GetConstant 87: _Doc.UpdateAtLastAoTElement
+  0080    | GetLocalMove l5
+  0082    | GetLocalMove l2
+  0084    | GetLocalMove l3
+  0086    | GetLocalMove l4
+  0088    | CallFunction 4
+  0090    | Jump 90 -> 114
+  0093    | GetConstant 73: _Doc.IsTable
+  0095    | GetLocal l5
+  0097    | CallFunction 1
+  0099    | TakeRight 99 -> 114
+  0102    | GetConstant 67: _Doc.UpdateAtHeaderPath
+  0104    | GetLocalMove l5
+  0106    | GetLocalMove l2
+  0108    | GetLocalMove l3
+  0110    | GetLocalMove l4
+  0112    | CallFunction 4
+  0114    | JumpIfFailure 114 -> 119
+  0117    | BindLocal l6
+  0119    | TakeRight 119 -> 142
+  0122    | GetConstant 75: _Doc.Insert
+  0124    | GetLocalMove l0
+  0126    | GetLocalMove l1
+  0128    | GetConstant 7: _Doc.Value
+  0130    | GetLocal l6
+  0132    | CallFunction 1
+  0134    | GetConstant 76: _Doc.Type
+  0136    | GetLocalMove l6
+  0138    | CallFunction 1
+  0140    | CallTailFunction 4
+  0142    | Jump 142 -> 185
+  0145    | GetConstant 67: _Doc.UpdateAtHeaderPath
+  0147    | CallFunctionConstant 14: _Doc.Empty
+  0149    | GetLocalMove l2
+  0151    | GetLocalMove l3
+  0153    | GetLocalMove l4
+  0155    | CallFunction 4
+  0157    | JumpIfFailure 157 -> 162
+  0160    | BindLocal l7
+  0162    | TakeRight 162 -> 185
+  0165    | GetConstant 75: _Doc.Insert
+  0167    | GetLocalMove l0
+  0169    | GetLocalMove l1
+  0171    | GetConstant 7: _Doc.Value
+  0173    | GetLocal l7
+  0175    | CallFunction 1
+  0177    | GetConstant 76: _Doc.Type
+  0179    | GetLocalMove l7
+  0181    | CallFunction 1
+  0183    | CallTailFunction 4
+  0185    | End
   ========================================
   
   =====1:_Doc.UpdateAtLastAoTElement======
@@ -2299,7 +2221,7 @@
   0121    | Jump 121 -> 125
   0124    | MatchFail
   0125    | MatchWindowExit
-  0126    | TakeRight 126 -> 168
+  0126    | TakeRight 126 -> 160
   0129    | GetConstant 67: _Doc.UpdateAtHeaderPath
   0131    | GetConstantMutable 88: {_0_, _1_}
   0133    | PushString2 "value"
@@ -2312,42 +2234,39 @@
   0149    | GetLocalMove l2
   0151    | GetLocalMove l3
   0153    | CallFunction 4
-  0155    | JumpIfFailure 155 -> 168
-  0158    | MatchWindowEnter 2 fail->167
-  0162    | MatchScrutinee r0
-  0164    | MatchBind l8 r0
-  0167    | MatchWindowExit
-  0168    | TakeRight 168 -> 229
-  0171    | GetConstantMutable 89: {_0_, _1_}
-  0173    | PushString2 "value"
-  0176    | PushEmptyArray
-  0177    | JumpIfFailure 177 -> 183
-  0180    | GetLocalMove l4
-  0182    | Merge
-  0183    | JumpIfFailure 183 -> 197
-  0186    | GetConstantMutable 90: [_]
-  0188    | GetConstant 7: _Doc.Value
-  0190    | GetLocal l8
-  0192    | CallFunction 1
-  0194    | InsertAtIndex 0
-  0196    | Merge
-  0197    | InsertKeyVal 0
-  0199    | PushString2 "type"
-  0202    | GetConstantMutable 91: ["array_of_tables", _]
-  0204    | PushEmptyArray
-  0205    | JumpIfFailure 205 -> 211
-  0208    | GetLocalMove l6
-  0210    | Merge
-  0211    | JumpIfFailure 211 -> 225
-  0214    | GetConstantMutable 92: [_]
-  0216    | GetConstant 76: _Doc.Type
-  0218    | GetLocalMove l8
-  0220    | CallFunction 1
-  0222    | InsertAtIndex 0
-  0224    | Merge
-  0225    | InsertAtIndex 1
-  0227    | InsertKeyVal 1
-  0229    | End
+  0155    | JumpIfFailure 155 -> 160
+  0158    | BindLocal l8
+  0160    | TakeRight 160 -> 221
+  0163    | GetConstantMutable 89: {_0_, _1_}
+  0165    | PushString2 "value"
+  0168    | PushEmptyArray
+  0169    | JumpIfFailure 169 -> 175
+  0172    | GetLocalMove l4
+  0174    | Merge
+  0175    | JumpIfFailure 175 -> 189
+  0178    | GetConstantMutable 90: [_]
+  0180    | GetConstant 7: _Doc.Value
+  0182    | GetLocal l8
+  0184    | CallFunction 1
+  0186    | InsertAtIndex 0
+  0188    | Merge
+  0189    | InsertKeyVal 0
+  0191    | PushString2 "type"
+  0194    | GetConstantMutable 91: ["array_of_tables", _]
+  0196    | PushEmptyArray
+  0197    | JumpIfFailure 197 -> 203
+  0200    | GetLocalMove l6
+  0202    | Merge
+  0203    | JumpIfFailure 203 -> 217
+  0206    | GetConstantMutable 92: [_]
+  0208    | GetConstant 76: _Doc.Type
+  0210    | GetLocalMove l8
+  0212    | CallFunction 1
+  0214    | InsertAtIndex 0
+  0216    | Merge
+  0217    | InsertAtIndex 1
+  0219    | InsertKeyVal 1
+  0221    | End
   ========================================
   
   ================1:@main=================
@@ -3314,17 +3233,14 @@
   ========================================
   0000    | PushVar Pos
   0002    | CallFunctionConstant 5: @input.offset
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 28
-  0020    | GetConstant 6: @at
-  0022    | GetLocalMove l1
-  0024    | GetLocalMove l0
-  0026    | CallTailFunction 2
-  0028    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 20
+  0012    | GetConstant 6: @at
+  0014    | GetLocalMove l1
+  0016    | GetLocalMove l0
+  0018    | CallTailFunction 2
+  0020    | End
   ========================================
   
   ================3:maybe=================
@@ -3634,16 +3550,13 @@
   ========================================
   0000    | PushVar2 Elem
   0003    | CallFunctionLocal l0
-  0005    | JumpIfFailure 5 -> 18
-  0008    | MatchWindowEnter 2 fail->17
-  0012    | MatchScrutinee r0
-  0014    | MatchBind l1 r0
-  0017    | MatchWindowExit
-  0018    | TakeRight 18 -> 27
-  0021    | GetConstantMutable 3: [_]
-  0023    | GetLocalMove l1
-  0025    | InsertAtIndex 0
-  0027    | End
+  0005    | JumpIfFailure 5 -> 10
+  0008    | BindLocal l1
+  0010    | TakeRight 10 -> 19
+  0013    | GetConstantMutable 3: [_]
+  0015    | GetLocalMove l1
+  0017    | InsertAtIndex 0
+  0019    | End
   ========================================
   
   ==============7:tuple2_sep==============
@@ -3652,27 +3565,21 @@
   0000    | PushVar2 E1
   0003    | PushVar2 E2
   0006    | CallFunctionLocal l0
-  0008    | JumpIfFailure 8 -> 21
-  0011    | MatchWindowEnter 2 fail->20
-  0015    | MatchScrutinee r0
-  0017    | MatchBind l3 r0
-  0020    | MatchWindowExit
-  0021    | TakeRight 21 -> 26
-  0024    | CallFunctionLocal l1
-  0026    | TakeRight 26 -> 57
-  0029    | CallFunctionLocal l2
-  0031    | JumpIfFailure 31 -> 44
-  0034    | MatchWindowEnter 2 fail->43
-  0038    | MatchScrutinee r0
-  0040    | MatchBind l4 r0
-  0043    | MatchWindowExit
-  0044    | TakeRight 44 -> 57
-  0047    | GetConstantMutable 0: [_, _]
-  0049    | GetLocalMove l3
-  0051    | InsertAtIndex 0
-  0053    | GetLocalMove l4
-  0055    | InsertAtIndex 1
-  0057    | End
+  0008    | JumpIfFailure 8 -> 13
+  0011    | BindLocal l3
+  0013    | TakeRight 13 -> 18
+  0016    | CallFunctionLocal l1
+  0018    | TakeRight 18 -> 41
+  0021    | CallFunctionLocal l2
+  0023    | JumpIfFailure 23 -> 28
+  0026    | BindLocal l4
+  0028    | TakeRight 28 -> 41
+  0031    | GetConstantMutable 0: [_, _]
+  0033    | GetLocalMove l3
+  0035    | InsertAtIndex 0
+  0037    | GetLocalMove l4
+  0039    | InsertAtIndex 1
+  0041    | End
   ========================================
   
   =================7:@fn0=================
@@ -3729,21 +3636,18 @@
   0003    | GetConstant 0: Array.Length
   0005    | GetLocal l0
   0007    | CallFunction 1
-  0009    | JumpIfFailure 9 -> 22
-  0012    | MatchWindowEnter 2 fail->21
-  0016    | MatchScrutinee r0
-  0018    | MatchBind l1 r0
-  0021    | MatchWindowExit
-  0022    | TakeRight 22 -> 41
-  0025    | GetConstant 1: _Num.FromBinaryDigits
-  0027    | GetLocalMove l0
-  0029    | GetLocalMove l1
-  0031    | JumpIfFailure 31 -> 37
-  0034    | PushNegInteger -1
-  0036    | Merge
-  0037    | PushInteger 0
-  0039    | CallTailFunction 3
-  0041    | End
+  0009    | JumpIfFailure 9 -> 14
+  0012    | BindLocal l1
+  0014    | TakeRight 14 -> 33
+  0017    | GetConstant 1: _Num.FromBinaryDigits
+  0019    | GetLocalMove l0
+  0021    | GetLocalMove l1
+  0023    | JumpIfFailure 23 -> 29
+  0026    | PushNegInteger -1
+  0028    | Merge
+  0029    | PushInteger 0
+  0031    | CallTailFunction 3
+  0033    | End
   ========================================
   
   ========9:_Num.FromBinaryDigits=========
@@ -3817,21 +3721,18 @@
   0003    | GetConstant 0: Array.Length
   0005    | GetLocal l0
   0007    | CallFunction 1
-  0009    | JumpIfFailure 9 -> 22
-  0012    | MatchWindowEnter 2 fail->21
-  0016    | MatchScrutinee r0
-  0018    | MatchBind l1 r0
-  0021    | MatchWindowExit
-  0022    | TakeRight 22 -> 41
-  0025    | GetConstant 6: _Num.FromOctalDigits
-  0027    | GetLocalMove l0
-  0029    | GetLocalMove l1
-  0031    | JumpIfFailure 31 -> 37
-  0034    | PushNegInteger -1
-  0036    | Merge
-  0037    | PushInteger 0
-  0039    | CallTailFunction 3
-  0041    | End
+  0009    | JumpIfFailure 9 -> 14
+  0012    | BindLocal l1
+  0014    | TakeRight 14 -> 33
+  0017    | GetConstant 6: _Num.FromOctalDigits
+  0019    | GetLocalMove l0
+  0021    | GetLocalMove l1
+  0023    | JumpIfFailure 23 -> 29
+  0026    | PushNegInteger -1
+  0028    | Merge
+  0029    | PushInteger 0
+  0031    | CallTailFunction 3
+  0033    | End
   ========================================
   
   =========9:_Num.FromOctalDigits=========
@@ -3905,21 +3806,18 @@
   0003    | GetConstant 0: Array.Length
   0005    | GetLocal l0
   0007    | CallFunction 1
-  0009    | JumpIfFailure 9 -> 22
-  0012    | MatchWindowEnter 2 fail->21
-  0016    | MatchScrutinee r0
-  0018    | MatchBind l1 r0
-  0021    | MatchWindowExit
-  0022    | TakeRight 22 -> 41
-  0025    | GetConstant 8: _Num.FromHexDigits
-  0027    | GetLocalMove l0
-  0029    | GetLocalMove l1
-  0031    | JumpIfFailure 31 -> 37
-  0034    | PushNegInteger -1
-  0036    | Merge
-  0037    | PushInteger 0
-  0039    | CallTailFunction 3
-  0041    | End
+  0009    | JumpIfFailure 9 -> 14
+  0012    | BindLocal l1
+  0014    | TakeRight 14 -> 33
+  0017    | GetConstant 8: _Num.FromHexDigits
+  0019    | GetLocalMove l0
+  0021    | GetLocalMove l1
+  0023    | JumpIfFailure 23 -> 29
+  0026    | PushNegInteger -1
+  0028    | Merge
+  0029    | PushInteger 0
+  0031    | CallTailFunction 3
+  0033    | End
   ========================================
   
   ==========9:_Num.FromHexDigits==========
