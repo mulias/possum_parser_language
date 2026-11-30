@@ -2376,35 +2376,25 @@ const PatternScope = struct {
                     const src_reg = placeReg(c.place);
                     const group = findClaimGroup(self.search_groups, c.place).?;
 
-                    // A known key (a bound local or a module global) probes
-                    // its member directly: the eval bridge pushes the key,
-                    // MatchClaimKey pops and looks it up, failing when the
-                    // claim array already holds it (a const-key seed or an
-                    // earlier pair), and the value matches in a nested
-                    // window. A mismatch fails the arm since no other member
-                    // can carry this key. An unknown (binding) key falls
-                    // through to the scanning path.
-                    const known_key = if (ast.soleRootConstraint(c.key)) |kc| switch (kc.kind) {
-                        .eq_slot => |s| blk: {
-                            try self.compiler.emitUnaryOp(.GetLocal, s.slot, step_region);
-                            break :blk true;
+                    // A known key probes its member directly: the eval
+                    // bridge pushes the key, MatchClaimKey pops and looks it
+                    // up, failing when the claim array already holds it (a
+                    // const-key seed or an earlier pair), and the value
+                    // matches in a nested window. A mismatch fails the arm
+                    // since no other member can carry this key.
+                    switch (lowering.search) {
+                        .probe => |key| {
+                            switch (key) {
+                                .slot => |slot| try self.compiler.emitUnaryOp(.GetLocal, slot, step_region),
+                                .global => |name| try self.compiler.emitGlobalValuePush(self.module_id, name, step_region),
+                                .expr => |expr| try self.compiler.writeGoal(self.module_id, ast, expr),
+                            }
+                            try self.emitClaimKey(src_reg, group.reg, key_reg, value_reg, step_region);
+                            try self.writeSubPattern(c.value, value_reg, .parent, .bind, step_region);
+                            try self.emitClaimAdd(group.reg, key_reg, step_region);
+                            continue;
                         },
-                        .eq_global => |g| blk: {
-                            try self.compiler.emitGlobalValuePush(self.module_id, g.name, step_region);
-                            break :blk true;
-                        },
-                        .eval_eq => |e| blk: {
-                            try self.compiler.writeGoal(self.module_id, ast, e.expr);
-                            break :blk true;
-                        },
-                        else => false,
-                    } else false;
-
-                    if (known_key) {
-                        try self.emitClaimKey(src_reg, group.reg, key_reg, value_reg, step_region);
-                        try self.writeSubPattern(c.value, value_reg, .parent, .bind, step_region);
-                        try self.emitClaimAdd(group.reg, key_reg, step_region);
-                        continue;
+                        .scan_bind, .scan_match, .scan_any => {},
                     }
 
                     // An unknown key scans for the first unclaimed member
@@ -2421,15 +2411,10 @@ const PatternScope = struct {
                     // its own child window that retries on mismatch. A rejected
                     // candidate's binds are overwritten when the loop advances,
                     // and a failed arm never reads them.
-                    const key_set = &ast.constraint_sets.items[c.key];
-                    const key_bind: ?u8 = if (ast.soleRootConstraint(c.key)) |kc| switch (kc.kind) {
-                        .bind => |b| b.slot,
-                        else => null,
-                    } else null;
-                    if (key_bind) |slot| {
-                        _ = try self.push(.{ .match_bind = .{ .slot = slot, .src = key_reg } }, step_region);
-                    } else if (key_set.constraints.items.len > 0) {
-                        try self.writeSubPattern(c.key, key_reg, .{ .retry = loop }, .bind, step_region);
+                    switch (lowering.search) {
+                        .scan_bind => |slot| _ = try self.push(.{ .match_bind = .{ .slot = slot, .src = key_reg } }, step_region),
+                        .scan_match => try self.writeSubPattern(c.key, key_reg, .{ .retry = loop }, .bind, step_region),
+                        .scan_any, .probe => {},
                     }
                     try self.writeSubPattern(c.value, value_reg, .{ .retry = loop }, .bind, step_region);
                     try self.emitClaimAdd(group.reg, key_reg, step_region);
@@ -2771,12 +2756,13 @@ const PatternScope = struct {
                 try self.emitClaimAdd(regs.claim, regs.key, region);
             },
             .search_key => |c| {
-                const key_set = &self.ast.constraint_sets.items[c.key];
                 const value_set = &self.ast.constraint_sets.items[c.value];
-                const key_bind: ?u8 = if (key_set.constraints.items.len == 1) switch (key_set.constraints.items[0].kind) {
-                    .bind => |b| b.slot,
-                    else => null,
-                } else null;
+                // repeatObjectSearchLen admits only binding or any keys.
+                const key_bind: ?u8 = switch (constraint.lowering.search) {
+                    .scan_bind => |slot| slot,
+                    .scan_any => null,
+                    .probe, .scan_match => unreachable,
+                };
 
                 if (bind_mode == .compare and key_bind != null) {
                     // Rebound known key: read its slot and probe directly.

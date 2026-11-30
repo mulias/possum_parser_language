@@ -2932,6 +2932,7 @@ fn printLowering(self: *Goal, writer: *Writer, lowering: Ast.Lowering, indent: u
             if (claim.all_placeholder) try writer.writeAll(" all_placeholder");
             if (claim.count) |count| try self.printRepeatCount(writer, count, indent);
         },
+        .search => |key| try writer.print("search {s}", .{@tagName(key)}),
     }
 }
 

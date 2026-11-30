@@ -172,7 +172,7 @@ and a string merge of fixed parts takes the cursor path.
                         %0 = scrutinee
                         (eq_const %0 1)
                           lowering: step))
-                      lowering: step)
+                      lowering: search scan_any)
                   count: 2)
                   lowering: repeat object_search pair_len=1 count=single)
               (read A~0)
@@ -293,7 +293,7 @@ Repeats by pattern shape, each with how its count solves.
                   %0 = scrutinee)
                 value: (set
                   %0 = scrutinee))
-                lowering: step)
+                lowering: search scan_any)
             count: (bind N~0))
             lowering: repeat object len=1 count=single))
       N~0)
@@ -321,7 +321,7 @@ Repeats by pattern shape, each with how its count solves.
                   %0 = scrutinee
                   (bind %0 V~1)
                     lowering: step))
-                lowering: step)
+                lowering: search scan_bind)
             count: (bind N~2)
             count: 2)
             lowering: repeat object_search pair_len=1 count=product))
@@ -375,7 +375,7 @@ count solves from the member count.
                   %0 = scrutinee)
                 value: (set
                   %0 = scrutinee))
-                lowering: step)
+                lowering: search scan_any)
             count: (bind N~0))
             lowering: claim pair_len=1 all_placeholder count=single))
       N~0)
@@ -404,7 +404,7 @@ count solves from the member count.
                   %0 = scrutinee
                   (eq_const %0 1)
                     lowering: step))
-                lowering: step)
+                lowering: search scan_any)
             count: 2)
             lowering: claim pair_len=1
           (bind %1 R~0)
@@ -447,6 +447,6 @@ A constraint with no lowering is unsupported; compiling it fails.
               lowering: unsupported
             (bind %1 V~2)
               lowering: step))
-          lowering: step))
+          lowering: search scan_bind))
   [UnsupportedPattern]
   [1]
