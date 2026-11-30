@@ -250,6 +250,8 @@ pub const MatchArm = struct {
     guard: ?NodeId, // residual guard after head-test extraction
     body: ?NodeId, // null: result is the scrutinee value
     region: Region,
+    // Chosen by the lowering pass once the ast is bound.
+    object_keys: []const ObjectKeys = &.{},
 };
 
 // A constraint scope rooted at one tested value: place 0 is the value
@@ -260,6 +262,24 @@ pub const ConstraintSet = struct {
     places: ArrayList(PlaceDef),
     constraints: ArrayList(Constraint),
     region: Region,
+    // Chosen by the lowering pass once the ast is bound.
+    object_keys: []const ObjectKeys = &.{},
+};
+
+// The const keys a scope's has_key constraints name on one object place,
+// in constraint order. A claim array seeds from them and an object rest
+// without a claim array subtracts them.
+pub const ObjectKeys = struct {
+    place: PlaceId,
+    keys: []const StringTable.Id,
+
+    // The keys on place; empty when the scope names none.
+    pub fn of(object_keys: []const ObjectKeys, place: PlaceId) []const StringTable.Id {
+        for (object_keys) |group| {
+            if (group.place == place) return group.keys;
+        }
+        return &.{};
+    }
 };
 
 pub const ValueType = enum {

@@ -1779,7 +1779,7 @@ pub const Compiler = struct {
 
     fn writeGoalCountDestructure(self: *Compiler, module_id: Module.Id, ast: *const Ast, set_id: Ast.SetId, region: Region) Error!void {
         const set = &ast.constraint_sets.items[set_id];
-        try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, region);
+        try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, set.object_keys, region);
     }
 
     // ===== Match lowering =====
@@ -1796,7 +1796,7 @@ pub const Compiler = struct {
         // rendering.
         const region = arm.region;
 
-        try self.writeMatchSteps(module_id, ast, match.places.items, arm.constraints.items, region);
+        try self.writeMatchSteps(module_id, ast, match.places.items, arm.constraints.items, arm.object_keys, region);
     }
 
     // Emit inline match steps for a root pattern, whose scrutinee is the
@@ -1807,6 +1807,7 @@ pub const Compiler = struct {
         ast: *const Ast,
         places: []const Ast.PlaceDef,
         constraints: []const Ast.Constraint,
+        object_keys: []const Ast.ObjectKeys,
         region: Region,
     ) Error!void {
         // An already-failed scrutinee skips the steps and stays the result.
@@ -1815,7 +1816,7 @@ pub const Compiler = struct {
         if (PatternScope.plainBindSlot(places, constraints)) |slot| {
             try self.emitUnaryOp(.BindLocal, slot, region);
         } else {
-            var scope = try PatternScope.init(self, module_id, ast, places, constraints, .bind, null, region);
+            var scope = try PatternScope.init(self, module_id, ast, places, constraints, object_keys, .bind, null, region);
             defer scope.deinit();
             try scope.write(.input, region);
         }
@@ -1832,6 +1833,7 @@ const PatternScope = struct {
     ast: *const Ast,
     places: []const Ast.PlaceDef,
     constraints: []const Ast.Constraint,
+    object_keys: []const Ast.ObjectKeys,
     layout: WindowLayout,
     materialized: []bool,
     // One search group per searched place, in first-search order, each
@@ -1997,6 +1999,7 @@ const PatternScope = struct {
         ast: *const Ast,
         places: []const Ast.PlaceDef,
         constraints: []const Ast.Constraint,
+        object_keys: []const Ast.ObjectKeys,
         bind_mode: BindMode,
         parent: ?*PatternScope,
         region: Region,
@@ -2038,6 +2041,7 @@ const PatternScope = struct {
             .ast = ast,
             .places = places,
             .constraints = constraints,
+            .object_keys = object_keys,
             .layout = layout,
             .materialized = materialized,
             .search_groups = try search_groups.toOwnedSlice(allocator),
@@ -2063,7 +2067,7 @@ const PatternScope = struct {
     // Match the value in src_reg against a nested pattern in its own scope.
     fn writeSubPattern(self: *PatternScope, set_id: Ast.SetId, src_reg: u8, on_fail: SubFail, bind_mode: BindMode, region: Region) Error!void {
         const set = &self.ast.constraint_sets.items[set_id];
-        var child = try PatternScope.init(self.compiler, self.module_id, self.ast, set.places.items, set.constraints.items, bind_mode, self, region);
+        var child = try PatternScope.init(self.compiler, self.module_id, self.ast, set.places.items, set.constraints.items, set.object_keys, bind_mode, self, region);
         defer child.deinit();
         try child.write(.{ .sub = .{ .src_reg = src_reg, .on_fail = on_fail } }, region);
     }
@@ -2243,7 +2247,7 @@ const PatternScope = struct {
         // before the steps run: pairs probe and grow it (MatchClaimKey /
         // MatchClaimScan + MatchClaimAdd) and a members_rest subtracts it.
         for (self.search_groups) |group| {
-            const seed_constant = try self.hasKeyListConstant(group.src, region);
+            const seed_constant = try self.keyListConstant(self.objectKeys(group.src), region);
             _ = try self.push(.{ .match_claim_seed = .{ .dst = group.reg, .keys = seed_constant } }, region);
         }
 
@@ -2542,7 +2546,7 @@ const PatternScope = struct {
                             // The repeat pattern owns the whole object, so
                             // the claim array seeds empty; the group loop
                             // grows it to cover every member.
-                            const empty_seed = try self.emptyKeyListConstant(step_region);
+                            const empty_seed = try self.keyListConstant(&.{}, step_region);
                             _ = try self.push(.{ .match_claim_seed = .{ .dst = os_claim, .keys = empty_seed } }, step_region);
 
                             // The exit bound is the whole member count; the
@@ -2594,7 +2598,7 @@ const PatternScope = struct {
                     const chunk_set_id = c.pattern.sub;
                     const shape = lowering.claim;
                     const pair_len = shape.pair_len;
-                    const seed_count: u8 = @intCast(hasKeyCount(self.constraints, c.place));
+                    const seed_keys = self.objectKeys(c.place);
 
                     if (shape.count) |count| {
                         // Shape A/B: the group count is the member surplus
@@ -2602,7 +2606,7 @@ const PatternScope = struct {
                         _ = try self.push(.{ .match_claim_count = .{
                             .src = src_reg,
                             .pair_len = pair_len,
-                            .seed = seed_count,
+                            .seed = @intCast(seed_keys.len),
                             .count_dst = repeat_reg,
                         } }, step_region);
                         try self.emitRepeatCountSolve(count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
@@ -2614,7 +2618,7 @@ const PatternScope = struct {
                         // Shape B: seed the const keys, then claim groups
                         // until the array covers every member (coverage ==
                         // seed + groups × pair_len by the divisibility check).
-                        const seed_constant = try self.hasKeyListConstant(c.place, step_region);
+                        const seed_constant = try self.keyListConstant(seed_keys, step_region);
                         _ = try self.push(.{ .match_claim_seed = .{ .dst = os_claim, .keys = seed_constant } }, step_region);
                         try self.emitMemberCount(src_reg, os_regs.target, step_region);
                         try self.emitObjectGroupLoop(chunk_set_id, src_reg, os_regs, .bind, step_region);
@@ -2623,7 +2627,7 @@ const PatternScope = struct {
                         // const keys, load the target claim size past them,
                         // then claim exactly count-many groups. The
                         // members_rest takes the remainder.
-                        const seed_constant = try self.hasKeyListConstant(c.place, step_region);
+                        const seed_constant = try self.keyListConstant(seed_keys, step_region);
                         _ = try self.push(.{ .match_claim_seed = .{ .dst = os_claim, .keys = seed_constant } }, step_region);
                         try self.writeRepeatCountProduct(c.count_factors.items, null, step_region);
                         _ = try self.push(.{ .match_count_load = .{
@@ -2829,42 +2833,22 @@ const PatternScope = struct {
         return null;
     }
 
-    // The number of const-key (has_key) members claimed on an object place:
-    // the claim_members count and rest ops subtract this seed.
-    fn hasKeyCount(constraints: []const Ast.Constraint, place: Ast.PlaceId) u32 {
-        var count: u32 = 0;
-        for (constraints) |constraint| switch (constraint.kind) {
-            .has_key => |c| if (c.place == place) {
-                count += 1;
-            },
-            else => {},
-        };
-        return count;
+    // The const keys the scope's has_key constraints name on an object
+    // place.
+    fn objectKeys(self: *PatternScope, place: Ast.PlaceId) []const FrontendStrings.Id {
+        return Ast.ObjectKeys.of(self.object_keys, place);
     }
 
-    // The statically matched keys of an object place — every has_key on
-    // the place — as an array constant: MatchClaimSeed starts a claim array
+    // A key list as an array constant: MatchClaimSeed starts a claim array
     // from it and MatchObjectRest subtracts it.
-    fn hasKeyListConstant(self: *PatternScope, place: Ast.PlaceId, region: Region) Error!u16 {
+    fn keyListConstant(self: *PatternScope, key_sids: []const FrontendStrings.Id, region: Region) Error!u16 {
         const vm = self.compiler.vm;
-        const keys = try Elem.DynElem.Array.create(vm, hasKeyCount(self.constraints, place));
+        const keys = try Elem.DynElem.Array.create(vm, key_sids.len);
         try vm.pushTempDyn(&keys.dyn);
-        for (self.constraints) |constraint| switch (constraint.kind) {
-            .has_key => |c| if (c.place == place) {
-                const sid = try vm.strings.insert(self.compiler.frontend.strings.get(c.sid));
-                keys.elems.appendAssumeCapacity(Elem.string(sid));
-            },
-            else => {},
-        };
-        const constant = try self.makeConstantU16(keys.dyn.elem(), region);
-        vm.dropTempDyn();
-        return constant;
-    }
-
-    fn emptyKeyListConstant(self: *PatternScope, region: Region) Error!u16 {
-        const vm = self.compiler.vm;
-        const keys = try Elem.DynElem.Array.create(vm, 0);
-        try vm.pushTempDyn(&keys.dyn);
+        for (key_sids) |key_sid| {
+            const sid = try vm.strings.insert(self.compiler.frontend.strings.get(key_sid));
+            keys.elems.appendAssumeCapacity(Elem.string(sid));
+        }
         const constant = try self.makeConstantU16(keys.dyn.elem(), region);
         vm.dropTempDyn();
         return constant;
@@ -3328,7 +3312,7 @@ const PatternScope = struct {
         // The claim ops require an object scrutinee.
         _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .object } }, region);
         // The parts claim their own keys, so the array seeds empty.
-        const empty_seed = try self.emptyKeyListConstant(region);
+        const empty_seed = try self.keyListConstant(&.{}, region);
         _ = try self.push(.{ .match_claim_seed = .{ .dst = regs.claim, .keys = empty_seed } }, region);
 
         for (parts, roles) |part, role| {
@@ -4066,7 +4050,7 @@ const PatternScope = struct {
                 }
                 // No claims beyond the const-key pairs: subtract the
                 // key-list constant directly, no claim array involved.
-                const constant = try self.hasKeyListConstant(r.src, region);
+                const constant = try self.keyListConstant(self.objectKeys(r.src), region);
                 _ = try self.push(.{ .match_object_rest = .{ .dst = placeReg(place), .src = placeReg(r.src), .keys = constant } }, region);
             },
             // Key places materialize at their has_key constraint.
