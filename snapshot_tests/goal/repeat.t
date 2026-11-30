@@ -96,32 +96,13 @@ RepeatValue op, evaluating each side once.
 
 Mult folds only constant-size results, following Elem.repeat: numbers
 multiply, but string and array repeats stay unfolded so the output is
-never materialized at compile time. A placeholder left side absorbs any
-count; a placeholder count never folds.
+never materialized at compile time.
 
   $ possum -p '"" $ (2 * 3)' -i ''
   main =
     (seq result=1
       (call "")
       6)
-
-  $ possum -p '"" $ (_ * 5)' -i ''
-  main =
-    (seq result=1
-      (call "")
-      _)
-
-  $ possum -p '"" $ (5 * _)' -i ''
-  main =
-    (seq result=1
-      (call "")
-      (mult 5 _))
-
-  $ possum -p '"" $ (_ * _)' -i ''
-  main =
-    (seq result=1
-      (call "")
-      (mult _ _))
 
 A repeat count that can never be a number is rejected at
 canonicalization, in parser, value, and pattern contexts alike.

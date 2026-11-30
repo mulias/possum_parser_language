@@ -66,6 +66,7 @@ pub const Error = error{
     DuplicateDeclaration,
     ReservedBuiltinName,
     RangeNotValidInValueContext,
+    PlaceholderOutsidePattern,
 } || Writer.Error;
 
 pub fn init(
@@ -143,7 +144,10 @@ fn convertRoot(self: *Goal, root: *ParsedAst.RNode) Error!void {
 // rejecting `@`-prefixed builtin names.
 fn declName(self: *Goal, name_node: *ParsedAst.RNode, comptime invalid_message: []const u8) Error!ParsedAst.IdentifierNode {
     const name_ident: ParsedAst.IdentifierNode = switch (name_node.node) {
-        .Identifier => |ident| ident,
+        .Identifier => |ident| if (ident.kind == .Underscore)
+            try self.placeholderOutsidePattern(name_node.region, "as a declaration name")
+        else
+            ident,
         .False => .{ .name = "false", .builtin = false, .underscored = false, .kind = .Parser },
         .True => .{ .name = "true", .builtin = false, .underscored = false, .kind = .Parser },
         .Null => .{ .name = "null", .builtin = false, .underscored = false, .kind = .Parser },
@@ -236,6 +240,9 @@ fn appendParam(self: *Goal, param: *ParsedAst.RNode, param_ids: *ArrayList(PathT
         return Error.InvalidFunctionArgument;
     }
     const pident = param.node.Identifier;
+    if (pident.kind == .Underscore) {
+        try self.placeholderOutsidePattern(param.region, "as a function parameter");
+    }
     if (pident.builtin) {
         try self.printError(param.region, "Invalid function param, '@' is reserved for builtins", .{});
         return Error.ReservedBuiltinName;
@@ -456,10 +463,14 @@ fn convertParser(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
             .number_string = try self.parserNumberFields(rnode),
         }, region), region),
         .String => |s| self.invoked(try self.addGoal(.{ .string = try self.alloc().dupe(u8, s) }, region), region),
-        .Identifier => |ident| if (ident.kind != .Parser) {
-            try self.printError(region, "Value identifier '{s}' is not valid in parser context", .{ident.name});
-            return Error.InvalidGlobalParser;
-        } else self.invoked(try self.parsedIdentGoal(ident, .parser, region), region),
+        .Identifier => |ident| switch (ident.kind) {
+            .Parser => self.invoked(try self.parsedIdentGoal(ident, .parser, region), region),
+            .Value => {
+                try self.printError(region, "Value identifier '{s}' is not valid in parser context", .{ident.name});
+                return Error.InvalidGlobalParser;
+            },
+            .Underscore => try self.placeholderOutsidePattern(region, "in parser context"),
+        },
         .Import => |import| blk: {
             const selector = import.selector orelse {
                 try self.printError(region, "A module import is not an expression; bind it with 'name = !...' first", .{});
@@ -563,7 +574,10 @@ fn convertParserFunctionCallArg(self: *Goal, rnode: *ParsedAst.RNode) Error!Conv
 fn convertParserValue(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
     const region = rnode.region;
     return switch (rnode.node) {
-        .Identifier => |ident| self.parsedIdentGoal(ident, .parser, region),
+        .Identifier => |ident| if (ident.kind == .Underscore)
+            try self.placeholderOutsidePattern(region, "in parser context")
+        else
+            self.parsedIdentGoal(ident, .parser, region),
         .False => self.nameIdentGoal(try self.paths.insert(self.strings, "false"), .parser, region),
         .True => self.nameIdentGoal(try self.paths.insert(self.strings, "true"), .parser, region),
         .Null => self.nameIdentGoal(try self.paths.insert(self.strings, "null"), .parser, region),
@@ -780,10 +794,14 @@ fn convertValue(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
                 .negated = ns.negated,
             } }, region),
         .String => |s| self.addGoal(.{ .string = try self.alloc().dupe(u8, s) }, region),
-        .Identifier => |ident| if (ident.kind == .Parser) {
-            try self.printError(region, "Parser identifier '{s}' is not valid in value context", .{ident.name});
-            return Error.InvalidAst;
-        } else self.parsedIdentGoal(ident, .value, region),
+        .Identifier => |ident| switch (ident.kind) {
+            .Value => self.parsedIdentGoal(ident, .value, region),
+            .Parser => {
+                try self.printError(region, "Parser identifier '{s}' is not valid in value context", .{ident.name});
+                return Error.InvalidAst;
+            },
+            .Underscore => try self.placeholderOutsidePattern(region, "in value context"),
+        },
         .Import => |import| blk: {
             const selector = import.selector orelse {
                 try self.printError(region, "A module import is not an expression; bind it with 'Name = !...' first", .{});
@@ -1014,6 +1032,11 @@ fn validateRepeatCountValue(self: *Goal, rnode: *ParsedAst.RNode) Error!void {
         },
         else => try self.repeatCountInvalid(rnode.region),
     }
+}
+
+fn placeholderOutsidePattern(self: *Goal, region: Region, comptime position: []const u8) Error!noreturn {
+    try self.printError(region, "'_' can only be used in patterns, not " ++ position, .{});
+    return Error.PlaceholderOutsidePattern;
 }
 
 fn repeatCountInvalid(self: *Goal, region: Region) Error!void {
