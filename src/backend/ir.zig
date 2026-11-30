@@ -97,7 +97,7 @@ pub const Ir = struct {
         // window sized to width; the target is the window's shared fail
         // block, where every semidet step inside the window jumps on
         // failure (§ per-window failure continuation).
-        w_enter: struct { op: OpCode, width: u8, target: Index },
+        w_enter: struct { width: u8, target: Index },
         // MatchCount (register, immediate count, mode): semidet size test.
         // Counts array elements, object members, or string bytes and
         // compares against the immediate.
@@ -131,41 +131,41 @@ pub const Ir = struct {
         // key not in the claim array register, projects its key and value,
         // and advances the cursor. Fails to the window on exhaustion. The
         // match's own claim happens later via MatchClaimAdd.
-        match_claim_scan: struct { op: OpCode, key_dst: u8, val_dst: u8, src: u8, cursor: u8, claim: u8 },
+        match_claim_scan: struct { key_dst: u8, val_dst: u8, src: u8, cursor: u8, claim: u8 },
         // MatchClaimKey (key_dst, val_dst, src, claim): semidet member
         // probe by the popped known key (a string, runtime error otherwise).
         // Fails to the window when the key is absent or already in the claim
         // array; on success projects its key and value for the value window
         // and a following MatchClaimAdd.
-        match_claim_key: struct { op: OpCode, key_dst: u8, val_dst: u8, src: u8, claim: u8 },
+        match_claim_key: struct { key_dst: u8, val_dst: u8, src: u8, claim: u8 },
         // MatchClaimDoneCount (claim, src, target): object-repeat group-loop
         // head. `src` names the count register holding the target claim size —
         // the whole member count for an object repeat, or a count-derived size
         // for an inexact object-merge repeat. Jumps to the done target once the
         // claim array reaches that size (all groups claimed); otherwise falls
         // through to match one more group. A success branch, not a failure.
-        match_claim_done: struct { op: OpCode, claim: u8, src: u8, target: Index },
+        match_claim_done: struct { claim: u8, src: u8, target: Index },
         // MatchClaimCount (src, pair_len, seed, count_dst): semidet object-
         // merge repeat count. count_dst = (members(src) - seed) / pair_len,
         // failing to the window when src is not an object, the seed exceeds
         // the member count, or the remainder is nonzero.
-        match_claim_count: struct { op: OpCode, src: u8, pair_len: u8, seed: u8, count_dst: u8 },
+        match_claim_count: struct { src: u8, pair_len: u8, seed: u8, count_dst: u8 },
         // MatchCountLoad (dst, pair_len, claim): semidet — pop the evaluated
         // count product and write the target claim size (the claim array's
         // current length + count * pair_len) into dst, failing on a negative
         // or non-integer count. The array must already be seeded.
-        match_count_load: struct { op: OpCode, dst: u8, pair_len: u8, claim: u8 },
+        match_count_load: struct { dst: u8, pair_len: u8, claim: u8 },
         // MatchClaimRest (dst, src, claim): det — a fresh object of src's
         // members whose keys are not in the claim array, its creator handle
         // into dst.
-        match_claim_rest: struct { op: OpCode, dst: u8, src: u8, claim: u8 },
+        match_claim_rest: struct { dst: u8, src: u8, claim: u8 },
         // MatchBound (reg, side, kind, arg): semidet one-ended range test.
         // An upper side tests value<=bound, a lower side bound<=value;
         // kind is const_elem (arg a constant index) or read (arg a bound
         // local slot). The range-value gate is carried by the comparison;
         // bind/global/eval bounds are split at compile time into MatchBind
         // / a constant / a call + MatchRangeBound, so none reach here.
-        match_bound: struct { op: OpCode, reg: u8, side: MatchBoundSide, kind: RangeLimitKind, arg: u16 },
+        match_bound: struct { reg: u8, side: MatchBoundSide, kind: RangeLimitKind, arg: u16 },
         // MatchRepeatRange (src, count dst, lower kind+arg, upper
         // kind+arg): semidet codepoint scan of src's string against the
         // range bounds, writing the codepoint count into dst. Bound kinds
@@ -175,22 +175,22 @@ pub const Ir = struct {
         // semidet array-repeat loop entry — array check and divisibility,
         // count = len / L into count_dst, base primed to -L so the first
         // MatchRepeatNext advances it to 0.
-        match_repeat_init: struct { op: OpCode, src: u8, len: u8, count_dst: u8, base: u8 },
+        match_repeat_init: struct { src: u8, len: u8, count_dst: u8, base: u8 },
         // MatchRepeatNext (src, base, chunk element length, chunk_dst):
         // loop head — advance base by L and jump to the done target when
         // the array is exhausted; otherwise materialize the chunk slice
         // src[base..base+L] into chunk_dst for the chunk sub-pattern.
-        match_repeat_next: struct { op: OpCode, src: u8, base: u8, len: u8, chunk_dst: u8, target: Index },
+        match_repeat_next: struct { src: u8, base: u8, len: u8, chunk_dst: u8, target: Index },
         // MatchSpanInit (src, front cursor, end cursor): det span-template
         // loop entry — front = 0, end = src's byte length (string) or
         // element count (array). src's type is fixed by the preceding
         // MatchType.
-        match_span_init: struct { op: OpCode, src: u8, front: u8, end: u8 },
+        match_span_init: struct { src: u8, front: u8, end: u8 },
         // MatchSpanRest (dst, src, front cursor, end cursor): det — the
         // span [front..end) into dst: a string substring (InputSubstring
         // range reuse else copy) or a fresh array slice, the solvable's raw
         // range.
-        match_span_rest: struct { op: OpCode, dst: u8, src: u8, front: u8, end: u8 },
+        match_span_rest: struct { dst: u8, src: u8, front: u8, end: u8 },
         // MatchSpanChunk (dst, src, cursor, opposite cursor, from,
         // length): semidet — slice a fixed-length array chunk at the cursor
         // (forward [cursor..cursor+len) from the front, else
@@ -198,24 +198,24 @@ pub const Ir = struct {
         // opposite cursor, materialize it as a fresh array into dst, and
         // advance/retreat the cursor. A structural array-merge part; a
         // child window matches dst.
-        match_span_chunk: struct { op: OpCode, dst: u8, src: u8, cursor: u8, opp: u8, from: MatchEnd, len: u8 },
+        match_span_chunk: struct { dst: u8, src: u8, cursor: u8, opp: u8, from: MatchEnd, len: u8 },
         // MatchStrLit (src, cursor, opposite cursor, from, literal
         // constant): semidet — compare the constant's bytes at the cursor
         // (forward [front..front+len) from the front, else [end-len..end)),
         // failing if they don't fit before the opposite cursor or differ,
         // then advance/retreat the cursor.
-        match_str_lit: struct { op: OpCode, src: u8, cursor: u8, opp: u8, from: MatchEnd, constant: u16 },
+        match_str_lit: struct { src: u8, cursor: u8, opp: u8, from: MatchEnd, constant: u16 },
         // MatchSpanVal (src, cursor, opposite cursor, from): semidet —
         // pop the evaluated segment value off the stack and compare/advance
         // by its runtime length: a string chomp (stringified, like
         // MatchStrLit) or an element-wise array compare at the cursor.
-        match_span_val: struct { op: OpCode, src: u8, cursor: u8, opp: u8, from: MatchEnd },
+        match_span_val: struct { src: u8, cursor: u8, opp: u8, from: MatchEnd },
         // MatchStrChar (dst, src, cursor, opposite cursor, from): semidet —
         // decode one codepoint at the cursor (forward lead-byte length;
         // back continuation walk landing exactly), materialize it as a
         // string into dst, and advance/retreat. The range test follows
         // against dst.
-        match_str_char: struct { op: OpCode, dst: u8, src: u8, cursor: u8, opp: u8, from: MatchEnd },
+        match_str_char: struct { dst: u8, src: u8, cursor: u8, opp: u8, from: MatchEnd },
     };
 
     pub fn deinit(self: *Ir, allocator: Allocator) void {
@@ -322,6 +322,7 @@ pub const Ir = struct {
 
         for (insns, 0..) |insn, i| {
             const region = insn.region;
+            const insn_op = operandOp(insn.operand);
             switch (insn.operand) {
                 .none => |op| try chunk.writeOp(allocator, op, region),
                 .byte => |b| {
@@ -355,95 +356,95 @@ pub const Ir = struct {
                     try self.writeJumpOperand(chunk, allocator, j.op, distance, region);
                 },
                 .match_sub_scrutinee => |m| {
-                    try chunk.writeOp(allocator, .MatchSubScrutinee, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.parent_src, region);
                 },
                 .match_bind => |m| {
-                    try chunk.writeOp(allocator, .MatchBind, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.slot, region);
                     try chunk.write(allocator, m.src, region);
                 },
                 .match_elem => |m| {
-                    try chunk.writeOp(allocator, .MatchElem, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.index, region);
                     try chunk.write(allocator, @intFromEnum(m.from), region);
                 },
                 .match_slice => |m| {
-                    try chunk.writeOp(allocator, .MatchSlice, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.front, region);
                     try chunk.write(allocator, m.back, region);
                 },
                 .match_type => |m| {
-                    try chunk.writeOp(allocator, .MatchType, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.reg, region);
                     try chunk.write(allocator, @intFromEnum(m.class), region);
                 },
                 .match_eval => |m| {
-                    try chunk.writeOp(allocator, .MatchEval, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.reg, region);
                     try chunk.write(allocator, 0, region);
                 },
                 .match_residual_eval => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                 },
                 .match_merge_eval => |m| {
-                    try chunk.writeOp(allocator, .MatchMergeEval, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, @intFromEnum(m.from), region);
                 },
                 .match_repeat_eval => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.dst, region);
                 },
                 .match_range_bound => |m| {
-                    try chunk.writeOp(allocator, .MatchRangeBound, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.reg, region);
                     try chunk.write(allocator, @intFromEnum(m.side), region);
                 },
                 .match_claim_seed => |m| {
-                    try chunk.writeOp(allocator, .MatchClaimSeed, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.writeShort(allocator, m.keys, region);
                 },
                 .match_claim_add => |m| {
-                    try chunk.writeOp(allocator, .MatchClaimAdd, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.claim, region);
                     try chunk.write(allocator, m.key, region);
                 },
                 .match_claim_object => |m| {
-                    try chunk.writeOp(allocator, .MatchClaimObject, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.claim, region);
                     try chunk.write(allocator, m.src, region);
                 },
                 .match_str_end => |m| {
-                    try chunk.writeOp(allocator, .MatchStrEnd, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.reg, region);
                     try chunk.write(allocator, @intFromEnum(m.from), region);
                     try chunk.writeShort(allocator, m.literal, region);
                 },
                 .match_key => |m| {
-                    try chunk.writeOp(allocator, .MatchKey, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.writeShort(allocator, m.key, region);
                 },
                 .match_merge_bool => |m| {
-                    try chunk.writeOp(allocator, .MatchMergeBool, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.writeShort(allocator, m.static, region);
                 },
                 .match_object_rest => |m| {
-                    try chunk.writeOp(allocator, .MatchObjectRest, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.writeShort(allocator, m.keys, region);
@@ -451,39 +452,39 @@ pub const Ir = struct {
                 .w_enter => |m| {
                     std.debug.assert(m.target != unpatched_jump);
                     std.debug.assert(m.target > i);
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.width, region);
                     const insn_len = byteLength(insn.operand);
                     const distance = offsets[m.target] - (offsets[i] + insn_len);
                     try self.writeShortDistance(chunk, allocator, distance, region);
                 },
                 .match_count => |m| {
-                    try chunk.writeOp(allocator, .MatchCount, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.reg, region);
                     try chunk.write(allocator, m.n, region);
                     try chunk.write(allocator, @intFromEnum(m.mode), region);
                 },
                 .match_cmp => |m| {
-                    try chunk.writeOp(allocator, .MatchCmp, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.reg, region);
                     try chunk.write(allocator, @intFromEnum(m.kind), region);
                     try chunk.writeShort(allocator, m.arg, region);
                 },
                 .match_cast => |m| {
-                    try chunk.writeOp(allocator, .MatchCast, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, @intFromEnum(m.ty), region);
                 },
                 .match_merge_num => |m| {
-                    try chunk.writeOp(allocator, .MatchMergeNum, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.writeShort(allocator, m.constant, region);
                     try chunk.write(allocator, @intFromBool(m.negate), region);
                 },
                 .match_claim_scan => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.key_dst, region);
                     try chunk.write(allocator, m.val_dst, region);
                     try chunk.write(allocator, m.src, region);
@@ -491,7 +492,7 @@ pub const Ir = struct {
                     try chunk.write(allocator, m.claim, region);
                 },
                 .match_claim_key => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.key_dst, region);
                     try chunk.write(allocator, m.val_dst, region);
                     try chunk.write(allocator, m.src, region);
@@ -500,7 +501,7 @@ pub const Ir = struct {
                 .match_claim_done => |m| {
                     std.debug.assert(m.target != unpatched_jump);
                     std.debug.assert(m.target > i);
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.claim, region);
                     try chunk.write(allocator, m.src, region);
                     const insn_len = byteLength(insn.operand);
@@ -508,33 +509,33 @@ pub const Ir = struct {
                     try self.writeShortDistance(chunk, allocator, distance, region);
                 },
                 .match_claim_count => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.pair_len, region);
                     try chunk.write(allocator, m.seed, region);
                     try chunk.write(allocator, m.count_dst, region);
                 },
                 .match_count_load => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.pair_len, region);
                     try chunk.write(allocator, m.claim, region);
                 },
                 .match_claim_rest => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.claim, region);
                 },
                 .match_bound => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.reg, region);
                     try chunk.write(allocator, @intFromEnum(m.side), region);
                     try chunk.write(allocator, @intFromEnum(m.kind), region);
                     try chunk.writeShort(allocator, m.arg, region);
                 },
                 .match_repeat_range => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, @intFromEnum(m.lower_kind), region);
@@ -543,7 +544,7 @@ pub const Ir = struct {
                     try chunk.writeShort(allocator, m.upper_arg, region);
                 },
                 .match_repeat_init => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.len, region);
                     try chunk.write(allocator, m.count_dst, region);
@@ -552,7 +553,7 @@ pub const Ir = struct {
                 .match_repeat_next => |m| {
                     std.debug.assert(m.target != unpatched_jump);
                     std.debug.assert(m.target > i);
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.base, region);
                     try chunk.write(allocator, m.len, region);
@@ -562,20 +563,20 @@ pub const Ir = struct {
                     try self.writeShortDistance(chunk, allocator, distance, region);
                 },
                 .match_span_init => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.front, region);
                     try chunk.write(allocator, m.end, region);
                 },
                 .match_span_rest => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.front, region);
                     try chunk.write(allocator, m.end, region);
                 },
                 .match_span_chunk => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.cursor, region);
@@ -584,7 +585,7 @@ pub const Ir = struct {
                     try chunk.write(allocator, m.len, region);
                 },
                 .match_str_lit => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.cursor, region);
                     try chunk.write(allocator, m.opp, region);
@@ -592,14 +593,14 @@ pub const Ir = struct {
                     try chunk.writeShort(allocator, m.constant, region);
                 },
                 .match_span_val => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.cursor, region);
                     try chunk.write(allocator, m.opp, region);
                     try chunk.write(allocator, @intFromEnum(m.from), region);
                 },
                 .match_str_char => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.cursor, region);
@@ -847,7 +848,7 @@ pub const Ir = struct {
             .call_tail_function_constant => .CallTailFunctionConstant,
             .jump => |j| j.op,
             .jump_back => |j| j.op,
-            .w_enter => |m| m.op,
+            .w_enter => .MatchWindowEnter,
             .match_sub_scrutinee => .MatchSubScrutinee,
             .match_bind => .MatchBind,
             .match_elem => .MatchElem,
@@ -869,22 +870,22 @@ pub const Ir = struct {
             .match_cmp => .MatchCmp,
             .match_cast => .MatchCast,
             .match_merge_num => .MatchMergeNum,
-            .match_claim_scan => |m| m.op,
-            .match_claim_key => |m| m.op,
-            .match_claim_done => |m| m.op,
-            .match_claim_count => |m| m.op,
-            .match_count_load => |m| m.op,
-            .match_claim_rest => |m| m.op,
-            .match_bound => |m| m.op,
+            .match_claim_scan => .MatchClaimScan,
+            .match_claim_key => .MatchClaimKey,
+            .match_claim_done => .MatchClaimDoneCount,
+            .match_claim_count => .MatchClaimCount,
+            .match_count_load => .MatchCountLoad,
+            .match_claim_rest => .MatchClaimRest,
+            .match_bound => .MatchBound,
             .match_repeat_range => |m| m.op,
-            .match_repeat_init => |m| m.op,
-            .match_repeat_next => |m| m.op,
-            .match_span_init => |m| m.op,
-            .match_span_rest => |m| m.op,
-            .match_span_chunk => |m| m.op,
-            .match_str_lit => |m| m.op,
-            .match_span_val => |m| m.op,
-            .match_str_char => |m| m.op,
+            .match_repeat_init => .MatchRepeatInit,
+            .match_repeat_next => .MatchRepeatNext,
+            .match_span_init => .MatchSpanInit,
+            .match_span_rest => .MatchSpanRest,
+            .match_span_chunk => .MatchSpanChunk,
+            .match_str_lit => .MatchStrLit,
+            .match_span_val => .MatchSpanVal,
+            .match_str_char => .MatchStrChar,
         };
     }
 
