@@ -24,55 +24,37 @@
   Frames  | @main
   Stack   | @main, N, 4
   Pattern | 
-  0005    | JumpIfFailure 5 -> 18
+  0005    | JumpIfFailure 5 -> 10
   
   input   | 4 @ Line 1 byte 1
   Frames  | @main
   Stack   | @main, N, 4
   Pattern | 
-  0008    | MatchWindowEnter 2 fail->17
-  
-  input   | 4 @ Line 1 byte 1
-  Frames  | @main
-  Stack   | @main, N, 4
-  Pattern | _, _
-  0012    | MatchScrutinee r0
-  
-  input   | 4 @ Line 1 byte 1
-  Frames  | @main
-  Stack   | @main, N, 4
-  Pattern | 4, _
-  0014    | MatchBind l0 r0
-  
-  input   | 4 @ Line 1 byte 1
-  Frames  | @main
-  Stack   | @main, 4, 4
-  Pattern | 4, _
-  0017    | MatchWindowExit
+  0008    | BindLocal l0
   
   input   | 4 @ Line 1 byte 1
   Frames  | @main
   Stack   | @main, 4, 4
   Pattern | 
-  0018    | TakeRight 18 -> 27
+  0010    | TakeRight 10 -> 19
   
   input   | 4 @ Line 1 byte 1
   Frames  | @main
   Stack   | @main, 4
   Pattern | 
-  0021    | GetConstant 1: Fib
+  0013    | GetConstant 1: Fib
   
   input   | 4 @ Line 1 byte 1
   Frames  | @main
   Stack   | @main, 4, Fib
   Pattern | 
-  0023    | GetLocalMove l0
+  0015    | GetLocalMove l0
   
   input   | 4 @ Line 1 byte 1
   Frames  | @main
   Stack   | @main, _, Fib, 4
   Pattern | 
-  0025    | CallTailFunction 1
+  0017    | CallTailFunction 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib

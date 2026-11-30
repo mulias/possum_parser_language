@@ -74,7 +74,7 @@
   0041    | Jump 41 -> 45
   0044    | MatchFail
   0045    | MatchWindowExit
-  0046    | ConditionalThen 46 -> 127
+  0046    | ConditionalThen 46 -> 119
   0049    | GetConstant 0: _with_precedence_start
   0051    | GetLocal l0
   0053    | GetLocal l1
@@ -82,52 +82,46 @@
   0057    | GetLocal l3
   0059    | GetLocalMove l5
   0061    | CallFunction 5
-  0063    | JumpIfFailure 63 -> 76
-  0066    | MatchWindowEnter 2 fail->75
-  0070    | MatchScrutinee r0
-  0072    | MatchBind l7 r0
-  0075    | MatchWindowExit
-  0076    | TakeRight 76 -> 124
-  0079    | GetConstant 3: _with_precedence_rest
-  0081    | GetLocalMove l0
-  0083    | GetLocalMove l1
-  0085    | GetLocalMove l2
-  0087    | GetLocalMove l3
-  0089    | GetLocalMove l4
-  0091    | PushEmptyObject
-  0092    | JumpIfFailure 92 -> 98
-  0095    | GetLocal l6
-  0097    | Merge
-  0098    | JumpIfFailure 98 -> 122
-  0101    | GetConstantMutable 4: {_0_}
-  0103    | PushString "prefixed"
-  0105    | GetLocal l7
-  0107    | InsertKeyVal 0
-  0109    | JumpIfFailure 109 -> 121
-  0112    | GetConstant 5: _MergePos
-  0114    | GetLocalMove l6
-  0116    | GetLocalMove l7
-  0118    | CallFunction 2
-  0120    | Merge
-  0121    | Merge
-  0122    | CallTailFunction 6
-  0124    | Jump 124 -> 161
-  0127    | CallFunctionLocal l0
-  0129    | JumpIfFailure 129 -> 142
-  0132    | MatchWindowEnter 2 fail->141
-  0136    | MatchScrutinee r0
-  0138    | MatchBind l7 r0
-  0141    | MatchWindowExit
-  0142    | TakeRight 142 -> 161
-  0145    | GetConstant 3: _with_precedence_rest
-  0147    | GetLocalMove l0
-  0149    | GetLocalMove l1
-  0151    | GetLocalMove l2
-  0153    | GetLocalMove l3
-  0155    | GetLocalMove l4
-  0157    | GetLocalMove l7
-  0159    | CallTailFunction 6
-  0161    | End
+  0063    | JumpIfFailure 63 -> 68
+  0066    | BindLocal l7
+  0068    | TakeRight 68 -> 116
+  0071    | GetConstant 3: _with_precedence_rest
+  0073    | GetLocalMove l0
+  0075    | GetLocalMove l1
+  0077    | GetLocalMove l2
+  0079    | GetLocalMove l3
+  0081    | GetLocalMove l4
+  0083    | PushEmptyObject
+  0084    | JumpIfFailure 84 -> 90
+  0087    | GetLocal l6
+  0089    | Merge
+  0090    | JumpIfFailure 90 -> 114
+  0093    | GetConstantMutable 4: {_0_}
+  0095    | PushString "prefixed"
+  0097    | GetLocal l7
+  0099    | InsertKeyVal 0
+  0101    | JumpIfFailure 101 -> 113
+  0104    | GetConstant 5: _MergePos
+  0106    | GetLocalMove l6
+  0108    | GetLocalMove l7
+  0110    | CallFunction 2
+  0112    | Merge
+  0113    | Merge
+  0114    | CallTailFunction 6
+  0116    | Jump 116 -> 145
+  0119    | CallFunctionLocal l0
+  0121    | JumpIfFailure 121 -> 126
+  0124    | BindLocal l7
+  0126    | TakeRight 126 -> 145
+  0129    | GetConstant 3: _with_precedence_rest
+  0131    | GetLocalMove l0
+  0133    | GetLocalMove l1
+  0135    | GetLocalMove l2
+  0137    | GetLocalMove l3
+  0139    | GetLocalMove l4
+  0141    | GetLocalMove l7
+  0143    | CallTailFunction 6
+  0145    | End
   ========================================
   
   ========1:_with_precedence_rest=========
@@ -204,7 +198,7 @@
   0109    | Merge
   0110    | Merge
   0111    | CallTailFunction 6
-  0113    | Jump 113 -> 284
+  0113    | Jump 113 -> 276
   0116    | SetInputMark
   0117    | CallFunctionLocal l2
   0119    | JumpIfFailure 119 -> 176
@@ -231,7 +225,7 @@
   0185    | GetLocalMove l6
   0187    | CallFunction 2
   0189    | CallFunction 1
-  0191    | ConditionalThen 191 -> 278
+  0191    | ConditionalThen 191 -> 270
   0194    | GetConstant 0: _with_precedence_start
   0196    | GetLocal l0
   0198    | GetLocal l1
@@ -239,43 +233,40 @@
   0202    | GetLocal l3
   0204    | GetLocalMove l8
   0206    | CallFunction 5
-  0208    | JumpIfFailure 208 -> 221
-  0211    | MatchWindowEnter 2 fail->220
-  0215    | MatchScrutinee r0
-  0217    | MatchBind l10 r0
-  0220    | MatchWindowExit
-  0221    | TakeRight 221 -> 275
-  0224    | GetConstant 3: _with_precedence_rest
-  0226    | GetLocalMove l0
-  0228    | GetLocalMove l1
-  0230    | GetLocalMove l2
-  0232    | GetLocalMove l3
-  0234    | GetLocalMove l4
-  0236    | PushEmptyObject
-  0237    | JumpIfFailure 237 -> 243
-  0240    | GetLocalMove l9
-  0242    | Merge
-  0243    | JumpIfFailure 243 -> 273
-  0246    | GetConstantMutable 11: {_0_, _1_}
-  0248    | PushString "left"
-  0250    | GetLocal l5
-  0252    | InsertKeyVal 0
-  0254    | PushString "right"
-  0256    | GetLocal l10
-  0258    | InsertKeyVal 1
-  0260    | JumpIfFailure 260 -> 272
-  0263    | GetConstant 5: _MergePos
-  0265    | GetLocalMove l5
-  0267    | GetLocalMove l10
-  0269    | CallFunction 2
-  0271    | Merge
-  0272    | Merge
-  0273    | CallTailFunction 6
-  0275    | Jump 275 -> 284
-  0278    | GetConstant 7: const
-  0280    | GetLocalMove l5
-  0282    | CallTailFunction 1
-  0284    | End
+  0208    | JumpIfFailure 208 -> 213
+  0211    | BindLocal l10
+  0213    | TakeRight 213 -> 267
+  0216    | GetConstant 3: _with_precedence_rest
+  0218    | GetLocalMove l0
+  0220    | GetLocalMove l1
+  0222    | GetLocalMove l2
+  0224    | GetLocalMove l3
+  0226    | GetLocalMove l4
+  0228    | PushEmptyObject
+  0229    | JumpIfFailure 229 -> 235
+  0232    | GetLocalMove l9
+  0234    | Merge
+  0235    | JumpIfFailure 235 -> 265
+  0238    | GetConstantMutable 11: {_0_, _1_}
+  0240    | PushString "left"
+  0242    | GetLocal l5
+  0244    | InsertKeyVal 0
+  0246    | PushString "right"
+  0248    | GetLocal l10
+  0250    | InsertKeyVal 1
+  0252    | JumpIfFailure 252 -> 264
+  0255    | GetConstant 5: _MergePos
+  0257    | GetLocalMove l5
+  0259    | GetLocalMove l10
+  0261    | CallFunction 2
+  0263    | Merge
+  0264    | Merge
+  0265    | CallTailFunction 6
+  0267    | Jump 267 -> 276
+  0270    | GetConstant 7: const
+  0272    | GetLocalMove l5
+  0274    | CallTailFunction 1
+  0276    | End
   ========================================
   
   =================1:node=================
@@ -284,20 +275,17 @@
   ========================================
   0000    | PushVar2 Value
   0003    | CallFunctionLocal l0
-  0005    | JumpIfFailure 5 -> 18
-  0008    | MatchWindowEnter 2 fail->17
-  0012    | MatchScrutinee r0
-  0014    | MatchBind l2 r0
-  0017    | MatchWindowExit
-  0018    | TakeRight 18 -> 37
-  0021    | GetConstantMutable 16: {_0_, _1_}
-  0023    | PushString2 "type"
-  0026    | GetLocalMove l1
-  0028    | InsertKeyVal 0
-  0030    | PushString2 "value"
-  0033    | GetLocalMove l2
-  0035    | InsertKeyVal 1
-  0037    | End
+  0005    | JumpIfFailure 5 -> 10
+  0008    | BindLocal l2
+  0010    | TakeRight 10 -> 29
+  0013    | GetConstantMutable 16: {_0_, _1_}
+  0015    | PushString2 "type"
+  0018    | GetLocalMove l1
+  0020    | InsertKeyVal 0
+  0022    | PushString2 "value"
+  0025    | GetLocalMove l2
+  0027    | InsertKeyVal 1
+  0029    | End
   ========================================
   
   =============1:prefix_node==============
@@ -363,40 +351,31 @@
   0003    | PushVar Node
   0005    | PushVar2 EndOffset
   0008    | CallFunctionConstant 21: @input.offset
-  0010    | JumpIfFailure 10 -> 23
-  0013    | MatchWindowEnter 2 fail->22
-  0017    | MatchScrutinee r0
-  0019    | MatchBind l1 r0
-  0022    | MatchWindowExit
-  0023    | TakeRight 23 -> 41
-  0026    | CallFunctionLocal l0
-  0028    | JumpIfFailure 28 -> 41
-  0031    | MatchWindowEnter 2 fail->40
-  0035    | MatchScrutinee r0
-  0037    | MatchBind l2 r0
-  0040    | MatchWindowExit
-  0041    | TakeRight 41 -> 89
-  0044    | CallFunctionConstant 21: @input.offset
-  0046    | JumpIfFailure 46 -> 59
-  0049    | MatchWindowEnter 2 fail->58
-  0053    | MatchScrutinee r0
-  0055    | MatchBind l3 r0
-  0058    | MatchWindowExit
-  0059    | TakeRight 59 -> 89
-  0062    | PushEmptyObject
-  0063    | JumpIfFailure 63 -> 69
-  0066    | GetLocalMove l2
-  0068    | Merge
-  0069    | JumpIfFailure 69 -> 89
-  0072    | GetConstantMutable 22: {_0_, _1_}
-  0074    | PushString2 "startpos"
-  0077    | GetLocalMove l1
-  0079    | InsertKeyVal 0
-  0081    | PushString2 "endpos"
-  0084    | GetLocalMove l3
-  0086    | InsertKeyVal 1
-  0088    | Merge
-  0089    | End
+  0010    | JumpIfFailure 10 -> 15
+  0013    | BindLocal l1
+  0015    | TakeRight 15 -> 25
+  0018    | CallFunctionLocal l0
+  0020    | JumpIfFailure 20 -> 25
+  0023    | BindLocal l2
+  0025    | TakeRight 25 -> 65
+  0028    | CallFunctionConstant 21: @input.offset
+  0030    | JumpIfFailure 30 -> 35
+  0033    | BindLocal l3
+  0035    | TakeRight 35 -> 65
+  0038    | PushEmptyObject
+  0039    | JumpIfFailure 39 -> 45
+  0042    | GetLocalMove l2
+  0044    | Merge
+  0045    | JumpIfFailure 45 -> 65
+  0048    | GetConstantMutable 22: {_0_, _1_}
+  0050    | PushString2 "startpos"
+  0053    | GetLocalMove l1
+  0055    | InsertKeyVal 0
+  0057    | PushString2 "endpos"
+  0060    | GetLocalMove l3
+  0062    | InsertKeyVal 1
+  0064    | Merge
+  0065    | End
   ========================================
   
   ============1:with_line_pos=============
@@ -418,66 +397,51 @@
   0008    | PushVar2 EndLine
   0011    | PushVar2 EndLineOffset
   0014    | CallFunctionConstant 23: @input.line
-  0016    | JumpIfFailure 16 -> 29
-  0019    | MatchWindowEnter 2 fail->28
-  0023    | MatchScrutinee r0
-  0025    | MatchBind l1 r0
-  0028    | MatchWindowExit
-  0029    | TakeRight 29 -> 47
-  0032    | CallFunctionConstant 24: @input.line_offset
-  0034    | JumpIfFailure 34 -> 47
-  0037    | MatchWindowEnter 2 fail->46
-  0041    | MatchScrutinee r0
-  0043    | MatchBind l2 r0
-  0046    | MatchWindowExit
-  0047    | TakeRight 47 -> 65
-  0050    | CallFunctionLocal l0
-  0052    | JumpIfFailure 52 -> 65
-  0055    | MatchWindowEnter 2 fail->64
-  0059    | MatchScrutinee r0
-  0061    | MatchBind l3 r0
-  0064    | MatchWindowExit
-  0065    | TakeRight 65 -> 83
-  0068    | CallFunctionConstant 23: @input.line
-  0070    | JumpIfFailure 70 -> 83
-  0073    | MatchWindowEnter 2 fail->82
-  0077    | MatchScrutinee r0
-  0079    | MatchBind l4 r0
-  0082    | MatchWindowExit
-  0083    | TakeRight 83 -> 159
-  0086    | CallFunctionConstant 24: @input.line_offset
-  0088    | JumpIfFailure 88 -> 101
-  0091    | MatchWindowEnter 2 fail->100
-  0095    | MatchScrutinee r0
-  0097    | MatchBind l5 r0
-  0100    | MatchWindowExit
-  0101    | TakeRight 101 -> 159
-  0104    | PushEmptyObject
-  0105    | JumpIfFailure 105 -> 111
-  0108    | GetLocalMove l3
-  0110    | Merge
-  0111    | JumpIfFailure 111 -> 159
-  0114    | GetConstantMutable 25: {_0_, _1_}
-  0116    | PushString2 "startpos"
-  0119    | GetConstantMutable 26: {_0_, _1_}
-  0121    | PushString2 "line"
-  0124    | GetLocalMove l1
-  0126    | InsertKeyVal 0
-  0128    | PushString2 "offset"
-  0131    | GetLocalMove l2
-  0133    | InsertKeyVal 1
-  0135    | InsertKeyVal 0
-  0137    | PushString2 "endpos"
-  0140    | GetConstantMutable 27: {_0_, _1_}
-  0142    | PushString2 "line"
-  0145    | GetLocalMove l4
-  0147    | InsertKeyVal 0
-  0149    | PushString2 "offset"
-  0152    | GetLocalMove l5
-  0154    | InsertKeyVal 1
-  0156    | InsertKeyVal 1
-  0158    | Merge
-  0159    | End
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l1
+  0021    | TakeRight 21 -> 31
+  0024    | CallFunctionConstant 24: @input.line_offset
+  0026    | JumpIfFailure 26 -> 31
+  0029    | BindLocal l2
+  0031    | TakeRight 31 -> 41
+  0034    | CallFunctionLocal l0
+  0036    | JumpIfFailure 36 -> 41
+  0039    | BindLocal l3
+  0041    | TakeRight 41 -> 51
+  0044    | CallFunctionConstant 23: @input.line
+  0046    | JumpIfFailure 46 -> 51
+  0049    | BindLocal l4
+  0051    | TakeRight 51 -> 119
+  0054    | CallFunctionConstant 24: @input.line_offset
+  0056    | JumpIfFailure 56 -> 61
+  0059    | BindLocal l5
+  0061    | TakeRight 61 -> 119
+  0064    | PushEmptyObject
+  0065    | JumpIfFailure 65 -> 71
+  0068    | GetLocalMove l3
+  0070    | Merge
+  0071    | JumpIfFailure 71 -> 119
+  0074    | GetConstantMutable 25: {_0_, _1_}
+  0076    | PushString2 "startpos"
+  0079    | GetConstantMutable 26: {_0_, _1_}
+  0081    | PushString2 "line"
+  0084    | GetLocalMove l1
+  0086    | InsertKeyVal 0
+  0088    | PushString2 "offset"
+  0091    | GetLocalMove l2
+  0093    | InsertKeyVal 1
+  0095    | InsertKeyVal 0
+  0097    | PushString2 "endpos"
+  0100    | GetConstantMutable 27: {_0_, _1_}
+  0102    | PushString2 "line"
+  0105    | GetLocalMove l4
+  0107    | InsertKeyVal 0
+  0109    | PushString2 "offset"
+  0112    | GetLocalMove l5
+  0114    | InsertKeyVal 1
+  0116    | InsertKeyVal 1
+  0118    | Merge
+  0119    | End
   ========================================
   
   ==============1:_MergePos===============

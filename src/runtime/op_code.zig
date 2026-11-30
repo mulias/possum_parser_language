@@ -39,6 +39,7 @@ pub const OpCode = enum(u8) {
     AssertFunctionArity,
     AssertParamTypes,
     AssertParamTypes4,
+    BindLocal,
     CallFunction,
     CallFunctionConstant,
     CallFunctionConstant2,
@@ -324,6 +325,9 @@ pub const OpCode = enum(u8) {
             // into a register.
             .MatchScrutinee => .{ .fixed = .{ .pops = 1, .pushes = 1 } },
 
+            // Copies the stack top into a frame slot, leaving it in place.
+            .BindLocal => .{ .fixed = .{ .pops = 1, .pushes = 1 } },
+
             // Pops the matched value and pushes the failure const.
             .MatchFail => .{ .fixed = .{ .pops = 1, .pushes = 1 } },
 
@@ -599,6 +603,10 @@ pub const OpCode = enum(u8) {
             // previous handle is released in the dispatch.
             .SetLocal => .{ .operands = .consumed, .result = .none },
 
+            // The peeked value is retained into a frame slot; the slot's
+            // previous handle is released in the dispatch.
+            .BindLocal => .{ .operands = .borrowed, .result = .none },
+
             // Match steps never pop handles: tests borrow, and the copy
             // steps (MatchScrutinee, MatchElem, MatchKey,
             // MatchBind) retain into their target slot and release the
@@ -787,6 +795,7 @@ pub const OpCode = enum(u8) {
             .AssertFunctionArity,
             .AssertParamTypes,
             .AssertParamTypes4,
+            .BindLocal,
             .CallFunction,
             .CallFunctionConstant,
             .CallFunctionConstant2,
@@ -989,6 +998,7 @@ pub const OpCode = enum(u8) {
             .GetConstant3,
             .GetConstantMutable3,
             => self.constant3Instruction(chunk, vm, module, writer, offset),
+            .BindLocal,
             .CallFunctionLocal,
             .CallTailFunctionLocal,
             .CaptureLocal,

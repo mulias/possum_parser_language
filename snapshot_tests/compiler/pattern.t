@@ -1203,31 +1203,25 @@ compares against the scrutinee.
   0000    | PushVar A
   0002    | PushVar B
   0004    | PushInteger 3
-  0006    | JumpIfFailure 6 -> 19
-  0009    | MatchWindowEnter 2 fail->18
-  0013    | MatchScrutinee r0
-  0015    | MatchBind l0 r0
-  0018    | MatchWindowExit
-  0019    | TakeRight 19 -> 37
-  0022    | PushInteger 4
-  0024    | JumpIfFailure 24 -> 37
-  0027    | MatchWindowEnter 2 fail->36
-  0031    | MatchScrutinee r0
-  0033    | MatchBind l1 r0
-  0036    | MatchWindowExit
-  0037    | TakeRight 37 -> 64
-  0040    | PushInteger 7
-  0042    | JumpIfFailure 42 -> 64
-  0045    | MatchWindowEnter 2 fail->62
-  0049    | MatchScrutinee r0
-  0051    | GetLocalMove l0
-  0053    | GetLocalMove l1
-  0055    | Merge
-  0056    | MatchEval r0
-  0059    | Jump 59 -> 63
-  0062    | MatchFail
-  0063    | MatchWindowExit
-  0064    | End
+  0006    | JumpIfFailure 6 -> 11
+  0009    | BindLocal l0
+  0011    | TakeRight 11 -> 21
+  0014    | PushInteger 4
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l1
+  0021    | TakeRight 21 -> 48
+  0024    | PushInteger 7
+  0026    | JumpIfFailure 26 -> 48
+  0029    | MatchWindowEnter 2 fail->46
+  0033    | MatchScrutinee r0
+  0035    | GetLocalMove l0
+  0037    | GetLocalMove l1
+  0039    | Merge
+  0040    | MatchEval r0
+  0043    | Jump 43 -> 47
+  0046    | MatchFail
+  0047    | MatchWindowExit
+  0048    | End
   ========================================
 
 An untyped merge with an interior solvable splits the known parts around
@@ -1473,12 +1467,9 @@ residual strips as an untyped one.
   ========================================
   0000    | PushVar V
   0002    | CallFunctionConstant 0: 123
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l0 r0
-  0016    | MatchWindowExit
-  0017    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l0
+  0009    | End
   ========================================
 
   $ possum -p '"abc" -> "abc"' -i 'abc'
@@ -2406,16 +2397,13 @@ past the MatchRefail on full coverage.
   ========================================
   0000    | PushVar Elem
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 1: [_]
-  0022    | GetLocalMove l1
-  0024    | InsertAtIndex 0
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 1: [_]
+  0014    | GetLocalMove l1
+  0016    | InsertAtIndex 0
+  0018    | End
   ========================================
   
   ================2:@main=================
@@ -2488,16 +2476,13 @@ past the MatchRefail on full coverage.
   ========================================
   0000    | PushVar Elem
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 1: [_]
-  0022    | GetLocalMove l1
-  0024    | InsertAtIndex 0
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 1: [_]
+  0014    | GetLocalMove l1
+  0016    | InsertAtIndex 0
+  0018    | End
   ========================================
   
   ================2:@main=================
@@ -2567,16 +2552,13 @@ past the MatchRefail on full coverage.
   ========================================
   0000    | PushVar Elem
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 1: [_]
-  0022    | GetLocalMove l1
-  0024    | InsertAtIndex 0
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 1: [_]
+  0014    | GetLocalMove l1
+  0016    | InsertAtIndex 0
+  0018    | End
   ========================================
   
   ================2:@main=================
@@ -2667,16 +2649,13 @@ past the MatchRefail on full coverage.
   ========================================
   0000    | PushVar Elem
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 1: [_]
-  0022    | GetLocalMove l1
-  0024    | InsertAtIndex 0
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 1: [_]
+  0014    | GetLocalMove l1
+  0016    | InsertAtIndex 0
+  0018    | End
   ========================================
   
   ================2:@main=================
@@ -2768,16 +2747,13 @@ past the MatchRefail on full coverage.
   ========================================
   0000    | PushVar Elem
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 1: [_]
-  0022    | GetLocalMove l1
-  0024    | InsertAtIndex 0
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 1: [_]
+  0014    | GetLocalMove l1
+  0016    | InsertAtIndex 0
+  0018    | End
   ========================================
   
   ================2:@main=================
@@ -2871,16 +2847,13 @@ past the MatchRefail on full coverage.
   ========================================
   0000    | PushVar Elem
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 1: [_]
-  0022    | GetLocalMove l1
-  0024    | InsertAtIndex 0
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 1: [_]
+  0014    | GetLocalMove l1
+  0016    | InsertAtIndex 0
+  0018    | End
   ========================================
   
   ================2:@main=================
@@ -2953,16 +2926,13 @@ past the MatchRefail on full coverage.
   ========================================
   0000    | PushVar Elem
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 1: [_]
-  0022    | GetLocalMove l1
-  0024    | InsertAtIndex 0
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 1: [_]
+  0014    | GetLocalMove l1
+  0016    | InsertAtIndex 0
+  0018    | End
   ========================================
   
   ================2:@main=================
@@ -3047,24 +3017,18 @@ past the MatchRefail on full coverage.
   0000    | PushVar K
   0002    | PushVar V
   0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 19
-  0009    | MatchWindowEnter 2 fail->18
-  0013    | MatchScrutinee r0
-  0015    | MatchBind l2 r0
-  0018    | MatchWindowExit
-  0019    | TakeRight 19 -> 48
-  0022    | CallFunctionLocal l1
-  0024    | JumpIfFailure 24 -> 37
-  0027    | MatchWindowEnter 2 fail->36
-  0031    | MatchScrutinee r0
-  0033    | MatchBind l3 r0
-  0036    | MatchWindowExit
-  0037    | TakeRight 37 -> 48
-  0040    | GetConstantMutable 1: {_0_}
-  0042    | GetLocalMove l2
-  0044    | GetLocalMove l3
-  0046    | InsertKeyVal 0
-  0048    | End
+  0006    | JumpIfFailure 6 -> 11
+  0009    | BindLocal l2
+  0011    | TakeRight 11 -> 32
+  0014    | CallFunctionLocal l1
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l3
+  0021    | TakeRight 21 -> 32
+  0024    | GetConstantMutable 1: {_0_}
+  0026    | GetLocalMove l2
+  0028    | GetLocalMove l3
+  0030    | InsertKeyVal 0
+  0032    | End
   ========================================
   
   ================2:@main=================
@@ -3149,24 +3113,18 @@ past the MatchRefail on full coverage.
   0000    | PushVar K
   0002    | PushVar V
   0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 19
-  0009    | MatchWindowEnter 2 fail->18
-  0013    | MatchScrutinee r0
-  0015    | MatchBind l2 r0
-  0018    | MatchWindowExit
-  0019    | TakeRight 19 -> 48
-  0022    | CallFunctionLocal l1
-  0024    | JumpIfFailure 24 -> 37
-  0027    | MatchWindowEnter 2 fail->36
-  0031    | MatchScrutinee r0
-  0033    | MatchBind l3 r0
-  0036    | MatchWindowExit
-  0037    | TakeRight 37 -> 48
-  0040    | GetConstantMutable 1: {_0_}
-  0042    | GetLocalMove l2
-  0044    | GetLocalMove l3
-  0046    | InsertKeyVal 0
-  0048    | End
+  0006    | JumpIfFailure 6 -> 11
+  0009    | BindLocal l2
+  0011    | TakeRight 11 -> 32
+  0014    | CallFunctionLocal l1
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l3
+  0021    | TakeRight 21 -> 32
+  0024    | GetConstantMutable 1: {_0_}
+  0026    | GetLocalMove l2
+  0028    | GetLocalMove l3
+  0030    | InsertKeyVal 0
+  0032    | End
   ========================================
   
   ================2:@main=================
@@ -3249,24 +3207,18 @@ past the MatchRefail on full coverage.
   0000    | PushVar K
   0002    | PushVar V
   0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 19
-  0009    | MatchWindowEnter 2 fail->18
-  0013    | MatchScrutinee r0
-  0015    | MatchBind l2 r0
-  0018    | MatchWindowExit
-  0019    | TakeRight 19 -> 48
-  0022    | CallFunctionLocal l1
-  0024    | JumpIfFailure 24 -> 37
-  0027    | MatchWindowEnter 2 fail->36
-  0031    | MatchScrutinee r0
-  0033    | MatchBind l3 r0
-  0036    | MatchWindowExit
-  0037    | TakeRight 37 -> 48
-  0040    | GetConstantMutable 1: {_0_}
-  0042    | GetLocalMove l2
-  0044    | GetLocalMove l3
-  0046    | InsertKeyVal 0
-  0048    | End
+  0006    | JumpIfFailure 6 -> 11
+  0009    | BindLocal l2
+  0011    | TakeRight 11 -> 32
+  0014    | CallFunctionLocal l1
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l3
+  0021    | TakeRight 21 -> 32
+  0024    | GetConstantMutable 1: {_0_}
+  0026    | GetLocalMove l2
+  0028    | GetLocalMove l3
+  0030    | InsertKeyVal 0
+  0032    | End
   ========================================
   
   ================2:@main=================
@@ -3358,24 +3310,18 @@ past the MatchRefail on full coverage.
   0000    | PushVar K
   0002    | PushVar V
   0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 19
-  0009    | MatchWindowEnter 2 fail->18
-  0013    | MatchScrutinee r0
-  0015    | MatchBind l2 r0
-  0018    | MatchWindowExit
-  0019    | TakeRight 19 -> 48
-  0022    | CallFunctionLocal l1
-  0024    | JumpIfFailure 24 -> 37
-  0027    | MatchWindowEnter 2 fail->36
-  0031    | MatchScrutinee r0
-  0033    | MatchBind l3 r0
-  0036    | MatchWindowExit
-  0037    | TakeRight 37 -> 48
-  0040    | GetConstantMutable 1: {_0_}
-  0042    | GetLocalMove l2
-  0044    | GetLocalMove l3
-  0046    | InsertKeyVal 0
-  0048    | End
+  0006    | JumpIfFailure 6 -> 11
+  0009    | BindLocal l2
+  0011    | TakeRight 11 -> 32
+  0014    | CallFunctionLocal l1
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l3
+  0021    | TakeRight 21 -> 32
+  0024    | GetConstantMutable 1: {_0_}
+  0026    | GetLocalMove l2
+  0028    | GetLocalMove l3
+  0030    | InsertKeyVal 0
+  0032    | End
   ========================================
   
   ================2:@main=================
@@ -3459,24 +3405,18 @@ past the MatchRefail on full coverage.
   0000    | PushVar K
   0002    | PushVar V
   0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 19
-  0009    | MatchWindowEnter 2 fail->18
-  0013    | MatchScrutinee r0
-  0015    | MatchBind l2 r0
-  0018    | MatchWindowExit
-  0019    | TakeRight 19 -> 48
-  0022    | CallFunctionLocal l1
-  0024    | JumpIfFailure 24 -> 37
-  0027    | MatchWindowEnter 2 fail->36
-  0031    | MatchScrutinee r0
-  0033    | MatchBind l3 r0
-  0036    | MatchWindowExit
-  0037    | TakeRight 37 -> 48
-  0040    | GetConstantMutable 1: {_0_}
-  0042    | GetLocalMove l2
-  0044    | GetLocalMove l3
-  0046    | InsertKeyVal 0
-  0048    | End
+  0006    | JumpIfFailure 6 -> 11
+  0009    | BindLocal l2
+  0011    | TakeRight 11 -> 32
+  0014    | CallFunctionLocal l1
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l3
+  0021    | TakeRight 21 -> 32
+  0024    | GetConstantMutable 1: {_0_}
+  0026    | GetLocalMove l2
+  0028    | GetLocalMove l3
+  0030    | InsertKeyVal 0
+  0032    | End
   ========================================
   
   ================2:@main=================
@@ -3560,24 +3500,18 @@ past the MatchRefail on full coverage.
   0000    | PushVar K
   0002    | PushVar V
   0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 19
-  0009    | MatchWindowEnter 2 fail->18
-  0013    | MatchScrutinee r0
-  0015    | MatchBind l2 r0
-  0018    | MatchWindowExit
-  0019    | TakeRight 19 -> 48
-  0022    | CallFunctionLocal l1
-  0024    | JumpIfFailure 24 -> 37
-  0027    | MatchWindowEnter 2 fail->36
-  0031    | MatchScrutinee r0
-  0033    | MatchBind l3 r0
-  0036    | MatchWindowExit
-  0037    | TakeRight 37 -> 48
-  0040    | GetConstantMutable 1: {_0_}
-  0042    | GetLocalMove l2
-  0044    | GetLocalMove l3
-  0046    | InsertKeyVal 0
-  0048    | End
+  0006    | JumpIfFailure 6 -> 11
+  0009    | BindLocal l2
+  0011    | TakeRight 11 -> 32
+  0014    | CallFunctionLocal l1
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l3
+  0021    | TakeRight 21 -> 32
+  0024    | GetConstantMutable 1: {_0_}
+  0026    | GetLocalMove l2
+  0028    | GetLocalMove l3
+  0030    | InsertKeyVal 0
+  0032    | End
   ========================================
   
   ================2:@main=================
@@ -3649,16 +3583,13 @@ past the MatchRefail on full coverage.
   ========================================
   0000    | PushVar Elem
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 1: [_]
-  0022    | GetLocalMove l1
-  0024    | InsertAtIndex 0
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 1: [_]
+  0014    | GetLocalMove l1
+  0016    | InsertAtIndex 0
+  0018    | End
   ========================================
   
   ================2:@main=================
@@ -3741,24 +3672,18 @@ past the MatchRefail on full coverage.
   0000    | PushVar K
   0002    | PushVar V
   0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 19
-  0009    | MatchWindowEnter 2 fail->18
-  0013    | MatchScrutinee r0
-  0015    | MatchBind l2 r0
-  0018    | MatchWindowExit
-  0019    | TakeRight 19 -> 48
-  0022    | CallFunctionLocal l1
-  0024    | JumpIfFailure 24 -> 37
-  0027    | MatchWindowEnter 2 fail->36
-  0031    | MatchScrutinee r0
-  0033    | MatchBind l3 r0
-  0036    | MatchWindowExit
-  0037    | TakeRight 37 -> 48
-  0040    | GetConstantMutable 1: {_0_}
-  0042    | GetLocalMove l2
-  0044    | GetLocalMove l3
-  0046    | InsertKeyVal 0
-  0048    | End
+  0006    | JumpIfFailure 6 -> 11
+  0009    | BindLocal l2
+  0011    | TakeRight 11 -> 32
+  0014    | CallFunctionLocal l1
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l3
+  0021    | TakeRight 21 -> 32
+  0024    | GetConstantMutable 1: {_0_}
+  0026    | GetLocalMove l2
+  0028    | GetLocalMove l3
+  0030    | InsertKeyVal 0
+  0032    | End
   ========================================
   
   ================2:@main=================
@@ -4631,49 +4556,46 @@ matches it in a child window.
   0002    | PushVar X
   0004    | PushVar Y
   0006    | PushString "pt"
-  0008    | JumpIfFailure 8 -> 21
-  0011    | MatchWindowEnter 2 fail->20
-  0015    | MatchScrutinee r0
-  0017    | MatchBind l0 r0
-  0020    | MatchWindowExit
-  0021    | TakeRight 21 -> 120
-  0024    | GetConstant 0: const
-  0026    | GetConstantMutable 1: {"a": 1, _1_}
-  0028    | PushString "pt"
-  0030    | GetConstant 2: [3, 4]
-  0032    | InsertKeyVal 1
-  0034    | CallFunction 1
-  0036    | JumpIfFailure 36 -> 107
-  0039    | MatchWindowEnter 6 fail->105
-  0043    | MatchScrutinee r0
-  0045    | MatchClaimSeed r2 <- []
-  0049    | MatchType r0 object
-  0052    | MatchCount r0 >=1
-  0056    | GetLocalMove l0
-  0058    | MatchClaimKey key=r3 val=r4 src=r0 claims=r2
-  0063    | MatchWindowEnter 4 fail->96
-  0067    | MatchSubScrutinee r0 ^r4
-  0070    | MatchType r0 array
-  0073    | MatchCount r0 ==2
-  0077    | MatchElem r1 r0[0]
-  0082    | MatchBind l1 r1
-  0085    | MatchElem r2 r0[1]
-  0090    | MatchBind l2 r2
-  0093    | Jump 93 -> 98
-  0096    | MatchWindowExit
-  0097    | MatchRefail
+  0008    | JumpIfFailure 8 -> 13
+  0011    | BindLocal l0
+  0013    | TakeRight 13 -> 112
+  0016    | GetConstant 0: const
+  0018    | GetConstantMutable 1: {"a": 1, _1_}
+  0020    | PushString "pt"
+  0022    | GetConstant 2: [3, 4]
+  0024    | InsertKeyVal 1
+  0026    | CallFunction 1
+  0028    | JumpIfFailure 28 -> 99
+  0031    | MatchWindowEnter 6 fail->97
+  0035    | MatchScrutinee r0
+  0037    | MatchClaimSeed r2 <- []
+  0041    | MatchType r0 object
+  0044    | MatchCount r0 >=1
+  0048    | GetLocalMove l0
+  0050    | MatchClaimKey key=r3 val=r4 src=r0 claims=r2
+  0055    | MatchWindowEnter 4 fail->88
+  0059    | MatchSubScrutinee r0 ^r4
+  0062    | MatchType r0 array
+  0065    | MatchCount r0 ==2
+  0069    | MatchElem r1 r0[0]
+  0074    | MatchBind l1 r1
+  0077    | MatchElem r2 r0[1]
+  0082    | MatchBind l2 r2
+  0085    | Jump 85 -> 90
+  0088    | MatchWindowExit
+  0089    | MatchRefail
+  0090    | MatchWindowExit
+  0091    | MatchClaimAdd r2 r3
+  0094    | Jump 94 -> 98
+  0097    | MatchFail
   0098    | MatchWindowExit
-  0099    | MatchClaimAdd r2 r3
-  0102    | Jump 102 -> 106
-  0105    | MatchFail
-  0106    | MatchWindowExit
-  0107    | TakeRight 107 -> 120
-  0110    | GetConstantMutable 4: [_, _]
-  0112    | GetLocalMove l1
-  0114    | InsertAtIndex 0
-  0116    | GetLocalMove l2
-  0118    | InsertAtIndex 1
-  0120    | End
+  0099    | TakeRight 99 -> 112
+  0102    | GetConstantMutable 4: [_, _]
+  0104    | GetLocalMove l1
+  0106    | InsertAtIndex 0
+  0108    | GetLocalMove l2
+  0110    | InsertAtIndex 1
+  0112    | End
   ========================================
 
   $ possum -p '(("" $ "pt") -> K) & (const({"pt": {"x": 9}}) -> {K: {"x": X}, ..._}) $ X' -i ''
@@ -4691,43 +4613,40 @@ matches it in a child window.
   0000    | PushVar K
   0002    | PushVar X
   0004    | PushString "pt"
-  0006    | JumpIfFailure 6 -> 19
-  0009    | MatchWindowEnter 2 fail->18
-  0013    | MatchScrutinee r0
-  0015    | MatchBind l0 r0
-  0018    | MatchWindowExit
-  0019    | TakeRight 19 -> 102
-  0022    | GetConstant 0: const
-  0024    | GetConstantMutable 1: {_0_}
-  0026    | PushString "pt"
-  0028    | GetConstant 2: {"x": 9}
-  0030    | InsertKeyVal 0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 97
-  0037    | MatchWindowEnter 6 fail->95
-  0041    | MatchScrutinee r0
-  0043    | MatchClaimSeed r2 <- []
-  0047    | MatchType r0 object
-  0050    | MatchCount r0 >=1
-  0054    | GetLocalMove l0
-  0056    | MatchClaimKey key=r3 val=r4 src=r0 claims=r2
-  0061    | MatchWindowEnter 3 fail->86
-  0065    | MatchSubScrutinee r0 ^r4
-  0068    | MatchType r0 object
-  0071    | MatchCount r0 ==1
-  0075    | MatchKey r1 r0["x"]
-  0080    | MatchBind l1 r1
-  0083    | Jump 83 -> 88
-  0086    | MatchWindowExit
-  0087    | MatchRefail
+  0006    | JumpIfFailure 6 -> 11
+  0009    | BindLocal l0
+  0011    | TakeRight 11 -> 94
+  0014    | GetConstant 0: const
+  0016    | GetConstantMutable 1: {_0_}
+  0018    | PushString "pt"
+  0020    | GetConstant 2: {"x": 9}
+  0022    | InsertKeyVal 0
+  0024    | CallFunction 1
+  0026    | JumpIfFailure 26 -> 89
+  0029    | MatchWindowEnter 6 fail->87
+  0033    | MatchScrutinee r0
+  0035    | MatchClaimSeed r2 <- []
+  0039    | MatchType r0 object
+  0042    | MatchCount r0 >=1
+  0046    | GetLocalMove l0
+  0048    | MatchClaimKey key=r3 val=r4 src=r0 claims=r2
+  0053    | MatchWindowEnter 3 fail->78
+  0057    | MatchSubScrutinee r0 ^r4
+  0060    | MatchType r0 object
+  0063    | MatchCount r0 ==1
+  0067    | MatchKey r1 r0["x"]
+  0072    | MatchBind l1 r1
+  0075    | Jump 75 -> 80
+  0078    | MatchWindowExit
+  0079    | MatchRefail
+  0080    | MatchWindowExit
+  0081    | MatchClaimAdd r2 r3
+  0084    | Jump 84 -> 88
+  0087    | MatchFail
   0088    | MatchWindowExit
-  0089    | MatchClaimAdd r2 r3
-  0092    | Jump 92 -> 96
-  0095    | MatchFail
-  0096    | MatchWindowExit
-  0097    | TakeRight 97 -> 102
-  0100    | GetLocalMove l1
-  0102    | End
+  0089    | TakeRight 89 -> 94
+  0092    | GetLocalMove l1
+  0094    | End
   ========================================
 
   $ possum -p '(("" $ "a") -> K) & (const({"a": 5}) -> {K: [X, Y]}) $ X' -i ''
@@ -4746,42 +4665,39 @@ matches it in a child window.
   0002    | PushVar X
   0004    | PushVar Y
   0006    | PushString "a"
-  0008    | JumpIfFailure 8 -> 21
-  0011    | MatchWindowEnter 2 fail->20
-  0015    | MatchScrutinee r0
-  0017    | MatchBind l0 r0
-  0020    | MatchWindowExit
-  0021    | TakeRight 21 -> 106
-  0024    | GetConstant 0: const
-  0026    | GetConstant 1: {"a": 5}
-  0028    | CallFunction 1
-  0030    | JumpIfFailure 30 -> 101
-  0033    | MatchWindowEnter 6 fail->99
-  0037    | MatchScrutinee r0
-  0039    | MatchClaimSeed r2 <- []
-  0043    | MatchType r0 object
-  0046    | MatchCount r0 ==1
-  0050    | GetLocalMove l0
-  0052    | MatchClaimKey key=r3 val=r4 src=r0 claims=r2
-  0057    | MatchWindowEnter 4 fail->90
-  0061    | MatchSubScrutinee r0 ^r4
-  0064    | MatchType r0 array
-  0067    | MatchCount r0 ==2
-  0071    | MatchElem r1 r0[0]
-  0076    | MatchBind l1 r1
-  0079    | MatchElem r2 r0[1]
-  0084    | MatchBind l2 r2
-  0087    | Jump 87 -> 92
-  0090    | MatchWindowExit
-  0091    | MatchRefail
+  0008    | JumpIfFailure 8 -> 13
+  0011    | BindLocal l0
+  0013    | TakeRight 13 -> 98
+  0016    | GetConstant 0: const
+  0018    | GetConstant 1: {"a": 5}
+  0020    | CallFunction 1
+  0022    | JumpIfFailure 22 -> 93
+  0025    | MatchWindowEnter 6 fail->91
+  0029    | MatchScrutinee r0
+  0031    | MatchClaimSeed r2 <- []
+  0035    | MatchType r0 object
+  0038    | MatchCount r0 ==1
+  0042    | GetLocalMove l0
+  0044    | MatchClaimKey key=r3 val=r4 src=r0 claims=r2
+  0049    | MatchWindowEnter 4 fail->82
+  0053    | MatchSubScrutinee r0 ^r4
+  0056    | MatchType r0 array
+  0059    | MatchCount r0 ==2
+  0063    | MatchElem r1 r0[0]
+  0068    | MatchBind l1 r1
+  0071    | MatchElem r2 r0[1]
+  0076    | MatchBind l2 r2
+  0079    | Jump 79 -> 84
+  0082    | MatchWindowExit
+  0083    | MatchRefail
+  0084    | MatchWindowExit
+  0085    | MatchClaimAdd r2 r3
+  0088    | Jump 88 -> 92
+  0091    | MatchFail
   0092    | MatchWindowExit
-  0093    | MatchClaimAdd r2 r3
-  0096    | Jump 96 -> 100
-  0099    | MatchFail
-  0100    | MatchWindowExit
-  0101    | TakeRight 101 -> 106
-  0104    | GetLocalMove l1
-  0106    | End
+  0093    | TakeRight 93 -> 98
+  0096    | GetLocalMove l1
+  0098    | End
   ========================================
 
   $ possum -p 'Field = "" $ "email" ; ("" $ {"email": 5, "other": 9}) -> {Field: V, ..._} $ V' -i ''
@@ -4996,16 +4912,13 @@ matches it in a child window.
   ========================================
   0000    | PushVar Elem
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l1 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 1: [_]
-  0022    | GetLocalMove l1
-  0024    | InsertAtIndex 0
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l1
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 1: [_]
+  0014    | GetLocalMove l1
+  0016    | InsertAtIndex 0
+  0018    | End
   ========================================
   
   ==================2:I===================

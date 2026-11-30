@@ -431,17 +431,14 @@
   ========================================
   0000    | PushVar2 Pos
   0003    | CallFunctionConstant 3: @input.offset
-  0005    | JumpIfFailure 5 -> 18
-  0008    | MatchWindowEnter 2 fail->17
-  0012    | MatchScrutinee r0
-  0014    | MatchBind l1 r0
-  0017    | MatchWindowExit
-  0018    | TakeRight 18 -> 29
-  0021    | GetConstant 4: @at
-  0023    | GetLocalMove l1
-  0025    | GetLocalMove l0
-  0027    | CallTailFunction 2
-  0029    | End
+  0005    | JumpIfFailure 5 -> 10
+  0008    | BindLocal l1
+  0010    | TakeRight 10 -> 21
+  0013    | GetConstant 4: @at
+  0015    | GetLocalMove l1
+  0017    | GetLocalMove l0
+  0019    | CallTailFunction 2
+  0021    | End
   ========================================
   
   ================2:unless================

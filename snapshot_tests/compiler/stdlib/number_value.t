@@ -198,21 +198,18 @@
   0002    | GetConstant 3: Array.Length
   0004    | GetLocal l0
   0006    | CallFunction 1
-  0008    | JumpIfFailure 8 -> 21
-  0011    | MatchWindowEnter 2 fail->20
-  0015    | MatchScrutinee r0
-  0017    | MatchBind l1 r0
-  0020    | MatchWindowExit
-  0021    | TakeRight 21 -> 40
-  0024    | GetConstant 4: _Num.FromBinaryDigits
-  0026    | GetLocalMove l0
-  0028    | GetLocalMove l1
-  0030    | JumpIfFailure 30 -> 36
-  0033    | PushNegInteger -1
-  0035    | Merge
-  0036    | PushInteger 0
-  0038    | CallTailFunction 3
-  0040    | End
+  0008    | JumpIfFailure 8 -> 13
+  0011    | BindLocal l1
+  0013    | TakeRight 13 -> 32
+  0016    | GetConstant 4: _Num.FromBinaryDigits
+  0018    | GetLocalMove l0
+  0020    | GetLocalMove l1
+  0022    | JumpIfFailure 22 -> 28
+  0025    | PushNegInteger -1
+  0027    | Merge
+  0028    | PushInteger 0
+  0030    | CallTailFunction 3
+  0032    | End
   ========================================
   
   ========1:_Num.FromBinaryDigits=========
@@ -286,21 +283,18 @@
   0002    | GetConstant 3: Array.Length
   0004    | GetLocal l0
   0006    | CallFunction 1
-  0008    | JumpIfFailure 8 -> 21
-  0011    | MatchWindowEnter 2 fail->20
-  0015    | MatchScrutinee r0
-  0017    | MatchBind l1 r0
-  0020    | MatchWindowExit
-  0021    | TakeRight 21 -> 40
-  0024    | GetConstant 8: _Num.FromOctalDigits
-  0026    | GetLocalMove l0
-  0028    | GetLocalMove l1
-  0030    | JumpIfFailure 30 -> 36
-  0033    | PushNegInteger -1
-  0035    | Merge
-  0036    | PushInteger 0
-  0038    | CallTailFunction 3
-  0040    | End
+  0008    | JumpIfFailure 8 -> 13
+  0011    | BindLocal l1
+  0013    | TakeRight 13 -> 32
+  0016    | GetConstant 8: _Num.FromOctalDigits
+  0018    | GetLocalMove l0
+  0020    | GetLocalMove l1
+  0022    | JumpIfFailure 22 -> 28
+  0025    | PushNegInteger -1
+  0027    | Merge
+  0028    | PushInteger 0
+  0030    | CallTailFunction 3
+  0032    | End
   ========================================
   
   =========1:_Num.FromOctalDigits=========
@@ -374,21 +368,18 @@
   0002    | GetConstant 3: Array.Length
   0004    | GetLocal l0
   0006    | CallFunction 1
-  0008    | JumpIfFailure 8 -> 21
-  0011    | MatchWindowEnter 2 fail->20
-  0015    | MatchScrutinee r0
-  0017    | MatchBind l1 r0
-  0020    | MatchWindowExit
-  0021    | TakeRight 21 -> 40
-  0024    | GetConstant 10: _Num.FromHexDigits
-  0026    | GetLocalMove l0
-  0028    | GetLocalMove l1
-  0030    | JumpIfFailure 30 -> 36
-  0033    | PushNegInteger -1
-  0035    | Merge
-  0036    | PushInteger 0
-  0038    | CallTailFunction 3
-  0040    | End
+  0008    | JumpIfFailure 8 -> 13
+  0011    | BindLocal l1
+  0013    | TakeRight 13 -> 32
+  0016    | GetConstant 10: _Num.FromHexDigits
+  0018    | GetLocalMove l0
+  0020    | GetLocalMove l1
+  0022    | JumpIfFailure 22 -> 28
+  0025    | PushNegInteger -1
+  0027    | Merge
+  0028    | PushInteger 0
+  0030    | CallTailFunction 3
+  0032    | End
   ========================================
   
   ==========1:_Num.FromHexDigits==========
