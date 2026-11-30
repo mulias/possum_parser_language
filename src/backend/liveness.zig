@@ -1,7 +1,6 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Ir = @import("ir.zig").Ir;
-const RangeLimitKind = @import("ir.zig").RangeLimitKind;
 
 // Local slot operands are a single byte.
 pub const max_locals = 256;
@@ -105,11 +104,11 @@ fn instructionReads(operand: Ir.Operand) SlotSet {
         // A slot-kind MatchCmp reads the bound local it compares against.
         .match_cmp => |m| if (m.kind == .slot) reads.set(@intCast(m.arg)),
         // A read-kind MatchBound reads the bound local it compares against.
-        .match_bound => |m| if (m.kind == @intFromEnum(RangeLimitKind.read)) reads.set(@intCast(m.arg)),
+        .match_bound => |m| if (m.kind == .read) reads.set(@intCast(m.arg)),
         // MatchRepeatRange reads any bound-local range bounds.
         .match_repeat_range => |m| {
-            if (m.lower_kind == @intFromEnum(RangeLimitKind.read)) reads.set(@intCast(m.lower_arg));
-            if (m.upper_kind == @intFromEnum(RangeLimitKind.read)) reads.set(@intCast(m.upper_arg));
+            if (m.lower_kind == .read) reads.set(@intCast(m.lower_arg));
+            if (m.upper_kind == .read) reads.set(@intCast(m.upper_arg));
         },
         else => {
             const op = Ir.operandOp(operand);

@@ -15,6 +15,8 @@ const NameResolver = name_resolver.NameResolver;
 const OpCode = runtime.OpCode;
 const RangeLimitKind = runtime.RangeLimitKind;
 const MatchCastKind = runtime.MatchCastKind;
+const MatchEnd = runtime.MatchEnd;
+const MatchBoundSide = runtime.MatchBoundSide;
 const Region = @import("../region.zig").Region;
 const FrontendStrings = Frontend.StringTable;
 const RuntimeStrings = runtime.StringTable;
@@ -2140,7 +2142,7 @@ const PatternScope = struct {
         };
     }
 
-    const RangeDescriptor = struct { kind: u8, arg: u16 };
+    const RangeDescriptor = struct { kind: RangeLimitKind, arg: u16 };
 
     // Encode one range bound for the MatchRepeatRange operand. A constant
     // bound is validated as a range bound at compile time; an evaluable
@@ -2153,9 +2155,9 @@ const PatternScope = struct {
         eval_out: *?Ast.NodeId,
     ) Error!RangeDescriptor {
         switch (limit) {
-            .none => return .{ .kind = @intFromEnum(RangeLimitKind.none), .arg = 0 },
-            .bind => |ls| return .{ .kind = @intFromEnum(RangeLimitKind.bind), .arg = ls.slot },
-            .read => |ls| return .{ .kind = @intFromEnum(RangeLimitKind.read), .arg = ls.slot },
+            .none => return .{ .kind = .none, .arg = 0 },
+            .bind => |ls| return .{ .kind = .bind, .arg = ls.slot },
+            .read => |ls| return .{ .kind = .read, .arg = ls.slot },
             .global => |name| {
                 const global = self.compiler.resolveGlobal(self.module_id, name) orelse {
                     try self.compiler.printError(self.module_id, region, "undefined variable '{s}'", .{self.compiler.frontend.pathString(name)});
@@ -2165,17 +2167,17 @@ const PatternScope = struct {
                     try self.compiler.requireZeroArity(self.module_id, global.asDyn().asFunction(), region);
                 }
                 const constant = try self.makeConstantU16(global, region);
-                return .{ .kind = @intFromEnum(RangeLimitKind.global), .arg = constant };
+                return .{ .kind = .global, .arg = constant };
             },
             // Rejected by repeatRangeLimitSupported.
             .local, .solve => unreachable,
             .expr => |id| {
                 if (self.ast.constPatternNode(id)) {
                     const constant = try self.rangeBoundConstant(id, region);
-                    return .{ .kind = @intFromEnum(RangeLimitKind.const_elem), .arg = constant };
+                    return .{ .kind = .const_elem, .arg = constant };
                 }
                 eval_out.* = id;
-                return .{ .kind = @intFromEnum(RangeLimitKind.none), .arg = 0 };
+                return .{ .kind = .none, .arg = 0 };
             },
         }
     }
@@ -2330,7 +2332,7 @@ const PatternScope = struct {
                     _ = try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.len),
-                        .mode = 0,
+                        .mode = .equal,
                     } }, step_region);
                 },
                 .len_min => |c| {
@@ -2338,7 +2340,7 @@ const PatternScope = struct {
                     _ = try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.len),
-                        .mode = 1,
+                        .mode = .at_least,
                     } }, step_region);
                 },
                 .str_prefix => |c| {
@@ -2368,7 +2370,7 @@ const PatternScope = struct {
                     _ = try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.count),
-                        .mode = 0,
+                        .mode = .equal,
                     } }, step_region);
                 },
                 .keys_min => |c| {
@@ -2376,7 +2378,7 @@ const PatternScope = struct {
                     _ = try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.count),
-                        .mode = 1,
+                        .mode = .at_least,
                     } }, step_region);
                 },
                 .has_key => |c| {
@@ -3627,14 +3629,14 @@ const PatternScope = struct {
 
         const before_end = solvable_index orelse parts.len;
         for (parts[0..before_end], roles[0..before_end]) |part, role| {
-            try self.emitArrayMergeSegment(part, role, reg, false, region);
+            try self.emitArrayMergeSegment(part, role, reg, .front, region);
         }
 
         if (solvable_index) |si| {
             var i = parts.len;
             while (i > si + 1) {
                 i -= 1;
-                try self.emitArrayMergeSegment(parts[i], roles[i], reg, true, region);
+                try self.emitArrayMergeSegment(parts[i], roles[i], reg, .back, region);
             }
             switch (parts[si]) {
                 .bind => |ls| {
@@ -3664,8 +3666,8 @@ const PatternScope = struct {
         }
     }
 
-    // One non-solvable array-merge part. `back` selects the end cursor
-    // (chomp backward) over the front cursor (chomp forward). A runtime
+    // One non-solvable array-merge part. From the back selects the end
+    // cursor (chomp backward) over the front cursor (chomp forward). A runtime
     // array value is compared element-wise at the cursor by MatchSpanVal; a
     // fixed-length structural part slices a MatchSpanChunk at the cursor and
     // matches it in a child window (the empty base slices nothing).
@@ -3674,12 +3676,12 @@ const PatternScope = struct {
         part: Ast.Part,
         role: Ast.ArrayMergePart,
         reg: u8,
-        back: bool,
+        from: MatchEnd,
         region: Region,
     ) Error!void {
         const regs = self.layout.spanRegs();
-        const cursor = if (back) regs.end else regs.front;
-        const opp = if (back) regs.front else regs.end;
+        const cursor = if (from == .back) regs.end else regs.front;
+        const opp = if (from == .back) regs.front else regs.end;
         switch (role) {
             .chunk => |len| {
                 if (len == 0) return;
@@ -3689,7 +3691,7 @@ const PatternScope = struct {
                     .src = reg,
                     .cursor = cursor,
                     .opp = opp,
-                    .back = if (back) 1 else 0,
+                    .from = from,
                     .len = len,
                 } }, region);
                 try self.writeSubPattern(part.sub, regs.chunk, .parent, .bind, region);
@@ -3701,7 +3703,7 @@ const PatternScope = struct {
                     .src = reg,
                     .cursor = cursor,
                     .opp = opp,
-                    .back = if (back) 1 else 0,
+                    .from = from,
                 } }, region);
             },
             .solvable => unreachable,
@@ -3740,7 +3742,7 @@ const PatternScope = struct {
         _ = try self.push(.{ .match_count = .{
             .reg = reg,
             .n = @intCast(prefix.items.len + suffix.items.len),
-            .mode = 1,
+            .mode = .at_least,
         } }, region);
         if (prefix.items.len > 0) {
             const sid = try self.compiler.vm.strings.insert(prefix.items);
@@ -3876,7 +3878,7 @@ const PatternScope = struct {
 
         // Before-segments: chomp the front cursor forward, in source order.
         for (compiled_segments[0..before_end]) |seg| {
-            try self.emitTemplateSegment(seg, reg, false, region);
+            try self.emitTemplateSegment(seg, reg, .front, region);
         }
 
         // After-segments: chomp the end cursor backward, in reverse order.
@@ -3884,7 +3886,7 @@ const PatternScope = struct {
             var i = compiled_segments.len;
             while (i > si + 1) {
                 i -= 1;
-                try self.emitTemplateSegment(compiled_segments[i], reg, true, region);
+                try self.emitTemplateSegment(compiled_segments[i], reg, .back, region);
             }
 
             switch (compiled_segments[si].solvable) {
@@ -4045,27 +4047,26 @@ const PatternScope = struct {
         lit.clearRetainingCapacity();
     }
 
-    // One cursor-path segment chomp. `back` selects the end cursor (chomp
-    // backward) over the front cursor (chomp forward); the opposite cursor
-    // bounds the chomp.
+    // One cursor-path segment chomp. From the back selects the end cursor
+    // (chomp backward) over the front cursor (chomp forward); the opposite
+    // cursor bounds the chomp.
     fn emitTemplateSegment(
         self: *PatternScope,
         seg: CompiledTemplateSegment,
         reg: u8,
-        back: bool,
+        from: MatchEnd,
         region: Region,
     ) Error!void {
         const regs = self.layout.templateRegs();
-        const cursor = if (back) regs.end else regs.front;
-        const opp = if (back) regs.front else regs.end;
-        const back_byte: u8 = if (back) 1 else 0;
+        const cursor = if (from == .back) regs.end else regs.front;
+        const opp = if (from == .back) regs.front else regs.end;
         switch (seg) {
             .lit => |constant| _ = try self.push(.{ .match_str_lit = .{
                 .op = .MatchStrLit,
                 .src = reg,
                 .cursor = cursor,
                 .opp = opp,
-                .back = back_byte,
+                .from = from,
                 .constant = constant,
             } }, region),
             .value => |part| {
@@ -4075,7 +4076,7 @@ const PatternScope = struct {
                     .src = reg,
                     .cursor = cursor,
                     .opp = opp,
-                    .back = back_byte,
+                    .from = from,
                 } }, region);
             },
             .char_range => |limits| {
@@ -4085,7 +4086,7 @@ const PatternScope = struct {
                     .src = reg,
                     .cursor = cursor,
                     .opp = opp,
-                    .back = back_byte,
+                    .from = from,
                 } }, region);
                 // A codepoint range compares the decoded character directly;
                 // numeric ranges take the whole-substring cast path
@@ -4122,8 +4123,8 @@ const PatternScope = struct {
             .byte1 = reg,
             .byte2 = 3,
         } }, region);
-        try self.emitRangeBound(lower, reg, false, region);
-        try self.emitRangeBound(upper, reg, true, region);
+        try self.emitRangeBound(lower, reg, .lower, region);
+        try self.emitRangeBound(upper, reg, .upper, region);
     }
 
     // A range end whose value is fixed at compile time: a constant-folding
@@ -4152,7 +4153,7 @@ const PatternScope = struct {
         self: *PatternScope,
         limit: Ast.Limit,
         reg: u8,
-        is_upper: bool,
+        side: MatchBoundSide,
         region: Region,
     ) Error!void {
         const compiler = self.compiler;
@@ -4163,7 +4164,7 @@ const PatternScope = struct {
                 .byte1 = ls.slot,
                 .byte2 = reg,
             } }, region),
-            .read => |ls| try self.emitMatchBound(reg, is_upper, RangeLimitKind.read, ls.slot, region),
+            .read => |ls| try self.emitMatchBound(reg, side, .read, ls.slot, region),
             .global => |name| {
                 const global = compiler.resolveGlobal(self.module_id, name) orelse {
                     try compiler.printError(self.module_id, region, "undefined variable '{s}'", .{compiler.frontend.pathString(name)});
@@ -4172,10 +4173,10 @@ const PatternScope = struct {
                 if (global.isDynType(.Function)) {
                     try compiler.requireZeroArity(self.module_id, global.asDyn().asFunction(), region);
                     try compiler.writeCallFunctionConstant(self.module_id, global, region);
-                    try self.emitRangeBoundEval(reg, is_upper, region);
+                    try self.emitRangeBoundEval(reg, side, region);
                 } else {
                     const constant = try self.makeConstantU16(global, region);
-                    try self.emitMatchBound(reg, is_upper, RangeLimitKind.const_elem, constant, region);
+                    try self.emitMatchBound(reg, side, .const_elem, constant, region);
                 }
             },
             // Rejected by rangeLimitsSupported.
@@ -4183,10 +4184,10 @@ const PatternScope = struct {
             .expr => |id| {
                 if (self.ast.constPatternNode(id)) {
                     const constant = try self.rangeBoundConstant(id, region);
-                    try self.emitMatchBound(reg, is_upper, RangeLimitKind.const_elem, constant, region);
+                    try self.emitMatchBound(reg, side, .const_elem, constant, region);
                 } else {
                     try compiler.writeGoal(self.module_id, self.ast, id);
-                    try self.emitRangeBoundEval(reg, is_upper, region);
+                    try self.emitRangeBoundEval(reg, side, region);
                 }
             },
         }
@@ -4195,7 +4196,7 @@ const PatternScope = struct {
     fn emitMatchBound(
         self: *PatternScope,
         reg: u8,
-        is_upper: bool,
+        side: MatchBoundSide,
         kind: RangeLimitKind,
         arg: u16,
         region: Region,
@@ -4203,8 +4204,8 @@ const PatternScope = struct {
         _ = try self.push(.{ .match_bound = .{
             .op = .MatchBound,
             .reg = reg,
-            .is_upper = @intFromBool(is_upper),
-            .kind = @intFromEnum(kind),
+            .side = side,
+            .kind = kind,
             .arg = arg,
         } }, region);
     }
@@ -4212,13 +4213,13 @@ const PatternScope = struct {
     fn emitRangeBoundEval(
         self: *PatternScope,
         reg: u8,
-        is_upper: bool,
+        side: MatchBoundSide,
         region: Region,
     ) Error!void {
         _ = try self.push(.{ .match_test = .{
             .op = .MatchRangeBound,
             .byte1 = reg,
-            .byte2 = @intFromBool(is_upper),
+            .byte2 = @intFromEnum(side),
         } }, region);
     }
 

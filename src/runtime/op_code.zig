@@ -35,6 +35,35 @@ pub const MatchCastKind = enum(u8) {
     json,
 };
 
+// The value class a MatchType step tests its register for. `range_value`
+// is the range-value gate (a number or a single codepoint) that a
+// bound-less range needs; it is not a ValueType.
+pub const MatchTypeClass = enum(u8) {
+    array,
+    object,
+    string,
+    range_value,
+};
+
+// How a MatchCount step compares a register's size to its immediate.
+pub const MatchCountMode = enum(u8) {
+    equal,
+    at_least,
+};
+
+// The end of a string or array a match step works from: an element
+// index, a prefix or suffix, a merge strip, or a cursor chomp.
+pub const MatchEnd = enum(u8) {
+    front,
+    back,
+};
+
+// Which end of a range a MatchBound or MatchRangeBound step tests.
+pub const MatchBoundSide = enum(u8) {
+    lower,
+    upper,
+};
+
 pub const OpCode = enum(u8) {
     AssertFunctionArity,
     AssertParamTypes,
@@ -1133,11 +1162,10 @@ pub const OpCode = enum(u8) {
         const dst = chunk.read(offset + 1);
         const src = chunk.read(offset + 2);
         const index = chunk.read(offset + 3);
-        const back = chunk.read(offset + 4);
-        if (back != 0) {
-            try writer.print("{s} r{} r{}[^{}]\n", .{ @tagName(self), dst, src, index });
-        } else {
-            try writer.print("{s} r{} r{}[{}]\n", .{ @tagName(self), dst, src, index });
+        const from: MatchEnd = @enumFromInt(chunk.read(offset + 4));
+        switch (from) {
+            .front => try writer.print("{s} r{} r{}[{}]\n", .{ @tagName(self), dst, src, index }),
+            .back => try writer.print("{s} r{} r{}[^{}]\n", .{ @tagName(self), dst, src, index }),
         }
         return offset + 5;
     }
@@ -1190,8 +1218,11 @@ pub const OpCode = enum(u8) {
         return offset + 5;
     }
 
-    fn strCursorDir(back: u8) []const u8 {
-        return if (back != 0) "back" else "front";
+    fn strCursorDir(byte: u8) []const u8 {
+        return switch (@as(MatchEnd, @enumFromInt(byte))) {
+            .front => "front",
+            .back => "back",
+        };
     }
 
     fn matchStrLitInstruction(self: OpCode, chunk: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
@@ -1257,12 +1288,11 @@ pub const OpCode = enum(u8) {
 
     fn matchTypeInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const register = chunk.read(offset + 1);
-        const ty: []const u8 = switch (chunk.read(offset + 2)) {
-            0 => "array",
-            1 => "object",
-            2 => "string",
-            3 => "num_or_codepoint",
-            else => "unknown",
+        const ty: []const u8 = switch (@as(MatchTypeClass, @enumFromInt(chunk.read(offset + 2)))) {
+            .array => "array",
+            .object => "object",
+            .string => "string",
+            .range_value => "num_or_codepoint",
         };
         try writer.print("{s} r{} {s}\n", .{ @tagName(self), register, ty });
         return offset + 3;
@@ -1271,8 +1301,10 @@ pub const OpCode = enum(u8) {
     fn matchCountInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const register = chunk.read(offset + 1);
         const count = chunk.read(offset + 2);
-        const mode = chunk.read(offset + 3);
-        const cmp: []const u8 = if (mode != 0) ">=" else "==";
+        const cmp: []const u8 = switch (@as(MatchCountMode, @enumFromInt(chunk.read(offset + 3)))) {
+            .equal => "==",
+            .at_least => ">=",
+        };
         try writer.print("{s} r{} {s}{}\n", .{ @tagName(self), register, cmp, count });
         return offset + 4;
     }
@@ -1300,11 +1332,10 @@ pub const OpCode = enum(u8) {
     fn matchMergeEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const dst = chunk.read(offset + 1);
         const src = chunk.read(offset + 2);
-        const back = chunk.read(offset + 3);
-        if (back != 0) {
-            try writer.print("{s} r{} <- r{} - <pop> (back)\n", .{ @tagName(self), dst, src });
-        } else {
-            try writer.print("{s} r{} <- r{} - <pop>\n", .{ @tagName(self), dst, src });
+        const from: MatchEnd = @enumFromInt(chunk.read(offset + 3));
+        switch (from) {
+            .front => try writer.print("{s} r{} <- r{} - <pop>\n", .{ @tagName(self), dst, src }),
+            .back => try writer.print("{s} r{} <- r{} - <pop> (back)\n", .{ @tagName(self), dst, src }),
         }
         return offset + 4;
     }
@@ -1426,41 +1457,50 @@ pub const OpCode = enum(u8) {
 
     fn matchBoundInstruction(self: OpCode, chunk: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
         const reg = chunk.read(offset + 1);
-        const is_upper = chunk.read(offset + 2) != 0;
+        const side = chunk.read(offset + 2);
         const kind = chunk.read(offset + 3);
         const arg = (@as(u16, @intCast(chunk.read(offset + 4))) << 8) | chunk.read(offset + 5);
-        try writer.print("{s} r{} {s} ", .{ @tagName(self), reg, if (is_upper) "hi" else "lo" });
+        try writer.print("{s} r{} {s} ", .{ @tagName(self), reg, boundSideName(side) });
         try printRangeLimit(vm, module, writer, kind, arg);
         try writer.print("\n", .{});
         return offset + 6;
     }
 
+    fn boundSideName(byte: u8) []const u8 {
+        return switch (@as(MatchBoundSide, @enumFromInt(byte))) {
+            .lower => "lo",
+            .upper => "hi",
+        };
+    }
+
     fn printRangeLimit(vm: VM, module: Module, writer: *Writer, kind: u8, arg: u16) !void {
-        switch (kind) {
-            0 => {}, // none: open bound
-            1, 2 => { // const / global
+        switch (@as(RangeLimitKind, @enumFromInt(kind))) {
+            .none => {},
+            .const_elem, .global => {
                 var constant = module.getConstant(arg);
                 try constant.print(vm, writer);
             },
-            3 => try writer.print("s{}", .{arg}), // read: bound local slot
-            4 => try writer.print("=s{}", .{arg}), // bind: unbound var slot
-            else => try writer.writeAll("?"),
+            .read => try writer.print("s{}", .{arg}),
+            .bind => try writer.print("=s{}", .{arg}),
         }
     }
 
     fn matchRangeBoundInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const slot = chunk.read(offset + 1);
-        const is_upper = chunk.read(offset + 2) != 0;
-        try writer.print("{s} r{} {s}\n", .{ @tagName(self), slot, if (is_upper) "hi" else "lo" });
+        const side = chunk.read(offset + 2);
+        try writer.print("{s} r{} {s}\n", .{ @tagName(self), slot, boundSideName(side) });
         return offset + 3;
     }
 
     fn matchStrEndInstruction(self: OpCode, chunk: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
         const register = chunk.read(offset + 1);
-        const back = chunk.read(offset + 2) != 0;
+        const end: []const u8 = switch (@as(MatchEnd, @enumFromInt(chunk.read(offset + 2)))) {
+            .front => "prefix",
+            .back => "suffix",
+        };
         const constant_idx = (@as(u16, @intCast(chunk.read(offset + 3))) << 8) | chunk.read(offset + 4);
         var constant = module.getConstant(constant_idx);
-        try writer.print("{s} r{} {s} ", .{ @tagName(self), register, if (back) "suffix" else "prefix" });
+        try writer.print("{s} r{} {s} ", .{ @tagName(self), register, end });
         try constant.print(vm, writer);
         try writer.print("\n", .{});
         return offset + 5;
