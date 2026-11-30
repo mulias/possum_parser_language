@@ -18,14 +18,11 @@
   ========================================
   0000    | PushVar A
   0002    | ParseNumberStringChar 1
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l0 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 22
-  0020    | GetLocalMove l0
-  0022    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l0
+  0009    | TakeRight 9 -> 14
+  0012    | GetLocalMove l0
+  0014    | End
   ========================================
 
   $ possum -p '1 -> A $ [A]' -i ''
@@ -35,16 +32,13 @@
   ========================================
   0000    | PushVar A
   0002    | ParseNumberStringChar 1
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l0 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 0: [_]
-  0022    | GetLocalMove l0
-  0024    | InsertAtIndex 0
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l0
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 0: [_]
+  0014    | GetLocalMove l0
+  0016    | InsertAtIndex 0
+  0018    | End
   ========================================
 
   $ possum -p '2 -> A $ [1, [2]]' -i ''
@@ -54,16 +48,13 @@
   ========================================
   0000    | PushVar A
   0002    | ParseNumberStringChar 2
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l0 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 26
-  0020    | GetConstantMutable 0: [1, _]
-  0022    | GetConstant 1: [2]
-  0024    | InsertAtIndex 1
-  0026    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l0
+  0009    | TakeRight 9 -> 18
+  0012    | GetConstantMutable 0: [1, _]
+  0014    | GetConstant 1: [2]
+  0016    | InsertAtIndex 1
+  0018    | End
   ========================================
 
   $ possum -p 'Foo = 1 + 1 ; "" $ [Foo]' -i ''
@@ -82,18 +73,15 @@
   ========================================
   0000    | PushVar A
   0002    | ParseNumberStringChar 1
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l0 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 30
-  0020    | GetConstantMutable 0: [_]
-  0022    | GetConstantMutable 1: [_]
-  0024    | GetLocalMove l0
-  0026    | InsertAtIndex 0
-  0028    | InsertAtIndex 0
-  0030    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l0
+  0009    | TakeRight 9 -> 22
+  0012    | GetConstantMutable 0: [_]
+  0014    | GetConstantMutable 1: [_]
+  0016    | GetLocalMove l0
+  0018    | InsertAtIndex 0
+  0020    | InsertAtIndex 0
+  0022    | End
   ========================================
 
   $ possum -p 'Foo = 1 -> A & A + A ; "" $ [Foo]' -i ''
@@ -103,17 +91,14 @@
   ========================================
   0000    | PushVar A
   0002    | PushInteger 1
-  0004    | JumpIfFailure 4 -> 17
-  0007    | MatchWindowEnter 2 fail->16
-  0011    | MatchScrutinee r0
-  0013    | MatchBind l0 r0
-  0016    | MatchWindowExit
-  0017    | TakeRight 17 -> 28
-  0020    | GetLocal l0
-  0022    | JumpIfFailure 22 -> 28
-  0025    | GetLocalMove l0
-  0027    | Merge
-  0028    | End
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l0
+  0009    | TakeRight 9 -> 20
+  0012    | GetLocal l0
+  0014    | JumpIfFailure 14 -> 20
+  0017    | GetLocalMove l0
+  0019    | Merge
+  0020    | End
   ========================================
   
   ================2:@main=================
@@ -157,27 +142,21 @@
   0000    | PushVar A
   0002    | PushVar B
   0004    | ParseNumberStringChar 1
-  0006    | JumpIfFailure 6 -> 19
-  0009    | MatchWindowEnter 2 fail->18
-  0013    | MatchScrutinee r0
-  0015    | MatchBind l0 r0
-  0018    | MatchWindowExit
-  0019    | TakeRight 19 -> 54
-  0022    | ParseNumberStringChar 2
-  0024    | JumpIfFailure 24 -> 37
-  0027    | MatchWindowEnter 2 fail->36
-  0031    | MatchScrutinee r0
-  0033    | MatchBind l1 r0
-  0036    | MatchWindowExit
-  0037    | TakeRight 37 -> 54
-  0040    | GetConstantMutable 0: {_0_, _1_}
-  0042    | PushString "a"
-  0044    | GetLocalMove l0
-  0046    | InsertKeyVal 0
-  0048    | PushString "b"
-  0050    | GetLocalMove l1
-  0052    | InsertKeyVal 1
-  0054    | End
+  0006    | JumpIfFailure 6 -> 11
+  0009    | BindLocal l0
+  0011    | TakeRight 11 -> 38
+  0014    | ParseNumberStringChar 2
+  0016    | JumpIfFailure 16 -> 21
+  0019    | BindLocal l1
+  0021    | TakeRight 21 -> 38
+  0024    | GetConstantMutable 0: {_0_, _1_}
+  0026    | PushString "a"
+  0028    | GetLocalMove l0
+  0030    | InsertKeyVal 0
+  0032    | PushString "b"
+  0034    | GetLocalMove l1
+  0036    | InsertKeyVal 1
+  0038    | End
   ========================================
 
   $ possum -p 'const({"a": 1 + 2 + 3})' -i '12'

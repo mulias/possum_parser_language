@@ -33,36 +33,30 @@
   0037    | GetConstant 0: const
   0039    | GetLocalMove l0
   0041    | CallTailFunction 1
-  0043    | Jump 43 -> 110
+  0043    | Jump 43 -> 94
   0046    | GetConstant 2: fib
   0048    | GetLocal l0
   0050    | JumpIfFailure 50 -> 56
   0053    | PushNegInteger -1
   0055    | Merge
   0056    | CallFunction 1
-  0058    | JumpIfFailure 58 -> 71
-  0061    | MatchWindowEnter 2 fail->70
-  0065    | MatchScrutinee r0
-  0067    | MatchBind l1 r0
-  0070    | MatchWindowExit
-  0071    | TakeRight 71 -> 110
-  0074    | GetConstant 2: fib
-  0076    | GetLocalMove l0
-  0078    | JumpIfFailure 78 -> 84
-  0081    | PushNegInteger -2
-  0083    | Merge
-  0084    | CallFunction 1
-  0086    | JumpIfFailure 86 -> 99
-  0089    | MatchWindowEnter 2 fail->98
-  0093    | MatchScrutinee r0
-  0095    | MatchBind l2 r0
-  0098    | MatchWindowExit
-  0099    | TakeRight 99 -> 110
-  0102    | GetLocalMove l1
-  0104    | JumpIfFailure 104 -> 110
-  0107    | GetLocalMove l2
-  0109    | Merge
-  0110    | End
+  0058    | JumpIfFailure 58 -> 63
+  0061    | BindLocal l1
+  0063    | TakeRight 63 -> 94
+  0066    | GetConstant 2: fib
+  0068    | GetLocalMove l0
+  0070    | JumpIfFailure 70 -> 76
+  0073    | PushNegInteger -2
+  0075    | Merge
+  0076    | CallFunction 1
+  0078    | JumpIfFailure 78 -> 83
+  0081    | BindLocal l2
+  0083    | TakeRight 83 -> 94
+  0086    | GetLocalMove l1
+  0088    | JumpIfFailure 88 -> 94
+  0091    | GetLocalMove l2
+  0093    | Merge
+  0094    | End
   ========================================
   
   =================2:Fib==================
@@ -102,24 +96,21 @@
   0000    | PushVar N
   0002    | PushInteger 0
   0004    | ParseLowerBoundedRange
-  0005    | JumpIfFailure 5 -> 18
-  0008    | MatchWindowEnter 2 fail->17
-  0012    | MatchScrutinee r0
-  0014    | MatchBind l0 r0
-  0017    | MatchWindowExit
-  0018    | TakeRight 18 -> 50
-  0021    | GetConstant 2: fib
-  0023    | GetLocal l0
-  0025    | CallFunction 1
-  0027    | JumpIfFailure 27 -> 50
-  0030    | MatchWindowEnter 2 fail->48
-  0034    | MatchScrutinee r0
-  0036    | GetConstant 3: Fib
-  0038    | GetLocalMove l0
-  0040    | CallFunction 1
-  0042    | MatchEval r0
-  0045    | Jump 45 -> 49
-  0048    | MatchFail
-  0049    | MatchWindowExit
-  0050    | End
+  0005    | JumpIfFailure 5 -> 10
+  0008    | BindLocal l0
+  0010    | TakeRight 10 -> 42
+  0013    | GetConstant 2: fib
+  0015    | GetLocal l0
+  0017    | CallFunction 1
+  0019    | JumpIfFailure 19 -> 42
+  0022    | MatchWindowEnter 2 fail->40
+  0026    | MatchScrutinee r0
+  0028    | GetConstant 3: Fib
+  0030    | GetLocalMove l0
+  0032    | CallFunction 1
+  0034    | MatchEval r0
+  0037    | Jump 37 -> 41
+  0040    | MatchFail
+  0041    | MatchWindowExit
+  0042    | End
   ========================================

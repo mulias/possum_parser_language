@@ -2126,6 +2126,16 @@ pub const Compiler = struct {
         return @intCast(place);
     }
 
+    // The slot of a pattern that is one unbound variable over the whole
+    // scrutinee.
+    fn plainBindSlot(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint) ?u8 {
+        if (places.len != 1 or constraints.len != 1) return null;
+        return switch (constraints[0].kind) {
+            .bind => |c| if (c.place == 0) c.slot else null,
+            else => null,
+        };
+    }
+
     // Emit inline match steps for a lowered pattern: an already-open
     // scrutinee in window slot 0, tested and destructured by the
     // constraints against their places. Keyed on (places, constraints) so
@@ -2141,6 +2151,14 @@ pub const Compiler = struct {
         region: Region,
     ) Error!void {
         const allocator = self.vm.allocator;
+        if (scrutinee == .input) {
+            if (plainBindSlot(places, constraints)) |slot| {
+                const skipJump = try self.emitJump(.JumpIfFailure, region);
+                try self.emitUnaryOp(.BindLocal, slot, region);
+                self.patchJump(skipJump);
+                return;
+            }
+        }
         // Match scratch is addressed relative to the per-match window.
         const layout = windowLayout(places, constraints) catch |err| switch (err) {
             error.UnsupportedPattern => return self.rejectUnsupported(module_id, constraints, region),

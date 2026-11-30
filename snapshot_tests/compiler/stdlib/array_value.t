@@ -578,36 +578,30 @@
   0007    | GetConstant 18: _Table.FirstPerRow
   0009    | GetLocal l0
   0011    | CallFunction 1
-  0013    | JumpIfFailure 13 -> 26
-  0016    | MatchWindowEnter 2 fail->25
-  0020    | MatchScrutinee r0
-  0022    | MatchBind l2 r0
-  0025    | MatchWindowExit
-  0026    | TakeRight 26 -> 48
-  0029    | GetConstant 19: _Table.RestPerRow
-  0031    | GetLocalMove l0
-  0033    | CallFunction 1
-  0035    | JumpIfFailure 35 -> 48
-  0038    | MatchWindowEnter 2 fail->47
-  0042    | MatchScrutinee r0
-  0044    | MatchBind l3 r0
-  0047    | MatchWindowExit
-  0048    | ConditionalThen 48 -> 77
-  0051    | GetConstant 17: _Table.Transpose
-  0053    | GetLocalMove l3
-  0055    | PushEmptyArray
-  0056    | JumpIfFailure 56 -> 62
-  0059    | GetLocalMove l1
-  0061    | Merge
-  0062    | JumpIfFailure 62 -> 72
-  0065    | GetConstantMutable 20: [_]
-  0067    | GetLocalMove l2
-  0069    | InsertAtIndex 0
-  0071    | Merge
-  0072    | CallTailFunction 2
-  0074    | Jump 74 -> 79
-  0077    | GetLocalMove l1
-  0079    | End
+  0013    | JumpIfFailure 13 -> 18
+  0016    | BindLocal l2
+  0018    | TakeRight 18 -> 32
+  0021    | GetConstant 19: _Table.RestPerRow
+  0023    | GetLocalMove l0
+  0025    | CallFunction 1
+  0027    | JumpIfFailure 27 -> 32
+  0030    | BindLocal l3
+  0032    | ConditionalThen 32 -> 61
+  0035    | GetConstant 17: _Table.Transpose
+  0037    | GetLocalMove l3
+  0039    | PushEmptyArray
+  0040    | JumpIfFailure 40 -> 46
+  0043    | GetLocalMove l1
+  0045    | Merge
+  0046    | JumpIfFailure 46 -> 56
+  0049    | GetConstantMutable 20: [_]
+  0051    | GetLocalMove l2
+  0053    | InsertAtIndex 0
+  0055    | Merge
+  0056    | CallTailFunction 2
+  0058    | Jump 58 -> 63
+  0061    | GetLocalMove l1
+  0063    | End
   ========================================
   
   ==========1:_Table.FirstPerRow==========

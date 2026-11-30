@@ -183,24 +183,18 @@
   0000    | PushVar2 H
   0003    | PushVar2 L
   0006    | CallFunctionConstant 30: _high_surrogate
-  0008    | JumpIfFailure 8 -> 21
-  0011    | MatchWindowEnter 2 fail->20
-  0015    | MatchScrutinee r0
-  0017    | MatchBind l0 r0
-  0020    | MatchWindowExit
-  0021    | TakeRight 21 -> 50
-  0024    | CallFunctionConstant 31: _low_surrogate
-  0026    | JumpIfFailure 26 -> 39
-  0029    | MatchWindowEnter 2 fail->38
-  0033    | MatchScrutinee r0
-  0035    | MatchBind l1 r0
-  0038    | MatchWindowExit
-  0039    | TakeRight 39 -> 50
-  0042    | GetConstant 32: @SurrogatePairCodepoint
-  0044    | GetLocalMove l0
-  0046    | GetLocalMove l1
-  0048    | CallTailFunction 2
-  0050    | End
+  0008    | JumpIfFailure 8 -> 13
+  0011    | BindLocal l0
+  0013    | TakeRight 13 -> 34
+  0016    | CallFunctionConstant 31: _low_surrogate
+  0018    | JumpIfFailure 18 -> 23
+  0021    | BindLocal l1
+  0023    | TakeRight 23 -> 34
+  0026    | GetConstant 32: @SurrogatePairCodepoint
+  0028    | GetLocalMove l0
+  0030    | GetLocalMove l1
+  0032    | CallTailFunction 2
+  0034    | End
   ========================================
   
   =======1:_invalid_surrogate_pair========
@@ -297,16 +291,13 @@
   0027    | JumpBack 27 -> 15
   0030    | Swap
   0031    | Drop
-  0032    | JumpIfFailure 32 -> 45
-  0035    | MatchWindowEnter 2 fail->44
-  0039    | MatchScrutinee r0
-  0041    | MatchBind l0 r0
-  0044    | MatchWindowExit
-  0045    | TakeRight 45 -> 54
-  0048    | GetConstant 35: @Codepoint
-  0050    | GetLocalMove l0
-  0052    | CallTailFunction 1
-  0054    | End
+  0032    | JumpIfFailure 32 -> 37
+  0035    | BindLocal l0
+  0037    | TakeRight 37 -> 46
+  0040    | GetConstant 35: @Codepoint
+  0042    | GetLocalMove l0
+  0044    | CallTailFunction 1
+  0046    | End
   ========================================
   
   ================1:array=================
@@ -874,16 +865,13 @@
   ========================================
   0000    | PushVar2 Elem
   0003    | CallFunctionLocal l0
-  0005    | JumpIfFailure 5 -> 18
-  0008    | MatchWindowEnter 2 fail->17
-  0012    | MatchScrutinee r0
-  0014    | MatchBind l1 r0
-  0017    | MatchWindowExit
-  0018    | TakeRight 18 -> 27
-  0021    | GetConstantMutable 5: [_]
-  0023    | GetLocalMove l1
-  0025    | InsertAtIndex 0
-  0027    | End
+  0005    | JumpIfFailure 5 -> 10
+  0008    | BindLocal l1
+  0010    | TakeRight 10 -> 19
+  0013    | GetConstantMutable 5: [_]
+  0015    | GetLocalMove l1
+  0017    | InsertAtIndex 0
+  0019    | End
   ========================================
   
   =================7:@fn0=================
@@ -983,26 +971,20 @@
   0000    | PushVar2 K
   0003    | PushVar2 V
   0006    | CallFunctionLocal l0
-  0008    | JumpIfFailure 8 -> 21
-  0011    | MatchWindowEnter 2 fail->20
-  0015    | MatchScrutinee r0
-  0017    | MatchBind l3 r0
-  0020    | MatchWindowExit
-  0021    | TakeRight 21 -> 26
-  0024    | CallFunctionLocal l1
-  0026    | TakeRight 26 -> 55
-  0029    | CallFunctionLocal l2
-  0031    | JumpIfFailure 31 -> 44
-  0034    | MatchWindowEnter 2 fail->43
-  0038    | MatchScrutinee r0
-  0040    | MatchBind l4 r0
-  0043    | MatchWindowExit
-  0044    | TakeRight 44 -> 55
-  0047    | GetConstantMutable 4: {_0_}
-  0049    | GetLocalMove l3
-  0051    | GetLocalMove l4
-  0053    | InsertKeyVal 0
-  0055    | End
+  0008    | JumpIfFailure 8 -> 13
+  0011    | BindLocal l3
+  0013    | TakeRight 13 -> 18
+  0016    | CallFunctionLocal l1
+  0018    | TakeRight 18 -> 39
+  0021    | CallFunctionLocal l2
+  0023    | JumpIfFailure 23 -> 28
+  0026    | BindLocal l4
+  0028    | TakeRight 28 -> 39
+  0031    | GetConstantMutable 4: {_0_}
+  0033    | GetLocalMove l3
+  0035    | GetLocalMove l4
+  0037    | InsertKeyVal 0
+  0039    | End
   ========================================
   
   ================10:@fn2=================
