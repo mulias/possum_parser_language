@@ -2015,8 +2015,8 @@ const PatternScope = struct {
     // (repeat chunks after the first must agree with the first).
     bind_mode: BindMode,
     parent: ?*PatternScope,
-    // Set by each semidet step (and each child scope that cascades
-    // failure here) through markFallible. A fallible scope needs a shared
+    // Set by push for each op that fails to the window, including a child
+    // scope's MatchRefail cascading failure here. A fallible scope needs a shared
     // fail block, which the MatchWindowEnter fail target points at; every
     // step fails to the window's fail_ip at runtime, not a per-op target.
     fallible: bool = false,
@@ -2095,7 +2095,9 @@ const PatternScope = struct {
     }
 
     fn push(self: *PatternScope, operand: Ir.Operand, region: Region) Error!Ir.Index {
-        return self.compiler.ir().push(self.compiler.vm.allocator, operand, region);
+        const index = try self.compiler.ir().push(self.compiler.vm.allocator, operand, region);
+        if (Ir.operandOp(operand).failsToWindow()) self.fallible = true;
+        return index;
     }
 
     // Match the value in src_reg against a nested pattern in its own scope.
@@ -2220,13 +2222,6 @@ const PatternScope = struct {
     // locals (repeat chunks after the first).
     const BindMode = enum { bind, compare };
 
-    // Record that the scope has a failure path through the step at index,
-    // which must fail to the window.
-    fn markFallible(self: *PatternScope, index: Ir.Index) void {
-        std.debug.assert(Ir.operandOp(self.compiler.ir().instructions.items[index].operand).failsToWindow());
-        self.fallible = true;
-    }
-
     fn placeReg(place: Ast.PlaceId) u8 {
         return @intCast(place);
     }
@@ -2316,65 +2311,65 @@ const PatternScope = struct {
                         .string => 2,
                         else => unreachable,
                     };
-                    self.markFallible(try self.push(.{ .match_test = .{
+                    _ = try self.push(.{ .match_test = .{
                         .op = .MatchType,
                         .byte1 = placeReg(c.place),
                         .byte2 = ty,
-                    } }, step_region));
+                    } }, step_region);
                 },
                 .len_eq => |c| {
                     try self.ensurePlace(c.place, step_region);
-                    self.markFallible(try self.push(.{ .match_count = .{
+                    _ = try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.len),
                         .mode = 0,
-                    } }, step_region));
+                    } }, step_region);
                 },
                 .len_min => |c| {
                     try self.ensurePlace(c.place, step_region);
-                    self.markFallible(try self.push(.{ .match_count = .{
+                    _ = try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.len),
                         .mode = 1,
-                    } }, step_region));
+                    } }, step_region);
                 },
                 .str_prefix => |c| {
                     try self.ensurePlace(c.place, step_region);
                     const sid = try self.compiler.vm.strings.insert(c.literal);
                     const constant = try self.makeConstantU16(Elem.string(sid), step_region);
-                    self.markFallible(try self.push(.{ .match_const = .{
+                    _ = try self.push(.{ .match_const = .{
                         .op = .MatchStrEnd,
                         .byte1 = placeReg(c.place),
                         .byte2 = 0,
                         .constant = constant,
-                    } }, step_region));
+                    } }, step_region);
                 },
                 .str_suffix => |c| {
                     try self.ensurePlace(c.place, step_region);
                     const sid = try self.compiler.vm.strings.insert(c.literal);
                     const constant = try self.makeConstantU16(Elem.string(sid), step_region);
-                    self.markFallible(try self.push(.{ .match_const = .{
+                    _ = try self.push(.{ .match_const = .{
                         .op = .MatchStrEnd,
                         .byte1 = placeReg(c.place),
                         .byte2 = 1,
                         .constant = constant,
-                    } }, step_region));
+                    } }, step_region);
                 },
                 .keys_exact => |c| {
                     try self.ensurePlace(c.place, step_region);
-                    self.markFallible(try self.push(.{ .match_count = .{
+                    _ = try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.count),
                         .mode = 0,
-                    } }, step_region));
+                    } }, step_region);
                 },
                 .keys_min => |c| {
                     try self.ensurePlace(c.place, step_region);
-                    self.markFallible(try self.push(.{ .match_count = .{
+                    _ = try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.count),
                         .mode = 1,
-                    } }, step_region));
+                    } }, step_region);
                 },
                 .has_key => |c| {
                     try self.ensurePlace(c.place, step_region);
@@ -2388,12 +2383,12 @@ const PatternScope = struct {
                         },
                         else => {},
                     };
-                    self.markFallible(try self.push(.{ .match_const = .{
+                    _ = try self.push(.{ .match_const = .{
                         .op = .MatchKey,
                         .byte1 = dst,
                         .byte2 = placeReg(c.place),
                         .constant = constant,
-                    } }, step_region));
+                    } }, step_region);
                 },
                 .eq_const, .eq_global, .bind, .eq_slot, .in_range => {
                     const place = Ast.constraintPrimaryPlace(constraint.kind).?;
@@ -2407,11 +2402,11 @@ const PatternScope = struct {
                 .eval_eq => |c| {
                     try self.ensurePlace(c.place, step_region);
                     try self.compiler.writeGoal(self.module_id, ast, c.expr);
-                    self.markFallible(try self.push(.{ .match_test = .{
+                    _ = try self.push(.{ .match_test = .{
                         .op = .MatchEval,
                         .byte1 = placeReg(c.place),
                         .byte2 = 0,
-                    } }, step_region));
+                    } }, step_region);
                 },
                 .negated => |c| {
                     try self.ensurePlace(c.place, step_region);
@@ -2539,11 +2534,11 @@ const PatternScope = struct {
                         // count factors against the derived count.
                         .value => |count| {
                             try self.emitEvaluablePartValue(c.pattern, step_region);
-                            self.markFallible(try self.push(.{ .match_test = .{
+                            _ = try self.push(.{ .match_test = .{
                                 .op = .MatchRepeatValue,
                                 .byte1 = src_reg,
                                 .byte2 = repeat_reg,
-                            } }, step_region));
+                            } }, step_region);
                             try self.emitRepeatCountSolve(count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
                         },
                         // A codepoint range: scan the string, derive the
@@ -2556,7 +2551,7 @@ const PatternScope = struct {
                             const lower_desc = try self.rangeDescriptor(rc.lower, step_region, &lower_eval);
                             const upper_desc = try self.rangeDescriptor(rc.upper, step_region, &upper_eval);
                             std.debug.assert(lower_eval == null and upper_eval == null);
-                            self.markFallible(try self.push(.{ .match_repeat_range = .{
+                            _ = try self.push(.{ .match_repeat_range = .{
                                 .op = .MatchRepeatRange,
                                 .src = src_reg,
                                 .dst = repeat_reg,
@@ -2564,7 +2559,7 @@ const PatternScope = struct {
                                 .lower_arg = lower_desc.arg,
                                 .upper_kind = upper_desc.kind,
                                 .upper_arg = upper_desc.arg,
-                            } }, step_region));
+                            } }, step_region);
                             try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
                         },
                         // A fixed-length array sub-pattern: derive the
@@ -2580,18 +2575,18 @@ const PatternScope = struct {
                             // MatchRepeatInit measures arrays and objects
                             // alike, so pin the container type first: an
                             // array chunk must not count an object's members.
-                            self.markFallible(try self.push(.{ .match_test = .{
+                            _ = try self.push(.{ .match_test = .{
                                 .op = .MatchType,
                                 .byte1 = src_reg,
                                 .byte2 = 0,
-                            } }, step_region));
-                            self.markFallible(try self.push(.{ .match_repeat_init = .{
+                            } }, step_region);
+                            _ = try self.push(.{ .match_repeat_init = .{
                                 .op = .MatchRepeatInit,
                                 .src = src_reg,
                                 .len = shape.len,
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
-                            } }, step_region));
+                            } }, step_region);
                             try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
 
                             // A chunk with no constrained elements (all
@@ -2635,18 +2630,18 @@ const PatternScope = struct {
                             // Pin the container type: MatchRepeatInit counts
                             // an array's elements too, but an object chunk
                             // must reject an array value.
-                            self.markFallible(try self.push(.{ .match_test = .{
+                            _ = try self.push(.{ .match_test = .{
                                 .op = .MatchType,
                                 .byte1 = src_reg,
                                 .byte2 = 1,
-                            } }, step_region));
-                            self.markFallible(try self.push(.{ .match_repeat_init = .{
+                            } }, step_region);
+                            _ = try self.push(.{ .match_repeat_init = .{
                                 .op = .MatchRepeatInit,
                                 .src = src_reg,
                                 .len = shape.len,
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
-                            } }, step_region));
+                            } }, step_region);
                             try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
                         },
                         // A constrained-pair object sub-pattern ({K: V},
@@ -2657,18 +2652,18 @@ const PatternScope = struct {
                         // rebound variant), so a binding or constant key
                         // re-probing a claimed member fails a second group.
                         .object_search => |shape| {
-                            self.markFallible(try self.push(.{ .match_test = .{
+                            _ = try self.push(.{ .match_test = .{
                                 .op = .MatchType,
                                 .byte1 = src_reg,
                                 .byte2 = 1,
-                            } }, step_region));
-                            self.markFallible(try self.push(.{ .match_repeat_init = .{
+                            } }, step_region);
+                            _ = try self.push(.{ .match_repeat_init = .{
                                 .op = .MatchRepeatInit,
                                 .src = src_reg,
                                 .len = shape.pair_len,
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
-                            } }, step_region));
+                            } }, step_region);
                             try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
 
                             // The repeat pattern owns the whole object, so
@@ -2692,11 +2687,11 @@ const PatternScope = struct {
                         // chunk, and bind it.
                         .chunk => {
                             try self.writeRepeatCountProduct(c.count_factors.items, null, step_region);
-                            self.markFallible(try self.push(.{ .match_test = .{
+                            _ = try self.push(.{ .match_test = .{
                                 .op = .MatchRepeatChunk,
                                 .byte1 = src_reg,
                                 .byte2 = repeat_reg,
-                            } }, step_region));
+                            } }, step_region);
                             std.debug.assert(c.pattern == .bind or c.pattern == .placeholder);
                             try self.emitLeftoverPart(c.pattern, repeat_reg, step_region);
                         },
@@ -2735,13 +2730,13 @@ const PatternScope = struct {
                     if (shape.count) |count| {
                         // Shape A/B: the group count is the member surplus
                         // over the seed divided by the chunk's pairs.
-                        self.markFallible(try self.push(.{ .match_claim_count = .{
+                        _ = try self.push(.{ .match_claim_count = .{
                             .op = .MatchClaimCount,
                             .src = src_reg,
                             .pair_len = pair_len,
                             .seed = seed_count,
                             .count_dst = repeat_reg,
-                        } }, step_region));
+                        } }, step_region);
                         try self.emitRepeatCountSolve(count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
                         // Shape A: an all-placeholder chunk claims nothing
                         // specific and has no rest, so divisibility is the
@@ -2763,12 +2758,12 @@ const PatternScope = struct {
                         const seed_constant = try self.hasKeyListConstant(c.place, step_region);
                         _ = try self.push(.{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = os_claim, .byte2 = 0, .constant = seed_constant } }, step_region);
                         try self.writeRepeatCountProduct(c.count_factors.items, null, step_region);
-                        self.markFallible(try self.push(.{ .match_count_load = .{
+                        _ = try self.push(.{ .match_count_load = .{
                             .op = .MatchCountLoad,
                             .dst = repeat_reg,
                             .pair_len = pair_len,
                             .claim = os_claim,
-                        } }, step_region));
+                        } }, step_region);
                         var count_regs = os_regs;
                         count_regs.target = repeat_reg;
                         try self.emitObjectGroupLoop(chunk_set_id, src_reg, count_regs, .bind, step_region);
@@ -2813,10 +2808,7 @@ const PatternScope = struct {
                     .retry => |target| try compiler.emitJumpBack(.JumpBack, target, region),
                     // A rejected chunk cascades to the enclosing window's
                     // fail block, marking the parent fallible.
-                    .parent => {
-                        const parent = self.parent.?;
-                        parent.markFallible(try parent.push(.{ .none = .MatchRefail }, region));
-                    },
+                    .parent => _ = try self.parent.?.push(.{ .none = .MatchRefail }, region),
                 }
                 compiler.patchJump(okJump);
                 try compiler.emitOp(.MatchWindowExit, region);
@@ -2828,25 +2820,25 @@ const PatternScope = struct {
     // float — a MatchClaimCount with a unit pair and no seed, which also fails
     // the window when src is not an object. Feeds a MatchClaimDoneCount exit.
     fn emitMemberCount(self: *PatternScope, src_reg: u8, dst: u8, region: Region) Error!void {
-        self.markFallible(try self.push(.{ .match_claim_count = .{
+        _ = try self.push(.{ .match_claim_count = .{
             .op = .MatchClaimCount,
             .src = src_reg,
             .pair_len = 1,
             .seed = 0,
             .count_dst = dst,
-        } }, region));
+        } }, region);
     }
 
     // Probe src for the popped known key into key_dst/val_dst; fails when
     // the member is absent or already claimed.
     fn emitClaimKey(self: *PatternScope, src: u8, claim: u8, key_dst: u8, val_dst: u8, region: Region) Error!void {
-        self.markFallible(try self.push(.{ .match_claim_key = .{
+        _ = try self.push(.{ .match_claim_key = .{
             .op = .MatchClaimKey,
             .key_dst = key_dst,
             .val_dst = val_dst,
             .src = src,
             .claim = claim,
-        } }, region));
+        } }, region);
     }
 
     // Reset the cursor and scan src for the next unclaimed member into
@@ -2855,14 +2847,14 @@ const PatternScope = struct {
     fn emitClaimScan(self: *PatternScope, src: u8, claim: u8, key_dst: u8, val_dst: u8, cursor: u8, region: Region) Error!Ir.Index {
         try self.compiler.emitUnaryOp(.MatchIterInit, cursor, region);
         const loop = self.compiler.ir().nextIndex();
-        self.markFallible(try self.push(.{ .match_claim_scan = .{
+        _ = try self.push(.{ .match_claim_scan = .{
             .op = .MatchClaimScan,
             .key_dst = key_dst,
             .val_dst = val_dst,
             .src = src,
             .cursor = cursor,
             .claim = claim,
-        } }, region));
+        } }, region);
         return loop;
     }
 
@@ -3065,19 +3057,19 @@ const PatternScope = struct {
                     .byte2 = reg,
                 } }, region),
                 // Compare against the value the first chunk bound.
-                .compare => self.markFallible(try self.push(.{ .match_cmp = .{
+                .compare => _ = try self.push(.{ .match_cmp = .{
                     .reg = reg,
                     .kind = .slot,
                     .arg = c.slot,
-                } }, region)),
+                } }, region),
             },
-            .eq_slot => |c| self.markFallible(try self.push(.{ .match_cmp = .{
+            .eq_slot => |c| _ = try self.push(.{ .match_cmp = .{
                 .reg = reg,
                 .kind = .slot,
                 .arg = c.slot,
-            } }, region)),
+            } }, region),
             .eq_const => |c| try self.emitEqConstStep(c.value, reg, region),
-            .eq_global => |c| self.markFallible(try self.emitEqGlobalStep(c.name, reg, region)),
+            .eq_global => |c| try self.emitEqGlobalStep(c.name, reg, region),
             .in_range => |c| try self.emitInRangeStep(reg, c.lower, c.upper, region),
             else => unreachable,
         }
@@ -3086,9 +3078,8 @@ const PatternScope = struct {
     // Compile-time split of an eq_global pattern comparand. A plain value
     // global compares directly (MatchCmp const). A zero-arity function
     // global evaluates per match: emit its call, then a MatchEval that
-    // pops the result and compares it against the place register. Returns
-    // the failing semidet step for the caller to patch.
-    fn emitEqGlobalStep(self: *PatternScope, name: Frontend.PathTable.Id, reg: u8, region: Region) Error!Ir.Index {
+    // pops the result and compares it against the place register.
+    fn emitEqGlobalStep(self: *PatternScope, name: Frontend.PathTable.Id, reg: u8, region: Region) Error!void {
         const compiler = self.compiler;
         const global = compiler.resolveGlobal(self.module_id, name) orelse {
             try compiler.printError(self.module_id, region, "undefined variable '{s}'", .{compiler.frontend.pathString(name)});
@@ -3097,14 +3088,15 @@ const PatternScope = struct {
         if (global.isDynType(.Function)) {
             try compiler.requireZeroArity(self.module_id, global.asDyn().asFunction(), region);
             try compiler.writeCallFunctionConstant(self.module_id, global, region);
-            return try self.push(.{ .match_test = .{
+            _ = try self.push(.{ .match_test = .{
                 .op = .MatchEval,
                 .byte1 = reg,
                 .byte2 = 0,
             } }, region);
+            return;
         }
         const constant = try self.makeConstantU16(global, region);
-        return try self.push(.{ .match_cmp = .{
+        _ = try self.push(.{ .match_cmp = .{
             .reg = reg,
             .kind = .constant,
             .arg = constant,
@@ -3119,11 +3111,11 @@ const PatternScope = struct {
     ) Error!void {
         const elem = try self.goalPatternConstElem(id);
         const constant = try self.makeConstantU16(elem, region);
-        self.markFallible(try self.push(.{ .match_cmp = .{
+        _ = try self.push(.{ .match_cmp = .{
             .reg = reg,
             .kind = .constant,
             .arg = constant,
-        } }, region));
+        } }, region);
     }
 
     // Solve the count factors against the derived count in `reg`. A lone
@@ -3157,7 +3149,7 @@ const PatternScope = struct {
                 const lower_desc = try self.rangeDescriptor(rc.lower, region, &lower_eval);
                 const upper_desc = try self.rangeDescriptor(rc.upper, region, &upper_eval);
                 std.debug.assert(lower_eval == null and upper_eval == null);
-                self.markFallible(try self.push(.{ .match_repeat_range = .{
+                _ = try self.push(.{ .match_repeat_range = .{
                     .op = .MatchRepeatRangeDivide,
                     .src = reg,
                     .dst = reg,
@@ -3165,7 +3157,7 @@ const PatternScope = struct {
                     .lower_arg = lower_desc.arg,
                     .upper_kind = upper_desc.kind,
                     .upper_arg = upper_desc.arg,
-                } }, region));
+                } }, region);
                 std.debug.assert(factors[s] == .bind or factors[s] == .placeholder);
                 try self.emitLeftoverPart(factors[s], reg, region);
             } else {
@@ -3175,20 +3167,20 @@ const PatternScope = struct {
         }
         if (solvable_index) |s| {
             try self.writeRepeatCountProduct(factors, s, region);
-            self.markFallible(try self.push(.{ .match_test = .{
+            _ = try self.push(.{ .match_test = .{
                 .op = .MatchDivideEval,
                 .byte1 = reg,
                 .byte2 = reg,
-            } }, region));
+            } }, region);
             std.debug.assert(factors[s] == .bind or factors[s] == .placeholder);
             try self.emitLeftoverPart(factors[s], reg, region);
         } else {
             try self.writeRepeatCountProduct(factors, null, region);
-            self.markFallible(try self.push(.{ .match_test = .{
+            _ = try self.push(.{ .match_test = .{
                 .op = .MatchEval,
                 .byte1 = reg,
                 .byte2 = 0,
-            } }, region));
+            } }, region);
         }
     }
 
@@ -3212,11 +3204,11 @@ const PatternScope = struct {
             pushed = true;
         }
         if (pushed) {
-            self.markFallible(try self.push(.{ .match_test = .{
+            _ = try self.push(.{ .match_test = .{
                 .op = .MatchDivideEval,
                 .byte1 = reg,
                 .byte2 = reg,
-            } }, region));
+            } }, region);
         }
     }
 
@@ -3279,12 +3271,12 @@ const PatternScope = struct {
             return;
         }
         const constant = try self.makeConstantU16(Elem.numberFloat(sum), region);
-        self.markFallible(try self.push(.{ .match_merge_num = .{
+        _ = try self.push(.{ .match_merge_num = .{
             .dst = self.layout.dead,
             .src = src_reg,
             .constant = constant,
             .negate = step.negate,
-        } }, region));
+        } }, region);
         try self.emitNumMergeLeftover(step, self.layout.dead, region);
     }
 
@@ -3295,12 +3287,12 @@ const PatternScope = struct {
         region: Region,
     ) Error!void {
         const constant = try self.makeConstantU16(Elem.boolean(step.static_true), region);
-        self.markFallible(try self.push(.{ .match_const = .{
+        _ = try self.push(.{ .match_const = .{
             .op = .MatchMergeBool,
             .byte1 = self.layout.dead,
             .byte2 = src_reg,
             .constant = constant,
-        } }, region));
+        } }, region);
         switch (step.leftover) {
             .bind => |slot| _ = try self.push(.{ .match_bytes = .{
                 .op = .MatchBind,
@@ -3312,11 +3304,11 @@ const PatternScope = struct {
             // L); only a static-false claim verifies L equals the
             // residual scrutinee.
             .read => |slot| if (!step.static_true) {
-                self.markFallible(try self.push(.{ .match_cmp = .{
+                _ = try self.push(.{ .match_cmp = .{
                     .reg = self.layout.dead,
                     .kind = .slot,
                     .arg = slot,
-                } }, region));
+                } }, region);
             },
             .placeholder => {},
         }
@@ -3346,12 +3338,12 @@ const PatternScope = struct {
             }
         }
         const constant = try self.makeConstantU16(Elem.numberFloat(const_sum), region);
-        self.markFallible(try self.push(.{ .match_merge_num = .{
+        _ = try self.push(.{ .match_merge_num = .{
             .dst = self.layout.dead,
             .src = src_reg,
             .constant = constant,
             .negate = false,
-        } }, region));
+        } }, region);
         for (parts, 0..) |part, i| {
             if (i == step.part_index) continue;
             const is_const = switch (part) {
@@ -3360,11 +3352,11 @@ const PatternScope = struct {
             };
             if (is_const) continue;
             try self.emitEvaluablePartValue(part, region);
-            self.markFallible(try self.push(.{ .match_test = .{
+            _ = try self.push(.{ .match_test = .{
                 .op = .MatchSubtractEval,
                 .byte1 = self.layout.dead,
                 .byte2 = self.layout.dead,
-            } }, region));
+            } }, region);
         }
         try self.emitNumMergeLeftover(step, self.layout.dead, region);
     }
@@ -3385,11 +3377,11 @@ const PatternScope = struct {
                 .byte1 = slot,
                 .byte2 = reg,
             } }, region),
-            .read => |slot| self.markFallible(try self.push(.{ .match_cmp = .{
+            .read => |slot| _ = try self.push(.{ .match_cmp = .{
                 .reg = reg,
                 .kind = .slot,
                 .arg = slot,
-            } }, region)),
+            } }, region),
             .placeholder => {},
             .sub => |set_id| try self.writeSubPattern(set_id, reg, .parent, .bind, region),
         }
@@ -3419,11 +3411,11 @@ const PatternScope = struct {
     ) Error!void {
         const si = solvable_index orelse {
             try self.emitMergedPartValues(parts, region);
-            self.markFallible(try self.push(.{ .match_test = .{
+            _ = try self.push(.{ .match_test = .{
                 .op = .MatchEval,
                 .byte1 = src_reg,
                 .byte2 = 0,
-            } }, region));
+            } }, region);
             return;
         };
         // The next strip reads from the scrutinee until the prefix strip has
@@ -3431,22 +3423,22 @@ const PatternScope = struct {
         var residual_src = src_reg;
         if (si > 0) {
             try self.emitMergedPartValues(parts[0..si], region);
-            self.markFallible(try self.push(.{ .match_test = .{
+            _ = try self.push(.{ .match_test = .{
                 .op = .MatchMergeEval,
                 .byte1 = self.layout.dead,
                 .byte2 = residual_src,
                 .byte3 = 0,
-            } }, region));
+            } }, region);
             residual_src = self.layout.dead;
         }
         if (si < parts.len - 1) {
             try self.emitMergedPartValues(parts[si + 1 ..], region);
-            self.markFallible(try self.push(.{ .match_test = .{
+            _ = try self.push(.{ .match_test = .{
                 .op = .MatchMergeEval,
                 .byte1 = self.layout.dead,
                 .byte2 = residual_src,
                 .byte3 = 1,
-            } }, region));
+            } }, region);
             residual_src = self.layout.dead;
         }
         try self.emitLeftoverPart(parts[si], residual_src, region);
@@ -3467,11 +3459,11 @@ const PatternScope = struct {
                 .byte1 = ls.slot,
                 .byte2 = src_reg,
             } }, region),
-            .read => |ls| self.markFallible(try self.push(.{ .match_cmp = .{
+            .read => |ls| _ = try self.push(.{ .match_cmp = .{
                 .reg = src_reg,
                 .kind = .slot,
                 .arg = ls.slot,
-            } }, region)),
+            } }, region),
             .placeholder => {},
             else => unreachable,
         }
@@ -3534,11 +3526,11 @@ const PatternScope = struct {
         region: Region,
     ) Error!void {
         // The claim ops require an object scrutinee.
-        self.markFallible(try self.push(.{ .match_test = .{
+        _ = try self.push(.{ .match_test = .{
             .op = .MatchType,
             .byte1 = src_reg,
             .byte2 = 1,
-        } }, region));
+        } }, region);
         // The parts claim their own keys, so the array seeds empty.
         const empty_seed = try self.emptyKeyListConstant(region);
         _ = try self.push(.{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = regs.claim, .byte2 = 0, .constant = empty_seed } }, region);
@@ -3550,22 +3542,22 @@ const PatternScope = struct {
                 // known count, and the shape-C group loop claims up to it.
                 .repeat => |r| {
                     try self.writeRepeatCountProduct(r.count_factors, null, region);
-                    self.markFallible(try self.push(.{ .match_count_load = .{
+                    _ = try self.push(.{ .match_count_load = .{
                         .op = .MatchCountLoad,
                         .dst = regs.target,
                         .pair_len = r.pair_len,
                         .claim = regs.claim,
-                    } }, region));
+                    } }, region);
                     try self.emitObjectGroupLoop(r.chunk, src_reg, regs, bind_mode, region);
                 },
                 .group => try self.emitObjectRepeatGroup(part.sub, src_reg, regs.claim, regs.key, regs.val, regs.cursor, bind_mode, region),
                 .value => {
                     try self.emitEvaluablePartValue(part, region);
-                    self.markFallible(try self.push(.{ .match_test = .{
+                    _ = try self.push(.{ .match_test = .{
                         .op = .MatchClaimObject,
                         .byte1 = regs.claim,
                         .byte2 = src_reg,
-                    } }, region));
+                    } }, region);
                 },
                 .solvable => {},
             }
@@ -3586,11 +3578,11 @@ const PatternScope = struct {
                             .byte1 = ls.slot,
                             .byte2 = self.layout.dead,
                         } }, region),
-                        .compare => self.markFallible(try self.push(.{ .match_cmp = .{
+                        .compare => _ = try self.push(.{ .match_cmp = .{
                             .reg = self.layout.dead,
                             .kind = .slot,
                             .arg = ls.slot,
-                        } }, region)),
+                        } }, region),
                     }
                 },
                 // A `_` rest absorbs the unclaimed members; no step.
@@ -3608,7 +3600,7 @@ const PatternScope = struct {
                 .src = regs.target,
                 .target = Ir.unpatched_jump,
             } }, region);
-            self.markFallible(try self.push(.{ .none = .MatchRefail }, region));
+            _ = try self.push(.{ .none = .MatchRefail }, region);
             self.compiler.patchJump(done);
         }
     }
@@ -3632,11 +3624,11 @@ const PatternScope = struct {
     ) Error!void {
         // The merge asserts its place is an array (the plan checks isDynType
         // before slicing); MatchSpanInit then reads the element count.
-        self.markFallible(try self.push(.{ .match_test = .{
+        _ = try self.push(.{ .match_test = .{
             .op = .MatchType,
             .byte1 = reg,
             .byte2 = 0,
-        } }, region));
+        } }, region);
         _ = try self.push(.{ .match_span_init = .{
             .op = .MatchSpanInit,
             .src = reg,
@@ -3675,11 +3667,11 @@ const PatternScope = struct {
                 else => unreachable,
             }
         } else {
-            self.markFallible(try self.push(.{ .match_cmp = .{
+            _ = try self.push(.{ .match_cmp = .{
                 .reg = regs.front,
                 .kind = .reg,
                 .arg = regs.end,
-            } }, region));
+            } }, region);
         }
     }
 
@@ -3702,7 +3694,7 @@ const PatternScope = struct {
         switch (role) {
             .chunk => |len| {
                 if (len == 0) return;
-                self.markFallible(try self.push(.{ .match_span_chunk = .{
+                _ = try self.push(.{ .match_span_chunk = .{
                     .op = .MatchSpanChunk,
                     .dst = regs.chunk,
                     .src = reg,
@@ -3710,18 +3702,18 @@ const PatternScope = struct {
                     .opp = opp,
                     .back = if (back) 1 else 0,
                     .len = len,
-                } }, region));
+                } }, region);
                 try self.writeSubPattern(part.sub, regs.chunk, .parent, .bind, region);
             },
             .value => {
                 try self.emitEvaluablePartValue(part, region);
-                self.markFallible(try self.push(.{ .match_span_val = .{
+                _ = try self.push(.{ .match_span_val = .{
                     .op = .MatchSpanVal,
                     .src = reg,
                     .cursor = cursor,
                     .opp = opp,
                     .back = if (back) 1 else 0,
-                } }, region));
+                } }, region);
             },
             .solvable => unreachable,
         }
@@ -3751,35 +3743,35 @@ const PatternScope = struct {
             .part => |part| special = part,
         };
 
-        self.markFallible(try self.push(.{ .match_test = .{
+        _ = try self.push(.{ .match_test = .{
             .op = .MatchType,
             .byte1 = reg,
             .byte2 = 2,
-        } }, region));
-        self.markFallible(try self.push(.{ .match_count = .{
+        } }, region);
+        _ = try self.push(.{ .match_count = .{
             .reg = reg,
             .n = @intCast(prefix.items.len + suffix.items.len),
             .mode = 1,
-        } }, region));
+        } }, region);
         if (prefix.items.len > 0) {
             const sid = try self.compiler.vm.strings.insert(prefix.items);
             const constant = try self.makeConstantU16(Elem.string(sid), region);
-            self.markFallible(try self.push(.{ .match_const = .{
+            _ = try self.push(.{ .match_const = .{
                 .op = .MatchStrEnd,
                 .byte1 = reg,
                 .byte2 = 0,
                 .constant = constant,
-            } }, region));
+            } }, region);
         }
         if (suffix.items.len > 0) {
             const sid = try self.compiler.vm.strings.insert(suffix.items);
             const constant = try self.makeConstantU16(Elem.string(sid), region);
-            self.markFallible(try self.push(.{ .match_const = .{
+            _ = try self.push(.{ .match_const = .{
                 .op = .MatchStrEnd,
                 .byte1 = reg,
                 .byte2 = 1,
                 .constant = constant,
-            } }, region));
+            } }, region);
         }
         if (special.? == .bind) {
             _ = try self.push(.{ .match_bytes = .{
@@ -3825,11 +3817,11 @@ const PatternScope = struct {
     ) Error!void {
         const allocator = self.compiler.vm.allocator;
 
-        self.markFallible(try self.push(.{ .match_test = .{
+        _ = try self.push(.{ .match_test = .{
             .op = .MatchType,
             .byte1 = reg,
             .byte2 = 2,
-        } }, region));
+        } }, region);
 
         var compiled_segments = ArrayList(CompiledTemplateSegment).empty;
         defer compiled_segments.deinit(allocator);
@@ -3933,11 +3925,11 @@ const PatternScope = struct {
             }
         } else {
             // No solvable: the fixed segments must cover the whole string.
-            self.markFallible(try self.push(.{ .match_cmp = .{
+            _ = try self.push(.{ .match_cmp = .{
                 .reg = regs.front,
                 .kind = .reg,
                 .arg = regs.end,
-            } }, region));
+            } }, region);
         }
     }
 
@@ -3986,11 +3978,11 @@ const PatternScope = struct {
         cast_dst: u8,
         region: Region,
     ) Error!void {
-        self.markFallible(try self.push(.{ .match_cast = .{
+        _ = try self.push(.{ .match_cast = .{
             .dst = cast_dst,
             .src = cast_src,
             .ty = .number,
-        } }, region));
+        } }, region);
         try self.emitInRangeStep(cast_dst, limits.lower, limits.upper, region);
     }
 
@@ -4007,11 +3999,11 @@ const PatternScope = struct {
         cast_dst: u8,
         region: Region,
     ) Error!void {
-        self.markFallible(try self.push(.{ .match_cast = .{
+        _ = try self.push(.{ .match_cast = .{
             .dst = cast_dst,
             .src = cast_src,
             .ty = .json,
-        } }, region));
+        } }, region);
         try self.writeSubPattern(set_id, cast_dst, .parent, .bind, region);
     }
 
@@ -4033,11 +4025,11 @@ const PatternScope = struct {
             .number => .number,
             .boolean => .boolean,
         };
-        self.markFallible(try self.push(.{ .match_cast = .{
+        _ = try self.push(.{ .match_cast = .{
             .dst = cast_dst,
             .src = cast_src,
             .ty = cast_ty,
-        } }, region));
+        } }, region);
         try self.emitMergeSolve(step, merge.parts.items, cast_dst, cast_ty == .number, region);
     }
 
@@ -4079,33 +4071,33 @@ const PatternScope = struct {
         const opp = if (back) regs.front else regs.end;
         const back_byte: u8 = if (back) 1 else 0;
         switch (seg) {
-            .lit => |constant| self.markFallible(try self.push(.{ .match_str_lit = .{
+            .lit => |constant| _ = try self.push(.{ .match_str_lit = .{
                 .op = .MatchStrLit,
                 .src = reg,
                 .cursor = cursor,
                 .opp = opp,
                 .back = back_byte,
                 .constant = constant,
-            } }, region)),
+            } }, region),
             .value => |part| {
                 try self.emitEvaluablePartValue(part, region);
-                self.markFallible(try self.push(.{ .match_span_val = .{
+                _ = try self.push(.{ .match_span_val = .{
                     .op = .MatchSpanVal,
                     .src = reg,
                     .cursor = cursor,
                     .opp = opp,
                     .back = back_byte,
-                } }, region));
+                } }, region);
             },
             .char_range => |limits| {
-                self.markFallible(try self.push(.{ .match_str_char = .{
+                _ = try self.push(.{ .match_str_char = .{
                     .op = .MatchStrChar,
                     .dst = regs.char,
                     .src = reg,
                     .cursor = cursor,
                     .opp = opp,
                     .back = back_byte,
-                } }, region));
+                } }, region);
                 // A codepoint range compares the decoded character directly;
                 // numeric ranges take the whole-substring cast path
                 // (emitTemplateRangeCast), not this per-codepoint one.
@@ -4136,11 +4128,11 @@ const PatternScope = struct {
                 }
             }
         }
-        self.markFallible(try self.push(.{ .match_test = .{
+        _ = try self.push(.{ .match_test = .{
             .op = .MatchType,
             .byte1 = reg,
             .byte2 = 3,
-        } }, region));
+        } }, region);
         try self.emitRangeBound(lower, reg, false, region);
         try self.emitRangeBound(upper, reg, true, region);
     }
@@ -4219,13 +4211,13 @@ const PatternScope = struct {
         arg: u16,
         region: Region,
     ) Error!void {
-        self.markFallible(try self.push(.{ .match_bound = .{
+        _ = try self.push(.{ .match_bound = .{
             .op = .MatchBound,
             .reg = reg,
             .is_upper = @intFromBool(is_upper),
             .kind = @intFromEnum(kind),
             .arg = arg,
-        } }, region));
+        } }, region);
     }
 
     fn emitRangeBoundEval(
@@ -4234,11 +4226,11 @@ const PatternScope = struct {
         is_upper: bool,
         region: Region,
     ) Error!void {
-        self.markFallible(try self.push(.{ .match_test = .{
+        _ = try self.push(.{ .match_test = .{
             .op = .MatchRangeBound,
             .byte1 = reg,
             .byte2 = @intFromBool(is_upper),
-        } }, region));
+        } }, region);
     }
 
     // Match a negated inner against its place. An evaluable inner mirrors
@@ -4260,20 +4252,20 @@ const PatternScope = struct {
                 try self.emitEvaluablePartValue(part, region);
                 var i: u32 = 0;
                 while (i < count) : (i += 1) try self.compiler.emitOp(.NegateNumber, region);
-                self.markFallible(try self.push(.{ .match_test = .{
+                _ = try self.push(.{ .match_test = .{
                     .op = .MatchEval,
                     .byte1 = reg,
                     .byte2 = 0,
-                } }, region));
+                } }, region);
             },
             .bind, .placeholder, .sub => {
                 const constant = try self.makeConstantU16(Elem.numberFloat(0), region);
-                self.markFallible(try self.push(.{ .match_merge_num = .{
+                _ = try self.push(.{ .match_merge_num = .{
                     .dst = self.layout.dead,
                     .src = reg,
                     .constant = constant,
                     .negate = count % 2 == 1,
-                } }, region));
+                } }, region);
                 switch (part) {
                     .bind, .placeholder => try self.emitLeftoverPart(part, self.layout.dead, region),
                     .sub => |set_id| try self.writeSubPattern(set_id, self.layout.dead, .parent, .bind, region),
