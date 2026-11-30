@@ -536,33 +536,6 @@ pub const Compiler = struct {
         }
     }
 
-    // Compile-time split of an eq_global pattern comparand. A plain value
-    // global compares directly (MatchCmp const). A zero-arity function
-    // global evaluates per match: emit its call, then a MatchEval that
-    // pops the result and compares it against the place register. Returns
-    // the failing semidet step for the caller to patch.
-    fn emitEqGlobalStep(self: *Compiler, module_id: Module.Id, name: Frontend.PathTable.Id, reg: u8, region: Region) Error!Ir.Index {
-        const global = self.resolveGlobal(module_id, name) orelse {
-            try self.printError(module_id, region, "undefined variable '{s}'", .{self.frontend.pathString(name)});
-            return Error.UndefinedVariable;
-        };
-        if (global.isDynType(.Function)) {
-            try self.requireZeroArity(module_id, global.asDyn().asFunction(), region);
-            try self.writeCallFunctionConstant(module_id, global, region);
-            return try self.ir().push(self.vm.allocator, .{ .match_test = .{
-                .op = .MatchEval,
-                .byte1 = reg,
-                .byte2 = 0,
-            } }, region);
-        }
-        const constant = try self.makeConstantU16(module_id, global, region);
-        return try self.ir().push(self.vm.allocator, .{ .match_cmp = .{
-            .reg = reg,
-            .kind = .constant,
-            .arg = constant,
-        } }, region);
-    }
-
     // Push a module global's value onto the value stack for a popping match
     // op (MatchClaimKey's search key, MatchRepeatValue's pattern). A plain
     // value global pushes its constant; a zero-arity function global
@@ -859,6 +832,21 @@ pub const Compiler = struct {
 
     fn emitCallFunctionConstant(self: *Compiler, idx: u24, region: Region) !void {
         _ = try self.ir().push(self.vm.allocator, .{ .call_function_constant = idx }, region);
+    }
+
+    fn printError(self: *Compiler, module_id: Module.Id, region: Region, comptime message: []const u8, args: anytype) !void {
+        const module = self.vm.getModule(module_id);
+
+        try self.writers.err.print("\nProgram Error: ", .{});
+        try self.writers.err.print(message, args);
+        try self.writers.err.print("\n\n", .{});
+
+        try self.writers.err.print("{s}:", .{module.name});
+        try region.printLineRelative(module.source, self.writers.err);
+        try self.writers.err.print(":\n", .{});
+
+        try module.highlight(region, self.writers.err);
+        try self.writers.err.print("\n", .{});
     }
 
     // ===================================================================
@@ -3096,6 +3084,33 @@ pub const Compiler = struct {
         }
     }
 
+    // Compile-time split of an eq_global pattern comparand. A plain value
+    // global compares directly (MatchCmp const). A zero-arity function
+    // global evaluates per match: emit its call, then a MatchEval that
+    // pops the result and compares it against the place register. Returns
+    // the failing semidet step for the caller to patch.
+    fn emitEqGlobalStep(self: *Compiler, module_id: Module.Id, name: Frontend.PathTable.Id, reg: u8, region: Region) Error!Ir.Index {
+        const global = self.resolveGlobal(module_id, name) orelse {
+            try self.printError(module_id, region, "undefined variable '{s}'", .{self.frontend.pathString(name)});
+            return Error.UndefinedVariable;
+        };
+        if (global.isDynType(.Function)) {
+            try self.requireZeroArity(module_id, global.asDyn().asFunction(), region);
+            try self.writeCallFunctionConstant(module_id, global, region);
+            return try self.ir().push(self.vm.allocator, .{ .match_test = .{
+                .op = .MatchEval,
+                .byte1 = reg,
+                .byte2 = 0,
+            } }, region);
+        }
+        const constant = try self.makeConstantU16(module_id, global, region);
+        return try self.ir().push(self.vm.allocator, .{ .match_cmp = .{
+            .reg = reg,
+            .kind = .constant,
+            .arg = constant,
+        } }, region);
+    }
+
     fn emitEqConstStep(
         self: *Compiler,
         module_id: Module.Id,
@@ -4490,20 +4505,5 @@ pub const Compiler = struct {
             .key => @panic("Internal Error: key place used before its has_key constraint"),
         }
         materialized[place] = true;
-    }
-
-    fn printError(self: *Compiler, module_id: Module.Id, region: Region, comptime message: []const u8, args: anytype) !void {
-        const module = self.vm.getModule(module_id);
-
-        try self.writers.err.print("\nProgram Error: ", .{});
-        try self.writers.err.print(message, args);
-        try self.writers.err.print("\n\n", .{});
-
-        try self.writers.err.print("{s}:", .{module.name});
-        try region.printLineRelative(module.source, self.writers.err);
-        try self.writers.err.print(":\n", .{});
-
-        try module.highlight(region, self.writers.err);
-        try self.writers.err.print("\n", .{});
     }
 };
