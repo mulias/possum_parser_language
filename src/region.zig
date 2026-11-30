@@ -2,7 +2,6 @@ const std = @import("std");
 const Writer = std.Io.Writer;
 const Tuple = std.meta.Tuple;
 
-
 pub const Region = struct {
     start: usize,
     end: usize,

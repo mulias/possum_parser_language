@@ -30,7 +30,7 @@ pub const Compiler = struct {
     vm: *VM,
     frontend: *Frontend,
     functions: ArrayList(*Elem.DynElem.Function) = .empty,
-    scopes: ArrayList(Scope) = .empty,
+    decl_nodes: ArrayList(DeclNode) = .empty,
     irs: ArrayList(Ir) = .empty,
     writers: Writers,
     printBytecode: bool = false,
@@ -67,7 +67,7 @@ pub const Compiler = struct {
     // The graph node is cached alongside the key so that identifier
     // resolution reads locals and dependencies through a field access rather
     // than a hash lookup on every identifier emitted.
-    const Scope = *Frontend.DependencyGraphNode;
+    const DeclNode = *Frontend.DependencyGraphNode;
 
     // How a parameterless declaration resolves: to an inlined value, to
     // another named declaration (an alias chain), or to a function with its
@@ -125,7 +125,7 @@ pub const Compiler = struct {
         self.classifying.deinit(self.vm.allocator);
         self.global_map.deinit(self.vm.allocator);
         self.functions.deinit(self.vm.allocator);
-        self.scopes.deinit(self.vm.allocator);
+        self.decl_nodes.deinit(self.vm.allocator);
         for (self.irs.items) |*function_ir| function_ir.deinit(self.vm.allocator);
         self.irs.deinit(self.vm.allocator);
     }
@@ -420,7 +420,7 @@ pub const Compiler = struct {
         const function = globalVal.asDyn().asFunction();
 
         try self.functions.append(self.vm.allocator, function);
-        try self.pushScope(node);
+        try self.pushDeclNode(node);
         try self.irs.append(self.vm.allocator, Ir{});
 
         const ast = self.goalAst(module_id);
@@ -433,15 +433,15 @@ pub const Compiler = struct {
         try self.finishFunctionIr(module_id);
 
         _ = self.functions.pop();
-        _ = self.scopes.pop();
+        _ = self.decl_nodes.pop();
     }
 
     // Function params get stack slots from the arguments pushed by the
     // caller. All other locals need a placeholder pushed at function entry so
     // that pattern bindings and closure captures can assign into their slots.
     fn pushLocalPlaceholders(self: *Compiler, module_id: Module.Id, param_count: usize, region: Region) !void {
-        const scope = self.currentScope();
-        const locals = scope.locals();
+        const decl_node = self.currentDeclNode();
+        const locals = decl_node.locals();
 
         if (locals.len <= param_count) {
             return;
@@ -732,7 +732,7 @@ pub const Compiler = struct {
 
     fn resolver(self: *const Compiler) NameResolver {
         return .{
-            .scope = self.currentScope(),
+            .scope = self.currentDeclNode(),
             .global_map = &self.global_map,
             .paths = &self.frontend.paths,
         };
@@ -756,12 +756,12 @@ pub const Compiler = struct {
         return self.resolver().resolveGlobal(module_id, name);
     }
 
-    fn currentScope(self: *const Compiler) Scope {
-        return self.scopes.items[self.scopes.items.len - 1];
+    fn currentDeclNode(self: *const Compiler) DeclNode {
+        return self.decl_nodes.items[self.decl_nodes.items.len - 1];
     }
 
-    fn pushScope(self: *Compiler, node: *DependencyGraphNode) !void {
-        try self.scopes.append(self.vm.allocator, node);
+    fn pushDeclNode(self: *Compiler, node: *DependencyGraphNode) !void {
+        try self.decl_nodes.append(self.vm.allocator, node);
     }
 
     fn addGlobal(self: *Compiler, module_id: Module.Id, name: Frontend.PathTable.Id, elem: Elem) !void {
@@ -920,7 +920,7 @@ pub const Compiler = struct {
         region: Region,
     ) !void {
         try self.functions.append(self.vm.allocator, function);
-        try self.pushScope(node);
+        try self.pushDeclNode(node);
         try self.irs.append(self.vm.allocator, Ir{});
 
         try self.pushLocalPlaceholders(module_id, function.arity, region);
@@ -933,7 +933,7 @@ pub const Compiler = struct {
         try self.finishFunctionIr(module_id);
 
         _ = self.functions.pop();
-        _ = self.scopes.pop();
+        _ = self.decl_nodes.pop();
     }
 
     // The register layout of one arm's match window: each place
