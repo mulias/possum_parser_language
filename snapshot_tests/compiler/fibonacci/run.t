@@ -98,19 +98,19 @@
   0004    | ParseLowerBoundedRange
   0005    | JumpIfFailure 5 -> 10
   0008    | BindLocal l0
-  0010    | TakeRight 10 -> 42
+  0010    | TakeRight 10 -> 41
   0013    | GetConstant 2: fib
   0015    | GetLocal l0
   0017    | CallFunction 1
-  0019    | JumpIfFailure 19 -> 42
-  0022    | MatchWindowEnter 2 fail->40
+  0019    | JumpIfFailure 19 -> 41
+  0022    | MatchWindowEnter 2 fail->39
   0026    | MatchScrutinee r0
   0028    | GetConstant 3: Fib
   0030    | GetLocalMove l0
   0032    | CallFunction 1
   0034    | MatchEval r0
-  0037    | Jump 37 -> 41
-  0040    | MatchFail
-  0041    | MatchWindowExit
-  0042    | End
+  0036    | Jump 36 -> 40
+  0039    | MatchFail
+  0040    | MatchWindowExit
+  0041    | End
   ========================================

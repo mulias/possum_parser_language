@@ -1312,7 +1312,7 @@ pub const OpCode = enum(u8) {
     fn matchEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const register = chunk.read(offset + 1);
         try writer.print("{s} r{}\n", .{ @tagName(self), register });
-        return offset + 3;
+        return offset + 2;
     }
 
     fn matchSubtractEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {

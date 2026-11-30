@@ -259,8 +259,8 @@
   0012    | CallFunction 2
   0014    | InsertAtIndex 1
   0016    | CallFunction 1
-  0018    | JumpIfFailure 18 -> 73
-  0021    | MatchWindowEnter 5 fail->71
+  0018    | JumpIfFailure 18 -> 72
+  0021    | MatchWindowEnter 5 fail->70
   0025    | MatchScrutinee r0
   0027    | MatchType r0 array
   0030    | MatchCount r0 ==3
@@ -272,12 +272,12 @@
   0051    | PushInteger 1
   0053    | CallFunction 2
   0055    | MatchEval r2
-  0058    | MatchElem r3 r0[2]
-  0063    | MatchCmp r3 == 3
-  0068    | Jump 68 -> 72
-  0071    | MatchFail
-  0072    | MatchWindowExit
-  0073    | End
+  0057    | MatchElem r3 r0[2]
+  0062    | MatchCmp r3 == 3
+  0067    | Jump 67 -> 71
+  0070    | MatchFail
+  0071    | MatchWindowExit
+  0072    | End
   ========================================
 
   $ possum -p 'const([1,2]) -> ([1] + [2])' -i ''
@@ -1209,19 +1209,19 @@ compares against the scrutinee.
   0014    | PushInteger 4
   0016    | JumpIfFailure 16 -> 21
   0019    | BindLocal l1
-  0021    | TakeRight 21 -> 48
+  0021    | TakeRight 21 -> 47
   0024    | PushInteger 7
-  0026    | JumpIfFailure 26 -> 48
-  0029    | MatchWindowEnter 2 fail->46
+  0026    | JumpIfFailure 26 -> 47
+  0029    | MatchWindowEnter 2 fail->45
   0033    | MatchScrutinee r0
   0035    | GetLocalMove l0
   0037    | GetLocalMove l1
   0039    | Merge
   0040    | MatchEval r0
-  0043    | Jump 43 -> 47
-  0046    | MatchFail
-  0047    | MatchWindowExit
-  0048    | End
+  0042    | Jump 42 -> 46
+  0045    | MatchFail
+  0046    | MatchWindowExit
+  0047    | End
   ========================================
 
 An untyped merge with an interior solvable splits the known parts around
@@ -4084,17 +4084,17 @@ matches it in a child window.
   6 -> Double(1 + 2)
   ========================================
   0000    | ParseNumberStringChar 6
-  0002    | JumpIfFailure 2 -> 25
-  0005    | MatchWindowEnter 2 fail->23
+  0002    | JumpIfFailure 2 -> 24
+  0005    | MatchWindowEnter 2 fail->22
   0009    | MatchScrutinee r0
   0011    | GetConstant 0: Double
   0013    | PushInteger 3
   0015    | CallFunction 1
   0017    | MatchEval r0
-  0020    | Jump 20 -> 24
-  0023    | MatchFail
-  0024    | MatchWindowExit
-  0025    | End
+  0019    | Jump 19 -> 23
+  0022    | MatchFail
+  0023    | MatchWindowExit
+  0024    | End
   ========================================
 
   $ possum -p '_Inc(N) = N + 1 ; 6 -> _Inc(5)' -i '6'
@@ -4113,17 +4113,17 @@ matches it in a child window.
   6 -> _Inc(5)
   ========================================
   0000    | ParseNumberStringChar 6
-  0002    | JumpIfFailure 2 -> 25
-  0005    | MatchWindowEnter 2 fail->23
+  0002    | JumpIfFailure 2 -> 24
+  0005    | MatchWindowEnter 2 fail->22
   0009    | MatchScrutinee r0
   0011    | GetConstant 0: _Inc
   0013    | PushInteger 5
   0015    | CallFunction 1
   0017    | MatchEval r0
-  0020    | Jump 20 -> 24
-  0023    | MatchFail
-  0024    | MatchWindowExit
-  0025    | End
+  0019    | Jump 19 -> 23
+  0022    | MatchFail
+  0023    | MatchWindowExit
+  0024    | End
   ========================================
 
   $ possum -p 'Double(F, N) = F(N) + F(N) ; Inc(N) = N + 1 ; ("" $ 4) -> Double(Inc, 1)' -i ''
@@ -4156,18 +4156,18 @@ matches it in a child window.
   ("" $ 4) -> Double(Inc, 1)
   ========================================
   0000    | PushInteger 4
-  0002    | JumpIfFailure 2 -> 27
-  0005    | MatchWindowEnter 2 fail->25
+  0002    | JumpIfFailure 2 -> 26
+  0005    | MatchWindowEnter 2 fail->24
   0009    | MatchScrutinee r0
   0011    | GetConstant 0: Double
   0013    | GetConstant 1: Inc
   0015    | PushInteger 1
   0017    | CallFunction 2
   0019    | MatchEval r0
-  0022    | Jump 22 -> 26
-  0025    | MatchFail
-  0026    | MatchWindowExit
-  0027    | End
+  0021    | Jump 21 -> 25
+  0024    | MatchFail
+  0025    | MatchWindowExit
+  0026    | End
   ========================================
 
   $ possum -p '"-3" -> "%(-(1..5))"' -i '-3'
@@ -4270,8 +4270,8 @@ matches it in a child window.
   ========================================
   0000    | PushVar N
   0002    | GetConstant 0: [1, 2]
-  0004    | JumpIfFailure 4 -> 47
-  0007    | MatchWindowEnter 4 fail->45
+  0004    | JumpIfFailure 4 -> 46
+  0007    | MatchWindowEnter 4 fail->44
   0011    | MatchScrutinee r0
   0013    | MatchType r0 array
   0016    | MatchCount r0 ==2
@@ -4282,10 +4282,10 @@ matches it in a child window.
   0035    | GetLocalMove l0
   0037    | CallFunction 1
   0039    | MatchEval r2
-  0042    | Jump 42 -> 46
-  0045    | MatchFail
-  0046    | MatchWindowExit
-  0047    | End
+  0041    | Jump 41 -> 45
+  0044    | MatchFail
+  0045    | MatchWindowExit
+  0046    | End
   ========================================
 
   $ possum -p 'Inc(A) = A + 1 ; "" $ [2, 1] -> [Inc(N), N]' -i ''
@@ -4305,8 +4305,8 @@ matches it in a child window.
   ========================================
   0000    | PushVar N
   0002    | GetConstant 0: [2, 1]
-  0004    | JumpIfFailure 4 -> 47
-  0007    | MatchWindowEnter 4 fail->45
+  0004    | JumpIfFailure 4 -> 46
+  0007    | MatchWindowEnter 4 fail->44
   0011    | MatchScrutinee r0
   0013    | MatchType r0 array
   0016    | MatchCount r0 ==2
@@ -4317,10 +4317,10 @@ matches it in a child window.
   0035    | GetLocalMove l0
   0037    | CallFunction 1
   0039    | MatchEval r1
-  0042    | Jump 42 -> 46
-  0045    | MatchFail
-  0046    | MatchWindowExit
-  0047    | End
+  0041    | Jump 41 -> 45
+  0044    | MatchFail
+  0045    | MatchWindowExit
+  0046    | End
   ========================================
 
   $ possum -p 'Inc(A) = A + 1 ; 3 -> Inc(Inc(1))' -i '3'
@@ -4339,8 +4339,8 @@ matches it in a child window.
   3 -> Inc(Inc(1))
   ========================================
   0000    | ParseNumberStringChar 3
-  0002    | JumpIfFailure 2 -> 29
-  0005    | MatchWindowEnter 2 fail->27
+  0002    | JumpIfFailure 2 -> 28
+  0005    | MatchWindowEnter 2 fail->26
   0009    | MatchScrutinee r0
   0011    | GetConstant 0: Inc
   0013    | GetConstant 0: Inc
@@ -4348,10 +4348,10 @@ matches it in a child window.
   0017    | CallFunction 1
   0019    | CallFunction 1
   0021    | MatchEval r0
-  0024    | Jump 24 -> 28
-  0027    | MatchFail
-  0028    | MatchWindowExit
-  0029    | End
+  0023    | Jump 23 -> 27
+  0026    | MatchFail
+  0027    | MatchWindowExit
+  0028    | End
   ========================================
 
   $ possum -p 'Inc(A) = A + 1 ; "" $ [1, 3] -> [N, Inc(N + 1)]' -i ''
@@ -4371,8 +4371,8 @@ matches it in a child window.
   ========================================
   0000    | PushVar N
   0002    | GetConstant 0: [1, 3]
-  0004    | JumpIfFailure 4 -> 53
-  0007    | MatchWindowEnter 4 fail->51
+  0004    | JumpIfFailure 4 -> 52
+  0007    | MatchWindowEnter 4 fail->50
   0011    | MatchScrutinee r0
   0013    | MatchType r0 array
   0016    | MatchCount r0 ==2
@@ -4386,10 +4386,10 @@ matches it in a child window.
   0042    | Merge
   0043    | CallFunction 1
   0045    | MatchEval r2
-  0048    | Jump 48 -> 52
-  0051    | MatchFail
-  0052    | MatchWindowExit
-  0053    | End
+  0047    | Jump 47 -> 51
+  0050    | MatchFail
+  0051    | MatchWindowExit
+  0052    | End
   ========================================
 
   $ possum -p '"" $ {"pt": [3, 4]} -> {K: [X, Y]} $ [K, X, Y]' -i ''
@@ -4458,8 +4458,8 @@ matches it in a child window.
   ("" $ [1, -2, 3]) -> [1, -Inc(1), 3]
   ========================================
   0000    | GetConstant 0: [1, -2, 3]
-  0002    | JumpIfFailure 2 -> 58
-  0005    | MatchWindowEnter 5 fail->56
+  0002    | JumpIfFailure 2 -> 57
+  0005    | MatchWindowEnter 5 fail->55
   0009    | MatchScrutinee r0
   0011    | MatchType r0 array
   0014    | MatchCount r0 ==3
@@ -4471,12 +4471,12 @@ matches it in a child window.
   0037    | CallFunction 1
   0039    | NegateNumber
   0040    | MatchEval r2
-  0043    | MatchElem r3 r0[2]
-  0048    | MatchCmp r3 == 3
-  0053    | Jump 53 -> 57
-  0056    | MatchFail
-  0057    | MatchWindowExit
-  0058    | End
+  0042    | MatchElem r3 r0[2]
+  0047    | MatchCmp r3 == 3
+  0052    | Jump 52 -> 56
+  0055    | MatchFail
+  0056    | MatchWindowExit
+  0057    | End
   ========================================
 
   $ possum -p 'Check(Y) = [1, -2, 3] -> [1, -Y, 3] ; "" $ Check(2)' -i ''
@@ -4485,8 +4485,8 @@ matches it in a child window.
   Check(Y) = [1, -2, 3] -> [1, -Y, 3]
   ========================================
   0000    | GetConstant 0: [1, -2, 3]
-  0002    | JumpIfFailure 2 -> 54
-  0005    | MatchWindowEnter 5 fail->52
+  0002    | JumpIfFailure 2 -> 53
+  0005    | MatchWindowEnter 5 fail->51
   0009    | MatchScrutinee r0
   0011    | MatchType r0 array
   0014    | MatchCount r0 ==3
@@ -4496,12 +4496,12 @@ matches it in a child window.
   0033    | GetLocalMove l0
   0035    | NegateNumber
   0036    | MatchEval r2
-  0039    | MatchElem r3 r0[2]
-  0044    | MatchCmp r3 == 3
-  0049    | Jump 49 -> 53
-  0052    | MatchFail
-  0053    | MatchWindowExit
-  0054    | End
+  0038    | MatchElem r3 r0[2]
+  0043    | MatchCmp r3 == 3
+  0048    | Jump 48 -> 52
+  0051    | MatchFail
+  0052    | MatchWindowExit
+  0053    | End
   ========================================
   
   ================2:@main=================
@@ -4750,8 +4750,8 @@ matches it in a child window.
   "" $ [1,1,1,1,1,1] -> (I([1]) * I(2) * I(3))
   ========================================
   0000    | GetConstant 0: [1, 1, 1, 1, 1, 1]
-  0002    | JumpIfFailure 2 -> 41
-  0005    | MatchWindowEnter 3 fail->39
+  0002    | JumpIfFailure 2 -> 40
+  0005    | MatchWindowEnter 3 fail->38
   0009    | MatchScrutinee r0
   0011    | GetConstant 1: I
   0013    | GetConstant 2: [1]
@@ -4765,10 +4765,10 @@ matches it in a child window.
   0030    | CallFunction 1
   0032    | RepeatValue
   0033    | MatchEval r2
-  0036    | Jump 36 -> 40
-  0039    | MatchFail
-  0040    | MatchWindowExit
-  0041    | End
+  0035    | Jump 35 -> 39
+  0038    | MatchFail
+  0039    | MatchWindowExit
+  0040    | End
   ========================================
 
   $ possum -p '"" $ [1,1,1,1,1,1] -> ((([1] * 2) * N) * 3) $ N' -i ''
