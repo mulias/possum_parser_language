@@ -42,22 +42,6 @@ pub const Compiler = struct {
     // instead of recursing.
     classifying: AutoHashMap(GlobalKey, void) = .{},
     main: ?*Elem.DynElem.Function = null,
-    // The search-key claim layout for the match arm currently being
-    // stepped. Each object place that a search pair matches against gets a
-    // claim array register holding the keys already taken (seeded with the
-    // place's const keys); ensureGoalPlace reads it to exclude those keys
-    // from a members_rest.
-    arm_search_groups: []ClaimGroup = &.{},
-    // The claim array register of each object place matched by a
-    // claim_members (object-merge repeat) in the arm currently being
-    // stepped. ensureGoalPlace reads it to build the members_rest from the
-    // members the repeat did not claim.
-    arm_claim_members: []ClaimGroup = &.{},
-
-    const ClaimGroup = struct {
-        src: Ast.PlaceId,
-        reg: u8,
-    };
 
     const ConstantMapKey = struct {
         module_id: u32,
@@ -955,7 +939,7 @@ pub const Compiler = struct {
         // Always positioned, but counted in width only when an
         // object_search repeat, a claim_members merge, or an object merge
         // needs it.
-        object_claim: ClaimRegs,
+        object_claim: PatternScope.ClaimRegs,
         width: u8,
     };
 
@@ -1920,7 +1904,7 @@ pub const Compiler = struct {
 
     fn writeGoalCountDestructure(self: *Compiler, module_id: Module.Id, ast: *const Ast, set_id: Ast.SetId, region: Region) Error!void {
         const set = &ast.constraint_sets.items[set_id];
-        try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, .input, region);
+        try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, region);
     }
 
     // A typed solve_merge whose parts are all values — yet with no
@@ -1982,24 +1966,161 @@ pub const Compiler = struct {
         // rendering.
         const region = arm.region;
 
-        try self.writeMatchSteps(module_id, ast, match.places.items, arm.constraints.items, .input, region);
+        try self.writeMatchSteps(module_id, ast, match.places.items, arm.constraints.items, region);
+    }
+
+    // Emit inline match steps for a root pattern, whose scrutinee is the
+    // value-stack top.
+    fn writeMatchSteps(
+        self: *Compiler,
+        module_id: Module.Id,
+        ast: *const Ast,
+        places: []const Ast.PlaceDef,
+        constraints: []const Ast.Constraint,
+        region: Region,
+    ) Error!void {
+        if (PatternScope.plainBindSlot(places, constraints)) |slot| {
+            const skipJump = try self.emitJump(.JumpIfFailure, region);
+            try self.emitUnaryOp(.BindLocal, slot, region);
+            self.patchJump(skipJump);
+            return;
+        }
+        var scope = try PatternScope.init(self, module_id, ast, places, constraints, .bind, null, region);
+        defer scope.deinit();
+        try scope.write(.input, region);
+    }
+};
+
+// One pattern compiled against one value: its places and constraints, the
+// registers of the runtime window it opens, and the state its steps share.
+// A nested pattern gets its own scope, which fails to its parent's.
+const PatternScope = struct {
+    compiler: *Compiler,
+    module_id: Module.Id,
+    ast: *const Ast,
+    places: []const Ast.PlaceDef,
+    constraints: []const Ast.Constraint,
+    layout: Compiler.WindowLayout,
+    materialized: []bool,
+    // One search group per searched place, in first-search order, each
+    // with its claim array register. Pairs probe and grow the claim array
+    // and ensurePlace reads it to exclude claimed keys from a members_rest.
+    search_groups: []ClaimGroup,
+    // The claim array register of each object-merge repeat (claim_members),
+    // so a members_rest on the same place subtracts the claim array
+    // (MatchClaimRest) rather than the has_key/search-register sources
+    // (MatchObjectRest).
+    claim_groups: []ClaimGroup,
+    // In compare mode a bind reuses an already-bound local as a test
+    // (repeat chunks after the first must agree with the first).
+    bind_mode: BindMode,
+    parent: ?*PatternScope,
+    // Set by each semidet step (and each child scope that cascades
+    // failure here) through markFallible. A fallible scope needs a shared
+    // fail block, which the MatchWindowEnter fail target points at; every
+    // step fails to the window's fail_ip at runtime, not a per-op target.
+    fallible: bool = false,
+
+    const Error = Compiler.Error;
+
+    const ClaimGroup = struct {
+        src: Ast.PlaceId,
+        reg: u8,
+    };
+
+    fn init(
+        compiler: *Compiler,
+        module_id: Module.Id,
+        ast: *const Ast,
+        places: []const Ast.PlaceDef,
+        constraints: []const Ast.Constraint,
+        bind_mode: BindMode,
+        parent: ?*PatternScope,
+        region: Region,
+    ) Error!PatternScope {
+        const allocator = compiler.vm.allocator;
+        // Match scratch is addressed relative to the per-match window.
+        const layout = Compiler.windowLayout(places, constraints) catch |err| switch (err) {
+            error.UnsupportedPattern => return compiler.rejectUnsupported(module_id, constraints, region),
+            error.PatternTooLarge => {
+                try compiler.printError(module_id, region, "Pattern too large to compile.", .{});
+                return Error.MaxFunctionLocals;
+            },
+        };
+
+        const materialized = try allocator.alloc(bool, places.len);
+        errdefer allocator.free(materialized);
+        @memset(materialized, false);
+
+        var search_groups = ArrayList(ClaimGroup).empty;
+        errdefer search_groups.deinit(allocator);
+        for (constraints) |constraint| switch (constraint.kind) {
+            .search_key => |c| {
+                if (findClaimGroup(search_groups.items, c.place) == null) {
+                    try search_groups.append(allocator, .{ .src = c.place, .reg = layout.search_claims + @as(u8, @intCast(search_groups.items.len)) });
+                }
+            },
+            else => {},
+        };
+
+        var claim_groups = ArrayList(ClaimGroup).empty;
+        errdefer claim_groups.deinit(allocator);
+        for (constraints) |constraint| switch (constraint.kind) {
+            .claim_members => |c| try claim_groups.append(allocator, .{ .src = c.place, .reg = layout.object_claim.claim }),
+            else => {},
+        };
+
+        const owned_claim_groups = try claim_groups.toOwnedSlice(allocator);
+        errdefer allocator.free(owned_claim_groups);
+        return .{
+            .compiler = compiler,
+            .module_id = module_id,
+            .ast = ast,
+            .places = places,
+            .constraints = constraints,
+            .layout = layout,
+            .materialized = materialized,
+            .search_groups = try search_groups.toOwnedSlice(allocator),
+            .claim_groups = owned_claim_groups,
+            .bind_mode = bind_mode,
+            .parent = parent,
+        };
+    }
+
+    fn deinit(self: *PatternScope) void {
+        const allocator = self.compiler.vm.allocator;
+        allocator.free(self.materialized);
+        allocator.free(self.search_groups);
+        allocator.free(self.claim_groups);
+    }
+
+    fn push(self: *PatternScope, operand: Ir.Operand, region: Region) Error!Ir.Index {
+        return self.compiler.ir().push(self.compiler.vm.allocator, operand, region);
+    }
+
+    // Match the value in src_reg against a nested pattern in its own scope.
+    fn writeSubPattern(self: *PatternScope, set_id: Ast.SetId, src_reg: u8, on_fail: SubFail, bind_mode: BindMode, region: Region) Error!void {
+        const set = &self.ast.constraint_sets.items[set_id];
+        var child = try PatternScope.init(self.compiler, self.module_id, self.ast, set.places.items, set.constraints.items, bind_mode, self, region);
+        defer child.deinit();
+        try child.write(.{ .sub = .{ .src_reg = src_reg, .on_fail = on_fail } }, region);
     }
 
     // A pattern constant folded for step comparison: numbers fold to
     // floats the way the can plan lowering folds them.
-    fn goalPatternConstElem(self: *Compiler, ast: *const Ast, id: Ast.NodeId) Error!Elem {
-        return switch (ast.goals.items[id].node) {
-            .string => |s| Elem.string(try self.vm.strings.insert(s)),
+    fn goalPatternConstElem(self: *PatternScope, id: Ast.NodeId) Error!Elem {
+        return switch (self.ast.goals.items[id].node) {
+            .string => |s| Elem.string(try self.compiler.vm.strings.insert(s)),
             .number_float => |f| Elem.numberFloat(f),
             .number_string => |ns| blk: {
-                const elem = try self.numberStringNodeToElem(ns.number, ns.negated);
-                break :blk elem.asNumberString().toNumberFloat(self.vm.strings);
+                const elem = try self.compiler.numberStringNodeToElem(ns.number, ns.negated);
+                break :blk elem.asNumberString().toNumberFloat(self.compiler.vm.strings);
             },
             .true => Elem.boolean(true),
             .false => Elem.boolean(false),
             .null => Elem.nullConst,
             .neg => |inner| blk: {
-                const folded = try self.goalPatternConstElem(ast, inner);
+                const folded = try self.goalPatternConstElem(inner);
                 break :blk folded.negateNumber() catch return Error.NegatedNonNumber;
             },
             // Every caller checks constPatternNode or constNumberNode first.
@@ -2014,9 +2135,7 @@ pub const Compiler = struct {
     // bound is reported through `eval_out` (its descriptor stays `.none`),
     // though repeat ranges assert no evaluable bounds occur.
     fn rangeDescriptor(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         limit: Ast.Limit,
         region: Region,
         eval_out: *?Ast.NodeId,
@@ -2026,21 +2145,21 @@ pub const Compiler = struct {
             .bind => |ls| return .{ .kind = @intFromEnum(RangeLimitKind.bind), .arg = ls.slot },
             .read => |ls| return .{ .kind = @intFromEnum(RangeLimitKind.read), .arg = ls.slot },
             .global => |name| {
-                const global = self.resolveGlobal(module_id, name) orelse {
-                    try self.printError(module_id, region, "undefined variable '{s}'", .{self.frontend.pathString(name)});
+                const global = self.compiler.resolveGlobal(self.module_id, name) orelse {
+                    try self.compiler.printError(self.module_id, region, "undefined variable '{s}'", .{self.compiler.frontend.pathString(name)});
                     return Error.UndefinedVariable;
                 };
                 if (global.isDynType(.Function)) {
-                    try self.requireZeroArity(module_id, global.asDyn().asFunction(), region);
+                    try self.compiler.requireZeroArity(self.module_id, global.asDyn().asFunction(), region);
                 }
-                const constant = try self.makeConstantU16(module_id, global, region);
+                const constant = try self.makeConstantU16(global, region);
                 return .{ .kind = @intFromEnum(RangeLimitKind.global), .arg = constant };
             },
             // Rejected by repeatRangeLimitSupported.
             .local, .solve => unreachable,
             .expr => |id| {
-                if (ast.constPatternNode(id)) {
-                    const constant = try self.rangeBoundConstant(module_id, ast, id, region);
+                if (self.ast.constPatternNode(id)) {
+                    const constant = try self.rangeBoundConstant(id, region);
                     return .{ .kind = @intFromEnum(RangeLimitKind.const_elem), .arg = constant };
                 }
                 eval_out.* = id;
@@ -2049,10 +2168,10 @@ pub const Compiler = struct {
         }
     }
 
-    fn makeConstantU16(self: *Compiler, module_id: Module.Id, elem: Elem, region: Region) Error!u16 {
-        const idx = try self.makeConstant(module_id, elem);
+    fn makeConstantU16(self: *PatternScope, elem: Elem, region: Region) Error!u16 {
+        const idx = try self.compiler.makeConstant(self.module_id, elem);
         if (idx > std.math.maxInt(u16)) {
-            try self.printError(module_id, region, "Too many constants for match step.", .{});
+            try self.compiler.printError(self.module_id, region, "Too many constants for match step.", .{});
             return Error.TooManyConstants;
         }
         return @intCast(idx);
@@ -2060,13 +2179,13 @@ pub const Compiler = struct {
 
     // The constant index of a constant range limit expression, which must
     // be an integer or codepoint.
-    fn rangeBoundConstant(self: *Compiler, module_id: Module.Id, ast: *const Ast, id: Ast.NodeId, region: Region) Error!u16 {
-        const elem = try self.goalPatternConstElem(ast, id);
-        if (!elem.isRangeBound(self.vm.*)) {
-            try self.printError(module_id, region, "Range bound must be an integer or codepoint", .{});
+    fn rangeBoundConstant(self: *PatternScope, id: Ast.NodeId, region: Region) Error!u16 {
+        const elem = try self.goalPatternConstElem(id);
+        if (!elem.isRangeBound(self.compiler.vm.*)) {
+            try self.compiler.printError(self.module_id, region, "Range bound must be an integer or codepoint", .{});
             return Error.InvalidAst;
         }
-        return self.makeConstantU16(module_id, elem, region);
+        return self.makeConstantU16(elem, region);
     }
 
     // How a match's window slot 0 is loaded and where a mismatch goes.
@@ -2086,28 +2205,26 @@ pub const Compiler = struct {
         src_reg: u8,
         // Where a mismatch goes after the window closes.
         on_fail: SubFail,
-        // Whether the sub-pattern's binds bind fresh or compare against
-        // already-bound locals (repeat chunks after the first).
-        bind_mode: BindMode = .bind,
     };
 
     const SubFail = union(enum) {
         // Exit the window and loop back to a search's retry point to try
         // the next candidate.
         retry: Ir.Index,
-        // Exit the window and cascade failure to the enclosing window via
-        // MatchRefail, marking the parent's flag so the parent window is
-        // emitted as fallible.
-        arm: *bool,
+        // Exit the window and cascade failure to the parent scope's window
+        // via MatchRefail, which marks the parent fallible.
+        parent,
     };
 
+    // Whether a scope's binds bind fresh or compare against already-bound
+    // locals (repeat chunks after the first).
     const BindMode = enum { bind, compare };
 
-    // Record that the window has a failure path through the step at index,
+    // Record that the scope has a failure path through the step at index,
     // which must fail to the window.
-    fn markFallible(self: *Compiler, fallible: *bool, index: Ir.Index) void {
-        std.debug.assert(Ir.operandOp(self.ir().instructions.items[index].operand).failsToWindow());
-        fallible.* = true;
+    fn markFallible(self: *PatternScope, index: Ir.Index) void {
+        std.debug.assert(Ir.operandOp(self.compiler.ir().instructions.items[index].operand).failsToWindow());
+        self.fallible = true;
     }
 
     fn placeReg(place: Ast.PlaceId) u8 {
@@ -2129,63 +2246,15 @@ pub const Compiler = struct {
     // constraints against their places. Keyed on (places, constraints) so
     // the same code emits a root arm (match.places / arm.constraints) or a
     // nested sub-pattern's ConstraintSet.
-    fn writeMatchSteps(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
-        places: []const Ast.PlaceDef,
-        constraints: []const Ast.Constraint,
-        scrutinee: StepScrutinee,
-        region: Region,
-    ) Error!void {
-        const allocator = self.vm.allocator;
-        if (scrutinee == .input) {
-            if (plainBindSlot(places, constraints)) |slot| {
-                const skipJump = try self.emitJump(.JumpIfFailure, region);
-                try self.emitUnaryOp(.BindLocal, slot, region);
-                self.patchJump(skipJump);
-                return;
-            }
-        }
-        // Match scratch is addressed relative to the per-match window.
-        const layout = windowLayout(places, constraints) catch |err| switch (err) {
-            error.UnsupportedPattern => return self.rejectUnsupported(module_id, constraints, region),
-            error.PatternTooLarge => {
-                try self.printError(module_id, region, "Pattern too large to compile.", .{});
-                return Error.MaxFunctionLocals;
-            },
-        };
-        const dead_reg = layout.dead;
-
-        const materialized = try allocator.alloc(bool, places.len);
-        defer allocator.free(materialized);
-        @memset(materialized, false);
-
-        // One search group per searched place, in first-search order, each
-        // with its claim array register.
-        var search_groups = ArrayList(ClaimGroup).empty;
-        defer search_groups.deinit(allocator);
-        for (constraints) |constraint| switch (constraint.kind) {
-            .search_key => |c| {
-                if (findClaimGroup(search_groups.items, c.place) == null) {
-                    try search_groups.append(allocator, .{ .src = c.place, .reg = layout.search_claims + @as(u8, @intCast(search_groups.items.len)) });
-                }
-            },
-            else => {},
-        };
+    fn write(self: *PatternScope, scrutinee: StepScrutinee, region: Region) Error!void {
+        const ast = self.ast;
+        const layout = self.layout;
         const key_reg = layout.search_key;
         const value_reg = layout.search_value;
         const cursor_reg = layout.search_cursor;
         const repeat_reg = layout.repeat;
         const repeat_base_reg = repeat_reg + 1;
         const repeat_chunk_reg = repeat_reg + 2;
-        // Save/restore rather than clear: a nested sub-pattern's
-        // writeMatchSteps runs mid-emission of the parent, whose later rest
-        // ops still need the parent's groups.
-        const prev_search_groups = self.arm_search_groups;
-        self.arm_search_groups = search_groups.items;
-        defer self.arm_search_groups = prev_search_groups;
-
         const span_front = layout.span;
         const span_end = span_front + 1;
         const span_rest = span_front + 2;
@@ -2193,35 +2262,12 @@ pub const Compiler = struct {
         const os_regs = layout.object_claim;
         const os_claim = os_regs.claim;
 
-        // Record the claim array register of each object-merge repeat so a
-        // members_rest on the same place subtracts the claim array
-        // (MatchClaimRest) rather than the has_key/search-register sources
-        // (MatchObjectRest). Save/restore across nested writeMatchSteps, as
-        // for arm_search_groups.
-        var claim_groups = ArrayList(ClaimGroup).empty;
-        defer claim_groups.deinit(allocator);
-        for (constraints) |constraint| switch (constraint.kind) {
-            .claim_members => |c| try claim_groups.append(allocator, .{ .src = c.place, .reg = os_claim }),
-            else => {},
-        };
-        const prev_claim_members = self.arm_claim_members;
-        self.arm_claim_members = claim_groups.items;
-        defer self.arm_claim_members = prev_claim_members;
-
-        // Set by each semidet step (and each child window that cascades
-        // failure here) through markFallible. A fallible window needs a
-        // shared fail block, which the MatchWindowEnter fail target points
-        // at; every step fails to the window's fail_ip at runtime, not a
-        // per-op target.
-        var is_fallible = false;
-        const fallible = &is_fallible;
-
         // An already-failed scrutinee skips the steps and stays the result.
         // Only a root arm sees the
         // value-stack input; a nested sub-pattern's scrutinee is a member
         // register that a prior test already accepted.
         const skipJump: ?Ir.Index = switch (scrutinee) {
-            .input => try self.emitJump(.JumpIfFailure, region),
+            .input => try self.compiler.emitJump(.JumpIfFailure, region),
             .sub => null,
         };
 
@@ -2229,81 +2275,74 @@ pub const Compiler = struct {
         // arm's skip path jumps past the whole match, so no window is open
         // there; success and failure both converge on the MatchWindowExit
         // emitted after the steps.
-        const enter_idx = try self.ir().push(allocator, .{ .w_enter = .{
+        const enter_idx = try self.push(.{ .w_enter = .{
             .op = .MatchWindowEnter,
             .width = layout.width,
             .target = Ir.unpatched_jump,
         } }, region);
 
         switch (scrutinee) {
-            .input => try self.emitUnaryOp(.MatchScrutinee, placeReg(0), region),
-            .sub => |s| _ = try self.ir().push(allocator, .{ .match_bytes = .{
+            .input => try self.compiler.emitUnaryOp(.MatchScrutinee, placeReg(0), region),
+            .sub => |s| _ = try self.push(.{ .match_bytes = .{
                 .op = .MatchSubScrutinee,
                 .byte1 = placeReg(0),
                 .byte2 = s.src_reg,
             } }, region),
         }
-        materialized[0] = true;
+        self.materialized[0] = true;
 
         // Seed each search group's claim array with its place's const keys
         // before the steps run: pairs probe and grow it (MatchClaimKey /
         // MatchClaimScan + MatchClaimAdd) and a members_rest subtracts it.
-        for (search_groups.items) |group| {
-            const seed_constant = try self.hasKeyListConstant(module_id, constraints, group.src, region);
-            _ = try self.ir().push(allocator, .{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = group.reg, .byte2 = 0, .constant = seed_constant } }, region);
+        for (self.search_groups) |group| {
+            const seed_constant = try self.hasKeyListConstant(group.src, region);
+            _ = try self.push(.{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = group.reg, .byte2 = 0, .constant = seed_constant } }, region);
         }
 
-        // In compare mode a bind reuses an already-bound local as a test
-        // (repeat chunks after the first must agree with the first).
-        const bind_mode: BindMode = switch (scrutinee) {
-            .input => .bind,
-            .sub => |s| s.bind_mode,
-        };
-
-        for (constraints) |constraint| {
+        for (self.constraints) |constraint| {
             const lowering = constraint.lowering;
             switch (lowering) {
                 .unclassified => unreachable,
-                .unsupported => return self.rejectUnsupported(module_id, constraints, region),
+                .unsupported => return self.compiler.rejectUnsupported(self.module_id, self.constraints, region),
                 else => {},
             }
             const step_region = constraint.region;
             switch (constraint.kind) {
                 .is_type => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
+                    try self.ensurePlace(c.place, step_region);
                     const ty: u8 = switch (c.ty) {
                         .array => 0,
                         .object => 1,
                         .string => 2,
                         else => unreachable,
                     };
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+                    self.markFallible(try self.push(.{ .match_test = .{
                         .op = .MatchType,
                         .byte1 = placeReg(c.place),
                         .byte2 = ty,
                     } }, step_region));
                 },
                 .len_eq => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_count = .{
+                    try self.ensurePlace(c.place, step_region);
+                    self.markFallible(try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.len),
                         .mode = 0,
                     } }, step_region));
                 },
                 .len_min => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_count = .{
+                    try self.ensurePlace(c.place, step_region);
+                    self.markFallible(try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.len),
                         .mode = 1,
                     } }, step_region));
                 },
                 .str_prefix => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
-                    const sid = try self.vm.strings.insert(c.literal);
-                    const constant = try self.makeConstantU16(module_id, Elem.string(sid), step_region);
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_const = .{
+                    try self.ensurePlace(c.place, step_region);
+                    const sid = try self.compiler.vm.strings.insert(c.literal);
+                    const constant = try self.makeConstantU16(Elem.string(sid), step_region);
+                    self.markFallible(try self.push(.{ .match_const = .{
                         .op = .MatchStrEnd,
                         .byte1 = placeReg(c.place),
                         .byte2 = 0,
@@ -2311,10 +2350,10 @@ pub const Compiler = struct {
                     } }, step_region));
                 },
                 .str_suffix => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
-                    const sid = try self.vm.strings.insert(c.literal);
-                    const constant = try self.makeConstantU16(module_id, Elem.string(sid), step_region);
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_const = .{
+                    try self.ensurePlace(c.place, step_region);
+                    const sid = try self.compiler.vm.strings.insert(c.literal);
+                    const constant = try self.makeConstantU16(Elem.string(sid), step_region);
+                    self.markFallible(try self.push(.{ .match_const = .{
                         .op = .MatchStrEnd,
                         .byte1 = placeReg(c.place),
                         .byte2 = 1,
@@ -2322,34 +2361,34 @@ pub const Compiler = struct {
                     } }, step_region));
                 },
                 .keys_exact => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_count = .{
+                    try self.ensurePlace(c.place, step_region);
+                    self.markFallible(try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.count),
                         .mode = 0,
                     } }, step_region));
                 },
                 .keys_min => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_count = .{
+                    try self.ensurePlace(c.place, step_region);
+                    self.markFallible(try self.push(.{ .match_count = .{
                         .reg = placeReg(c.place),
                         .n = @intCast(c.count),
                         .mode = 1,
                     } }, step_region));
                 },
                 .has_key => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
-                    const sid = try self.vm.strings.insert(self.frontend.strings.get(c.sid));
-                    const constant = try self.makeConstantU16(module_id, Elem.string(sid), step_region);
-                    var dst = dead_reg;
-                    for (places, 0..) |def, i| switch (def) {
+                    try self.ensurePlace(c.place, step_region);
+                    const sid = try self.compiler.vm.strings.insert(self.compiler.frontend.strings.get(c.sid));
+                    const constant = try self.makeConstantU16(Elem.string(sid), step_region);
+                    var dst = self.layout.dead;
+                    for (self.places, 0..) |def, i| switch (def) {
                         .key => |k| if (k.src == c.place and k.sid == c.sid) {
                             dst = placeReg(@intCast(i));
-                            materialized[i] = true;
+                            self.materialized[i] = true;
                         },
                         else => {},
                     };
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_const = .{
+                    self.markFallible(try self.push(.{ .match_const = .{
                         .op = .MatchKey,
                         .byte1 = dst,
                         .byte2 = placeReg(c.place),
@@ -2358,92 +2397,76 @@ pub const Compiler = struct {
                 },
                 .eq_const, .eq_global, .bind, .eq_slot, .in_range => {
                     const place = Ast.constraintPrimaryPlace(constraint.kind).?;
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, place, step_region);
-                    try self.emitLeafStep(module_id, ast, constraint.kind, placeReg(place), bind_mode, fallible, step_region);
+                    try self.ensurePlace(place, step_region);
+                    try self.emitLeafStep(constraint.kind, placeReg(place), self.bind_mode, step_region);
                 },
                 // Evaluate the expression (a call) and compare its result
                 // against the place. Every read in the expression is bound
                 // by an earlier scheduled step, so the value compiles like
                 // any value position.
                 .eval_eq => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
-                    try self.writeGoal(module_id, ast, c.expr);
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+                    try self.ensurePlace(c.place, step_region);
+                    try self.compiler.writeGoal(self.module_id, ast, c.expr);
+                    self.markFallible(try self.push(.{ .match_test = .{
                         .op = .MatchEval,
                         .byte1 = placeReg(c.place),
                         .byte2 = 0,
                     } }, step_region));
                 },
                 .negated => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
+                    try self.ensurePlace(c.place, step_region);
                     const reg = placeReg(c.place);
-                    try self.emitNegatedStep(module_id, ast, c.count, c.part, reg, dead_reg, fallible, step_region);
+                    try self.emitNegatedStep(c.count, c.part, reg, step_region);
                 },
                 .match_template => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
+                    try self.ensurePlace(c.place, step_region);
                     const reg = placeReg(c.place);
                     switch (lowering.template) {
-                        .static => try self.emitTemplateStatic(module_id, c.segments.items, reg, dead_reg, fallible, step_region),
+                        .static => try self.emitTemplateStatic(c.segments.items, reg, step_region),
                         .cursor => |segs| try self.emitTemplateCursor(
-                            module_id,
-                            ast,
                             segs,
                             reg,
                             .{ .front = span_front, .end = span_end, .rest = span_rest, .char = span_char },
-                            dead_reg,
-                            fallible,
                             step_region,
                         ),
                     }
                 },
                 .solve_merge => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
+                    try self.ensurePlace(c.place, step_region);
                     const reg = placeReg(c.place);
                     switch (lowering.merge) {
                         .array_span => |roles| try self.emitArrayMergeSolve(
-                            module_id,
-                            ast,
                             c.parts.items,
                             roles,
                             c.solvable_index,
                             reg,
                             .{ .front = span_front, .end = span_end, .rest = span_rest, .chunk = span_char },
-                            fallible,
                             step_region,
                         ),
                         .object_claim => |roles| try self.emitObjectMergeSolve(
-                            module_id,
-                            ast,
                             c.parts.items,
                             roles,
                             c.solvable_index,
                             reg,
-                            dead_reg,
                             os_regs,
-                            bind_mode,
-                            fallible,
+                            self.bind_mode,
                             step_region,
                         ),
-                        .eval => try self.emitMergeEvalSolve(module_id, ast, c.parts.items, c.solvable_index, reg, dead_reg, fallible, step_region),
+                        .eval => try self.emitMergeEvalSolve(c.parts.items, c.solvable_index, reg, step_region),
                         .string_cursor => |segs| try self.emitTemplateCursor(
-                            module_id,
-                            ast,
                             segs,
                             reg,
                             .{ .front = span_front, .end = span_end, .rest = span_rest, .char = span_char },
-                            dead_reg,
-                            fallible,
                             step_region,
                         ),
-                        .number => |step| try self.emitMergeSolve(module_id, ast, .{ .number = step }, c.parts.items, reg, dead_reg, false, fallible, step_region),
-                        .boolean => |step| try self.emitMergeSolve(module_id, ast, .{ .boolean = step }, c.parts.items, reg, dead_reg, false, fallible, step_region),
+                        .number => |step| try self.emitMergeSolve(.{ .number = step }, c.parts.items, reg, false, step_region),
+                        .boolean => |step| try self.emitMergeSolve(.{ .boolean = step }, c.parts.items, reg, false, step_region),
                     }
                 },
                 .search_key => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
+                    try self.ensurePlace(c.place, step_region);
                     const src_reg = placeReg(c.place);
-                    const group = findClaimGroup(search_groups.items, c.place).?;
-                    const value_set = &ast.constraint_sets.items[c.value];
+                    const group = findClaimGroup(self.search_groups, c.place).?;
 
                     // A known key (a bound local or a module global) probes
                     // its member directly: the eval bridge pushes the key,
@@ -2455,23 +2478,23 @@ pub const Compiler = struct {
                     // through to the scanning path.
                     const known_key = if (ast.soleRootConstraint(c.key)) |kc| switch (kc.kind) {
                         .eq_slot => |s| blk: {
-                            try self.emitUnaryOp(.GetLocal, s.slot, step_region);
+                            try self.compiler.emitUnaryOp(.GetLocal, s.slot, step_region);
                             break :blk true;
                         },
                         .eq_global => |g| blk: {
-                            try self.emitGlobalValuePush(module_id, g.name, step_region);
+                            try self.compiler.emitGlobalValuePush(self.module_id, g.name, step_region);
                             break :blk true;
                         },
                         .eval_eq => |e| blk: {
-                            try self.writeGoal(module_id, ast, e.expr);
+                            try self.compiler.writeGoal(self.module_id, ast, e.expr);
                             break :blk true;
                         },
                         else => false,
                     } else false;
 
                     if (known_key) {
-                        try self.emitClaimKey(src_reg, group.reg, key_reg, value_reg, fallible, step_region);
-                        try self.writeMatchSteps(module_id, ast, value_set.places.items, value_set.constraints.items, .{ .sub = .{ .src_reg = value_reg, .on_fail = .{ .arm = fallible } } }, step_region);
+                        try self.emitClaimKey(src_reg, group.reg, key_reg, value_reg, step_region);
+                        try self.writeSubPattern(c.value, value_reg, .parent, .bind, step_region);
                         try self.emitClaimAdd(group.reg, key_reg, step_region);
                         continue;
                     }
@@ -2482,7 +2505,7 @@ pub const Compiler = struct {
                     // rejected candidate exits that window and loops back.
                     // The accepted pair claims its key so later pairs and
                     // the rest skip the member.
-                    const loop = try self.emitClaimScan(src_reg, group.reg, key_reg, value_reg, cursor_reg, fallible, step_region);
+                    const loop = try self.emitClaimScan(src_reg, group.reg, key_reg, value_reg, cursor_reg, step_region);
                     // Match the candidate key before the value window so the
                     // value may read the key's binds ({A: Id(A)}, {A: [A, B]}).
                     // A leaf bind binds the key directly; a computed key (a
@@ -2496,32 +2519,32 @@ pub const Compiler = struct {
                         else => null,
                     } else null;
                     if (key_bind) |slot| {
-                        _ = try self.ir().push(allocator, .{ .match_bytes = .{
+                        _ = try self.push(.{ .match_bytes = .{
                             .op = .MatchBind,
                             .byte1 = slot,
                             .byte2 = key_reg,
                         } }, step_region);
                     } else if (key_set.constraints.items.len > 0) {
-                        try self.writeMatchSteps(module_id, ast, key_set.places.items, key_set.constraints.items, .{ .sub = .{ .src_reg = key_reg, .on_fail = .{ .retry = loop } } }, step_region);
+                        try self.writeSubPattern(c.key, key_reg, .{ .retry = loop }, .bind, step_region);
                     }
-                    try self.writeMatchSteps(module_id, ast, value_set.places.items, value_set.constraints.items, .{ .sub = .{ .src_reg = value_reg, .on_fail = .{ .retry = loop } } }, step_region);
+                    try self.writeSubPattern(c.value, value_reg, .{ .retry = loop }, .bind, step_region);
                     try self.emitClaimAdd(group.reg, key_reg, step_region);
                 },
                 .solve_repeat => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
+                    try self.ensurePlace(c.place, step_region);
                     const src_reg = placeReg(c.place);
                     switch (lowering.repeat) {
                         // A known pattern: push its value, derive the
                         // count from the place's value, and solve the
                         // count factors against the derived count.
                         .value => |count| {
-                            try self.emitEvaluablePartValue(module_id, ast, c.pattern, step_region);
-                            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+                            try self.emitEvaluablePartValue(c.pattern, step_region);
+                            self.markFallible(try self.push(.{ .match_test = .{
                                 .op = .MatchRepeatValue,
                                 .byte1 = src_reg,
                                 .byte2 = repeat_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
                         },
                         // A codepoint range: scan the string, derive the
                         // codepoint count, and test the count operand
@@ -2530,10 +2553,10 @@ pub const Compiler = struct {
                             const rc = shape.limits;
                             var lower_eval: ?Ast.NodeId = null;
                             var upper_eval: ?Ast.NodeId = null;
-                            const lower_desc = try self.rangeDescriptor(module_id, ast, rc.lower, step_region, &lower_eval);
-                            const upper_desc = try self.rangeDescriptor(module_id, ast, rc.upper, step_region, &upper_eval);
+                            const lower_desc = try self.rangeDescriptor(rc.lower, step_region, &lower_eval);
+                            const upper_desc = try self.rangeDescriptor(rc.upper, step_region, &upper_eval);
                             std.debug.assert(lower_eval == null and upper_eval == null);
-                            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_repeat_range = .{
+                            self.markFallible(try self.push(.{ .match_repeat_range = .{
                                 .op = .MatchRepeatRange,
                                 .src = src_reg,
                                 .dst = repeat_reg,
@@ -2542,7 +2565,7 @@ pub const Compiler = struct {
                                 .upper_kind = upper_desc.kind,
                                 .upper_arg = upper_desc.arg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, shape.count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
                         },
                         // A fixed-length array sub-pattern: derive the
                         // chunk count from the length, test the count
@@ -2554,23 +2577,22 @@ pub const Compiler = struct {
                         // plan's has_rebound_pattern re-lowering), enforcing
                         // that every chunk is identical.
                         .array => |shape| {
-                            const chunk_set = &ast.constraint_sets.items[c.pattern.sub];
                             // MatchRepeatInit measures arrays and objects
                             // alike, so pin the container type first: an
                             // array chunk must not count an object's members.
-                            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+                            self.markFallible(try self.push(.{ .match_test = .{
                                 .op = .MatchType,
                                 .byte1 = src_reg,
                                 .byte2 = 0,
                             } }, step_region));
-                            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_repeat_init = .{
+                            self.markFallible(try self.push(.{ .match_repeat_init = .{
                                 .op = .MatchRepeatInit,
                                 .src = src_reg,
                                 .len = shape.len,
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, shape.count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
 
                             // A chunk with no constrained elements (all
                             // placeholders, like Array.length's [_] * L)
@@ -2578,7 +2600,7 @@ pub const Compiler = struct {
                             // whole match.
                             if (!shape.needs_loop) continue;
 
-                            const first_next = try self.ir().push(allocator, .{ .match_repeat_next = .{
+                            const first_next = try self.push(.{ .match_repeat_next = .{
                                 .op = .MatchRepeatNext,
                                 .src = src_reg,
                                 .base = repeat_base_reg,
@@ -2586,10 +2608,10 @@ pub const Compiler = struct {
                                 .chunk_dst = repeat_chunk_reg,
                                 .target = Ir.unpatched_jump,
                             } }, step_region);
-                            try self.writeMatchSteps(module_id, ast, chunk_set.places.items, chunk_set.constraints.items, .{ .sub = .{ .src_reg = repeat_chunk_reg, .on_fail = .{ .arm = fallible }, .bind_mode = .bind } }, step_region);
+                            try self.writeSubPattern(c.pattern.sub, repeat_chunk_reg, .parent, .bind, step_region);
 
-                            const loop_head = self.ir().nextIndex();
-                            const loop_next = try self.ir().push(allocator, .{ .match_repeat_next = .{
+                            const loop_head = self.compiler.ir().nextIndex();
+                            const loop_next = try self.push(.{ .match_repeat_next = .{
                                 .op = .MatchRepeatNext,
                                 .src = src_reg,
                                 .base = repeat_base_reg,
@@ -2597,11 +2619,11 @@ pub const Compiler = struct {
                                 .chunk_dst = repeat_chunk_reg,
                                 .target = Ir.unpatched_jump,
                             } }, step_region);
-                            try self.writeMatchSteps(module_id, ast, chunk_set.places.items, chunk_set.constraints.items, .{ .sub = .{ .src_reg = repeat_chunk_reg, .on_fail = .{ .arm = fallible }, .bind_mode = .compare } }, step_region);
-                            try self.emitJumpBack(.JumpBack, loop_head, step_region);
+                            try self.writeSubPattern(c.pattern.sub, repeat_chunk_reg, .parent, .compare, step_region);
+                            try self.compiler.emitJumpBack(.JumpBack, loop_head, step_region);
 
-                            self.patchJump(first_next);
-                            self.patchJump(loop_next);
+                            self.compiler.patchJump(first_next);
+                            self.compiler.patchJump(loop_next);
                         },
                         // An all-placeholder object sub-pattern: derive the
                         // chunk count from the object's member count (members
@@ -2613,19 +2635,19 @@ pub const Compiler = struct {
                             // Pin the container type: MatchRepeatInit counts
                             // an array's elements too, but an object chunk
                             // must reject an array value.
-                            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+                            self.markFallible(try self.push(.{ .match_test = .{
                                 .op = .MatchType,
                                 .byte1 = src_reg,
                                 .byte2 = 1,
                             } }, step_region));
-                            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_repeat_init = .{
+                            self.markFallible(try self.push(.{ .match_repeat_init = .{
                                 .op = .MatchRepeatInit,
                                 .src = src_reg,
                                 .len = shape.len,
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, shape.count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
                         },
                         // A constrained-pair object sub-pattern ({K: V},
                         // {_: 1}, {_: 1, _: 2}): derive the group count as
@@ -2635,48 +2657,48 @@ pub const Compiler = struct {
                         // rebound variant), so a binding or constant key
                         // re-probing a claimed member fails a second group.
                         .object_search => |shape| {
-                            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+                            self.markFallible(try self.push(.{ .match_test = .{
                                 .op = .MatchType,
                                 .byte1 = src_reg,
                                 .byte2 = 1,
                             } }, step_region));
-                            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_repeat_init = .{
+                            self.markFallible(try self.push(.{ .match_repeat_init = .{
                                 .op = .MatchRepeatInit,
                                 .src = src_reg,
                                 .len = shape.pair_len,
                                 .count_dst = repeat_reg,
                                 .base = repeat_base_reg,
                             } }, step_region));
-                            try self.emitRepeatCountSolve(module_id, ast, shape.count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
 
                             // The repeat pattern owns the whole object, so
                             // the claim array seeds empty; the group loop
                             // grows it to cover every member.
-                            const empty_seed = try self.emptyKeyListConstant(module_id, step_region);
-                            _ = try self.ir().push(allocator, .{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = os_claim, .byte2 = 0, .constant = empty_seed } }, step_region);
+                            const empty_seed = try self.emptyKeyListConstant(step_region);
+                            _ = try self.push(.{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = os_claim, .byte2 = 0, .constant = empty_seed } }, step_region);
 
                             // The exit bound is the whole member count; the
                             // group loop claims pair_count members per group
                             // and stops once the claim array reaches it.
-                            try self.emitMemberCount(src_reg, os_regs.target, fallible, step_region);
+                            try self.emitMemberCount(src_reg, os_regs.target, step_region);
 
                             // The guard exits before the first group when the
                             // object is empty (count 0); otherwise group 0
                             // binds and the loop compares.
-                            try self.emitObjectGroupLoop(module_id, ast, c.pattern.sub, src_reg, os_regs, .bind, fallible, step_region);
+                            try self.emitObjectGroupLoop(c.pattern.sub, src_reg, os_regs, .bind, step_region);
                         },
                         // A bare binder: push the known count (the product
                         // of the scalar factors), solve the representative
                         // chunk, and bind it.
                         .chunk => {
-                            try self.writeRepeatCountProduct(module_id, ast, c.count_factors.items, null, step_region);
-                            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+                            try self.writeRepeatCountProduct(c.count_factors.items, null, step_region);
+                            self.markFallible(try self.push(.{ .match_test = .{
                                 .op = .MatchRepeatChunk,
                                 .byte1 = src_reg,
                                 .byte2 = repeat_reg,
                             } }, step_region));
                             std.debug.assert(c.pattern == .bind or c.pattern == .placeholder);
-                            try self.emitLeftoverPart(c.pattern, repeat_reg, fallible, step_region);
+                            try self.emitLeftoverPart(c.pattern, repeat_reg, step_region);
                         },
                         // A bare binder with an unbound count: the pattern
                         // greedily claims the whole scrutinee and the count,
@@ -2685,14 +2707,14 @@ pub const Compiler = struct {
                         .identity => {
                             switch (c.count_factors.items[0]) {
                                 .bind => |ls| {
-                                    try self.writeConstant(module_id, Elem.numberFloat(1), step_region);
-                                    try self.emitUnaryOp(.SetLocal, ls.slot, step_region);
+                                    try self.compiler.writeConstant(self.module_id, Elem.numberFloat(1), step_region);
+                                    try self.compiler.emitUnaryOp(.SetLocal, ls.slot, step_region);
                                 },
                                 .placeholder => {},
                                 else => unreachable,
                             }
                             std.debug.assert(c.pattern == .bind or c.pattern == .placeholder);
-                            try self.emitLeftoverPart(c.pattern, src_reg, fallible, step_region);
+                            try self.emitLeftoverPart(c.pattern, src_reg, step_region);
                         },
                     }
                 },
@@ -2703,24 +2725,24 @@ pub const Compiler = struct {
                 // the const-key seed; inexact (rest present) loads a known
                 // count product and claims exactly that many groups.
                 .claim_members => |c| {
-                    try self.ensureGoalPlace(module_id, constraints, places, materialized, c.place, step_region);
+                    try self.ensurePlace(c.place, step_region);
                     const src_reg = placeReg(c.place);
                     const chunk_set_id = c.pattern.sub;
                     const shape = lowering.claim;
                     const pair_len = shape.pair_len;
-                    const seed_count: u8 = @intCast(hasKeyCount(constraints, c.place));
+                    const seed_count: u8 = @intCast(hasKeyCount(self.constraints, c.place));
 
                     if (shape.count) |count| {
                         // Shape A/B: the group count is the member surplus
                         // over the seed divided by the chunk's pairs.
-                        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_claim_count = .{
+                        self.markFallible(try self.push(.{ .match_claim_count = .{
                             .op = .MatchClaimCount,
                             .src = src_reg,
                             .pair_len = pair_len,
                             .seed = seed_count,
                             .count_dst = repeat_reg,
                         } }, step_region));
-                        try self.emitRepeatCountSolve(module_id, ast, count, c.count_factors.items, c.solvable_index, repeat_reg, fallible, step_region);
+                        try self.emitRepeatCountSolve(count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
                         // Shape A: an all-placeholder chunk claims nothing
                         // specific and has no rest, so divisibility is the
                         // whole match — no group loop.
@@ -2729,19 +2751,19 @@ pub const Compiler = struct {
                         // Shape B: seed the const keys, then claim groups
                         // until the array covers every member (coverage ==
                         // seed + groups × pair_len by the divisibility check).
-                        const seed_constant = try self.hasKeyListConstant(module_id, constraints, c.place, step_region);
-                        _ = try self.ir().push(allocator, .{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = os_claim, .byte2 = 0, .constant = seed_constant } }, step_region);
-                        try self.emitMemberCount(src_reg, os_regs.target, fallible, step_region);
-                        try self.emitObjectGroupLoop(module_id, ast, chunk_set_id, src_reg, os_regs, .bind, fallible, step_region);
+                        const seed_constant = try self.hasKeyListConstant(c.place, step_region);
+                        _ = try self.push(.{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = os_claim, .byte2 = 0, .constant = seed_constant } }, step_region);
+                        try self.emitMemberCount(src_reg, os_regs.target, step_region);
+                        try self.emitObjectGroupLoop(chunk_set_id, src_reg, os_regs, .bind, step_region);
                     } else {
                         // Shape C: the count is a known product; seed the
                         // const keys, load the target claim size past them,
                         // then claim exactly count-many groups. The
                         // members_rest takes the remainder.
-                        const seed_constant = try self.hasKeyListConstant(module_id, constraints, c.place, step_region);
-                        _ = try self.ir().push(allocator, .{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = os_claim, .byte2 = 0, .constant = seed_constant } }, step_region);
-                        try self.writeRepeatCountProduct(module_id, ast, c.count_factors.items, null, step_region);
-                        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_count_load = .{
+                        const seed_constant = try self.hasKeyListConstant(c.place, step_region);
+                        _ = try self.push(.{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = os_claim, .byte2 = 0, .constant = seed_constant } }, step_region);
+                        try self.writeRepeatCountProduct(c.count_factors.items, null, step_region);
+                        self.markFallible(try self.push(.{ .match_count_load = .{
                             .op = .MatchCountLoad,
                             .dst = repeat_reg,
                             .pair_len = pair_len,
@@ -2749,51 +2771,55 @@ pub const Compiler = struct {
                         } }, step_region));
                         var count_regs = os_regs;
                         count_regs.target = repeat_reg;
-                        try self.emitObjectGroupLoop(module_id, ast, chunk_set_id, src_reg, count_regs, .bind, fallible, step_region);
+                        try self.emitObjectGroupLoop(chunk_set_id, src_reg, count_regs, .bind, step_region);
                     }
                 },
                 else => unreachable,
             }
         }
 
-        if (!is_fallible) {
+        const compiler = self.compiler;
+        if (!self.fallible) {
             // Every step was deterministic; there is no failure path. Point
             // the window's (unused) fail target at the exit to keep it in
             // range, then close. Success falls through to the exit.
-            self.patchJump(enter_idx);
-            try self.emitOp(.MatchWindowExit, region);
-            if (skipJump) |j| self.patchJump(j);
+            compiler.patchJump(enter_idx);
+            try compiler.emitOp(.MatchWindowExit, region);
+            if (skipJump) |j| compiler.patchJump(j);
             return;
         }
-        const okJump = try self.emitJump(.Jump, region);
+        const okJump = try compiler.emitJump(.Jump, region);
         // The window's shared fail block begins here; every semidet step
         // inside jumped to it via the window's fail_ip.
-        self.patchJump(enter_idx);
+        compiler.patchJump(enter_idx);
         switch (scrutinee) {
             .input => {
-                try self.emitOp(.MatchFail, region);
+                try compiler.emitOp(.MatchFail, region);
                 // Both success (okJump) and failure (fall-through from
                 // MatchFail) run the window exit; the skip lands past it
                 // with no window open.
-                self.patchJump(okJump);
-                try self.emitOp(.MatchWindowExit, region);
-                self.patchJump(skipJump.?);
+                compiler.patchJump(okJump);
+                try compiler.emitOp(.MatchWindowExit, region);
+                compiler.patchJump(skipJump.?);
             },
             .sub => |s| {
                 // Failure closes this window then routes per the fail
                 // disposition; success closes it and falls through to the
                 // parent's continuation.
-                try self.emitOp(.MatchWindowExit, region);
+                try compiler.emitOp(.MatchWindowExit, region);
                 switch (s.on_fail) {
                     // A rejected search candidate loops back for the next
                     // member.
-                    .retry => |target| try self.emitJumpBack(.JumpBack, target, region),
+                    .retry => |target| try compiler.emitJumpBack(.JumpBack, target, region),
                     // A rejected chunk cascades to the enclosing window's
                     // fail block, marking the parent fallible.
-                    .arm => |arm_fallible| self.markFallible(arm_fallible, try self.ir().push(allocator, .{ .none = .MatchRefail }, region)),
+                    .parent => {
+                        const parent = self.parent.?;
+                        parent.markFallible(try parent.push(.{ .none = .MatchRefail }, region));
+                    },
                 }
-                self.patchJump(okJump);
-                try self.emitOp(.MatchWindowExit, region);
+                compiler.patchJump(okJump);
+                try compiler.emitOp(.MatchWindowExit, region);
             },
         }
     }
@@ -2801,8 +2827,8 @@ pub const Compiler = struct {
     // Compute the whole member count of the object in src_reg into dst as a
     // float — a MatchClaimCount with a unit pair and no seed, which also fails
     // the window when src is not an object. Feeds a MatchClaimDoneCount exit.
-    fn emitMemberCount(self: *Compiler, src_reg: u8, dst: u8, fallible: *bool, region: Region) Error!void {
-        self.markFallible(fallible, try self.ir().push(self.vm.allocator, .{ .match_claim_count = .{
+    fn emitMemberCount(self: *PatternScope, src_reg: u8, dst: u8, region: Region) Error!void {
+        self.markFallible(try self.push(.{ .match_claim_count = .{
             .op = .MatchClaimCount,
             .src = src_reg,
             .pair_len = 1,
@@ -2813,9 +2839,8 @@ pub const Compiler = struct {
 
     // Probe src for the popped known key into key_dst/val_dst; fails when
     // the member is absent or already claimed.
-    fn emitClaimKey(self: *Compiler, src: u8, claim: u8, key_dst: u8, val_dst: u8, fallible: *bool, region: Region) Error!void {
-        const allocator = self.vm.allocator;
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_claim_key = .{
+    fn emitClaimKey(self: *PatternScope, src: u8, claim: u8, key_dst: u8, val_dst: u8, region: Region) Error!void {
+        self.markFallible(try self.push(.{ .match_claim_key = .{
             .op = .MatchClaimKey,
             .key_dst = key_dst,
             .val_dst = val_dst,
@@ -2827,11 +2852,10 @@ pub const Compiler = struct {
     // Reset the cursor and scan src for the next unclaimed member into
     // key_dst/val_dst. Returns the scan op's index, the retry target for a
     // rejected candidate.
-    fn emitClaimScan(self: *Compiler, src: u8, claim: u8, key_dst: u8, val_dst: u8, cursor: u8, fallible: *bool, region: Region) Error!Ir.Index {
-        const allocator = self.vm.allocator;
-        try self.emitUnaryOp(.MatchIterInit, cursor, region);
-        const loop = self.ir().nextIndex();
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_claim_scan = .{
+    fn emitClaimScan(self: *PatternScope, src: u8, claim: u8, key_dst: u8, val_dst: u8, cursor: u8, region: Region) Error!Ir.Index {
+        try self.compiler.emitUnaryOp(.MatchIterInit, cursor, region);
+        const loop = self.compiler.ir().nextIndex();
+        self.markFallible(try self.push(.{ .match_claim_scan = .{
             .op = .MatchClaimScan,
             .key_dst = key_dst,
             .val_dst = val_dst,
@@ -2842,8 +2866,8 @@ pub const Compiler = struct {
         return loop;
     }
 
-    fn emitClaimAdd(self: *Compiler, claim: u8, key: u8, region: Region) Error!void {
-        _ = try self.ir().push(self.vm.allocator, .{ .match_test = .{
+    fn emitClaimAdd(self: *PatternScope, claim: u8, key: u8, region: Region) Error!void {
+        _ = try self.push(.{ .match_test = .{
             .op = .MatchClaimAdd,
             .byte1 = claim,
             .byte2 = key,
@@ -2859,9 +2883,7 @@ pub const Compiler = struct {
     // child window scrutinized by the found member; MatchClaimAdd then
     // records the key so this and later groups skip it.
     fn emitObjectRepeatGroup(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         chunk_set_id: Ast.SetId,
         src_reg: u8,
         claim_reg: u8,
@@ -2869,25 +2891,23 @@ pub const Compiler = struct {
         val_dst: u8,
         cursor_reg: u8,
         bind_mode: BindMode,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
-        const chunk_set = &ast.constraint_sets.items[chunk_set_id];
+        const chunk_set = &self.ast.constraint_sets.items[chunk_set_id];
         for (chunk_set.constraints.items) |constraint| switch (constraint.kind) {
             // A const-key pair: probe the constant key directly, match its
             // leaf value against the found member, and claim it. Re-probing
             // the same key in a later group fails the exclusive claim.
             .has_key => |c| {
-                const key_sid = try self.vm.strings.insert(self.frontend.strings.get(c.sid));
-                try self.writeConstant(module_id, Elem.string(key_sid), region);
-                try self.emitClaimKey(src_reg, claim_reg, key_dst, val_dst, fallible, region);
-                try self.emitObjectRepeatConstValue(module_id, ast, chunk_set_id, c.sid, val_dst, bind_mode, fallible, region);
+                const key_sid = try self.compiler.vm.strings.insert(self.compiler.frontend.strings.get(c.sid));
+                try self.compiler.writeConstant(self.module_id, Elem.string(key_sid), region);
+                try self.emitClaimKey(src_reg, claim_reg, key_dst, val_dst, region);
+                try self.emitObjectRepeatConstValue(chunk_set_id, c.sid, val_dst, bind_mode, region);
                 try self.emitClaimAdd(claim_reg, key_dst, region);
             },
             .search_key => |c| {
-                const key_set = &ast.constraint_sets.items[c.key];
-                const value_set = &ast.constraint_sets.items[c.value];
+                const key_set = &self.ast.constraint_sets.items[c.key];
+                const value_set = &self.ast.constraint_sets.items[c.value];
                 const key_bind: ?u8 = if (key_set.constraints.items.len == 1) switch (key_set.constraints.items[0].kind) {
                     .bind => |b| b.slot,
                     else => null,
@@ -2896,23 +2916,23 @@ pub const Compiler = struct {
                 if (bind_mode == .compare and key_bind != null) {
                     // Rebound known key: read its slot and probe directly.
                     // A member group 0 already claimed under this key fails.
-                    try self.emitUnaryOp(.GetLocal, key_bind.?, region);
-                    try self.emitClaimKey(src_reg, claim_reg, key_dst, val_dst, fallible, region);
+                    try self.compiler.emitUnaryOp(.GetLocal, key_bind.?, region);
+                    try self.emitClaimKey(src_reg, claim_reg, key_dst, val_dst, region);
                     if (value_set.constraints.items.len > 0) {
-                        try self.writeMatchSteps(module_id, ast, value_set.places.items, value_set.constraints.items, .{ .sub = .{ .src_reg = val_dst, .on_fail = .{ .arm = fallible }, .bind_mode = bind_mode } }, region);
+                        try self.writeSubPattern(c.value, val_dst, .parent, bind_mode, region);
                     }
                 } else {
                     // Scan for the first unclaimed member the value accepts.
-                    const loop = try self.emitClaimScan(src_reg, claim_reg, key_dst, val_dst, cursor_reg, fallible, region);
+                    const loop = try self.emitClaimScan(src_reg, claim_reg, key_dst, val_dst, cursor_reg, region);
                     if (bind_mode == .bind and key_bind != null) {
-                        _ = try self.ir().push(allocator, .{ .match_bytes = .{
+                        _ = try self.push(.{ .match_bytes = .{
                             .op = .MatchBind,
                             .byte1 = key_bind.?,
                             .byte2 = key_dst,
                         } }, region);
                     }
                     if (value_set.constraints.items.len > 0) {
-                        try self.writeMatchSteps(module_id, ast, value_set.places.items, value_set.constraints.items, .{ .sub = .{ .src_reg = val_dst, .on_fail = .{ .retry = loop }, .bind_mode = bind_mode } }, region);
+                        try self.writeSubPattern(c.value, val_dst, .{ .retry = loop }, bind_mode, region);
                     }
                 }
                 try self.emitClaimAdd(claim_reg, key_dst, region);
@@ -2930,17 +2950,14 @@ pub const Compiler = struct {
     // Structural values are gated out by repeatObjectSearchLen, so only leaf
     // kinds reach here.
     fn emitObjectRepeatConstValue(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         chunk_set_id: Ast.SetId,
         key_sid: FrontendStrings.Id,
         val_dst: u8,
         bind_mode: BindMode,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const chunk_set = &ast.constraint_sets.items[chunk_set_id];
+        const chunk_set = &self.ast.constraint_sets.items[chunk_set_id];
         // The projected member place for this key, if the pattern names one
         // (a placeholder value projects nothing).
         var value_place: ?Ast.PlaceId = null;
@@ -2954,7 +2971,7 @@ pub const Compiler = struct {
         for (chunk_set.constraints.items) |constraint| {
             const place = Ast.constraintPrimaryPlace(constraint.kind) orelse continue;
             if (place != vp) continue;
-            try self.emitLeafStep(module_id, ast, constraint.kind, val_dst, bind_mode, fallible, region);
+            try self.emitLeafStep(constraint.kind, val_dst, bind_mode, region);
         }
     }
 
@@ -2981,39 +2998,28 @@ pub const Compiler = struct {
     // The statically matched keys of an object place — every has_key on
     // the place — as an array constant: MatchClaimSeed starts a claim array
     // from it and MatchObjectRest subtracts it.
-    fn hasKeyListConstant(
-        self: *Compiler,
-        module_id: Module.Id,
-        constraints: []const Ast.Constraint,
-        place: Ast.PlaceId,
-        region: Region,
-    ) Error!u16 {
-        var key_count: usize = 0;
-        for (constraints) |constraint| switch (constraint.kind) {
+    fn hasKeyListConstant(self: *PatternScope, place: Ast.PlaceId, region: Region) Error!u16 {
+        const vm = self.compiler.vm;
+        const keys = try Elem.DynElem.Array.create(vm, hasKeyCount(self.constraints, place));
+        try vm.pushTempDyn(&keys.dyn);
+        for (self.constraints) |constraint| switch (constraint.kind) {
             .has_key => |c| if (c.place == place) {
-                key_count += 1;
-            },
-            else => {},
-        };
-        const keys = try Elem.DynElem.Array.create(self.vm, key_count);
-        try self.vm.pushTempDyn(&keys.dyn);
-        for (constraints) |constraint| switch (constraint.kind) {
-            .has_key => |c| if (c.place == place) {
-                const sid = try self.vm.strings.insert(self.frontend.strings.get(c.sid));
+                const sid = try vm.strings.insert(self.compiler.frontend.strings.get(c.sid));
                 keys.elems.appendAssumeCapacity(Elem.string(sid));
             },
             else => {},
         };
-        const constant = try self.makeConstantU16(module_id, keys.dyn.elem(), region);
-        self.vm.dropTempDyn();
+        const constant = try self.makeConstantU16(keys.dyn.elem(), region);
+        vm.dropTempDyn();
         return constant;
     }
 
-    fn emptyKeyListConstant(self: *Compiler, module_id: Module.Id, region: Region) Error!u16 {
-        const keys = try Elem.DynElem.Array.create(self.vm, 0);
-        try self.vm.pushTempDyn(&keys.dyn);
-        const constant = try self.makeConstantU16(module_id, keys.dyn.elem(), region);
-        self.vm.dropTempDyn();
+    fn emptyKeyListConstant(self: *PatternScope, region: Region) Error!u16 {
+        const vm = self.compiler.vm;
+        const keys = try Elem.DynElem.Array.create(vm, 0);
+        try vm.pushTempDyn(&keys.dyn);
+        const constant = try self.makeConstantU16(keys.dyn.elem(), region);
+        vm.dropTempDyn();
         return constant;
     }
 
@@ -3022,22 +3028,19 @@ pub const Compiler = struct {
     // constant equality, or a single-place count sub-set of leaf tests.
     // repeatCountSetSupported admits exactly these sub-set shapes.
     fn emitRepeatCountSteps(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         count: Ast.Part,
         reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
         switch (count) {
-            .placeholder, .bind, .read => try self.emitLeftoverPart(count, reg, fallible, region),
-            .expr => |id| try self.emitEqConstStep(module_id, ast, id, reg, fallible, region),
+            .placeholder, .bind, .read => try self.emitLeftoverPart(count, reg, region),
+            .expr => |id| try self.emitEqConstStep(id, reg, region),
             .sub => |set_id| {
-                const set = &ast.constraint_sets.items[set_id];
+                const set = &self.ast.constraint_sets.items[set_id];
                 for (set.constraints.items) |constraint| {
                     std.debug.assert(constraint.kind != .eq_global);
-                    try self.emitLeafStep(module_id, ast, constraint.kind, reg, .bind, fallible, region);
+                    try self.emitLeafStep(constraint.kind, reg, .bind, region);
                 }
             },
             .local, .global => unreachable,
@@ -3048,38 +3051,34 @@ pub const Compiler = struct {
     // equality, a range, or a bind (a bound-local comparison in compare
     // mode).
     fn emitLeafStep(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         kind: Ast.Constraint.Kind,
         reg: u8,
         bind_mode: BindMode,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         switch (kind) {
             .bind => |c| switch (bind_mode) {
-                .bind => _ = try self.ir().push(allocator, .{ .match_bytes = .{
+                .bind => _ = try self.push(.{ .match_bytes = .{
                     .op = .MatchBind,
                     .byte1 = c.slot,
                     .byte2 = reg,
                 } }, region),
                 // Compare against the value the first chunk bound.
-                .compare => self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
+                .compare => self.markFallible(try self.push(.{ .match_cmp = .{
                     .reg = reg,
                     .kind = .slot,
                     .arg = c.slot,
                 } }, region)),
             },
-            .eq_slot => |c| self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
+            .eq_slot => |c| self.markFallible(try self.push(.{ .match_cmp = .{
                 .reg = reg,
                 .kind = .slot,
                 .arg = c.slot,
             } }, region)),
-            .eq_const => |c| try self.emitEqConstStep(module_id, ast, c.value, reg, fallible, region),
-            .eq_global => |c| self.markFallible(fallible, try self.emitEqGlobalStep(module_id, c.name, reg, region)),
-            .in_range => |c| try self.emitInRangeStep(module_id, ast, reg, c.lower, c.upper, fallible, region),
+            .eq_const => |c| try self.emitEqConstStep(c.value, reg, region),
+            .eq_global => |c| self.markFallible(try self.emitEqGlobalStep(c.name, reg, region)),
+            .in_range => |c| try self.emitInRangeStep(reg, c.lower, c.upper, region),
             else => unreachable,
         }
     }
@@ -3089,22 +3088,23 @@ pub const Compiler = struct {
     // global evaluates per match: emit its call, then a MatchEval that
     // pops the result and compares it against the place register. Returns
     // the failing semidet step for the caller to patch.
-    fn emitEqGlobalStep(self: *Compiler, module_id: Module.Id, name: Frontend.PathTable.Id, reg: u8, region: Region) Error!Ir.Index {
-        const global = self.resolveGlobal(module_id, name) orelse {
-            try self.printError(module_id, region, "undefined variable '{s}'", .{self.frontend.pathString(name)});
+    fn emitEqGlobalStep(self: *PatternScope, name: Frontend.PathTable.Id, reg: u8, region: Region) Error!Ir.Index {
+        const compiler = self.compiler;
+        const global = compiler.resolveGlobal(self.module_id, name) orelse {
+            try compiler.printError(self.module_id, region, "undefined variable '{s}'", .{compiler.frontend.pathString(name)});
             return Error.UndefinedVariable;
         };
         if (global.isDynType(.Function)) {
-            try self.requireZeroArity(module_id, global.asDyn().asFunction(), region);
-            try self.writeCallFunctionConstant(module_id, global, region);
-            return try self.ir().push(self.vm.allocator, .{ .match_test = .{
+            try compiler.requireZeroArity(self.module_id, global.asDyn().asFunction(), region);
+            try compiler.writeCallFunctionConstant(self.module_id, global, region);
+            return try self.push(.{ .match_test = .{
                 .op = .MatchEval,
                 .byte1 = reg,
                 .byte2 = 0,
             } }, region);
         }
-        const constant = try self.makeConstantU16(module_id, global, region);
-        return try self.ir().push(self.vm.allocator, .{ .match_cmp = .{
+        const constant = try self.makeConstantU16(global, region);
+        return try self.push(.{ .match_cmp = .{
             .reg = reg,
             .kind = .constant,
             .arg = constant,
@@ -3112,17 +3112,14 @@ pub const Compiler = struct {
     }
 
     fn emitEqConstStep(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         id: Ast.NodeId,
         reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const elem = try self.goalPatternConstElem(ast, id);
-        const constant = try self.makeConstantU16(module_id, elem, region);
-        self.markFallible(fallible, try self.ir().push(self.vm.allocator, .{ .match_cmp = .{
+        const elem = try self.goalPatternConstElem(id);
+        const constant = try self.makeConstantU16(elem, region);
+        self.markFallible(try self.push(.{ .match_cmp = .{
             .reg = reg,
             .kind = .constant,
             .arg = constant,
@@ -3137,34 +3134,30 @@ pub const Compiler = struct {
     // or, with no unbound factor, the derived count must equal the product
     // (MatchEval).
     fn emitRepeatCountSolve(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         count: Ast.RepeatCountLowering,
         factors: []const Ast.Part,
         solvable_index: ?u32,
         reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         const range = switch (count) {
-            .single => return self.emitRepeatCountSteps(module_id, ast, factors[0], reg, fallible, region),
+            .single => return self.emitRepeatCountSteps(factors[0], reg, region),
             .product => |range| range,
         };
         // A range factor is solved after the scalar factors divide out:
         // greedy r · U = residual for a trailing unbound U, else a
         // bound-check on the residual.
         if (range) |r| {
-            try self.emitRepeatScalarDivide(module_id, ast, factors, r.index, solvable_index, reg, fallible, region);
+            try self.emitRepeatScalarDivide(factors, r.index, solvable_index, reg, region);
             const rc = r.limits;
             if (solvable_index) |s| {
                 var lower_eval: ?Ast.NodeId = null;
                 var upper_eval: ?Ast.NodeId = null;
-                const lower_desc = try self.rangeDescriptor(module_id, ast, rc.lower, region, &lower_eval);
-                const upper_desc = try self.rangeDescriptor(module_id, ast, rc.upper, region, &upper_eval);
+                const lower_desc = try self.rangeDescriptor(rc.lower, region, &lower_eval);
+                const upper_desc = try self.rangeDescriptor(rc.upper, region, &upper_eval);
                 std.debug.assert(lower_eval == null and upper_eval == null);
-                self.markFallible(fallible, try self.ir().push(allocator, .{ .match_repeat_range = .{
+                self.markFallible(try self.push(.{ .match_repeat_range = .{
                     .op = .MatchRepeatRangeDivide,
                     .src = reg,
                     .dst = reg,
@@ -3174,24 +3167,24 @@ pub const Compiler = struct {
                     .upper_arg = upper_desc.arg,
                 } }, region));
                 std.debug.assert(factors[s] == .bind or factors[s] == .placeholder);
-                try self.emitLeftoverPart(factors[s], reg, fallible, region);
+                try self.emitLeftoverPart(factors[s], reg, region);
             } else {
-                try self.emitInRangeStep(module_id, ast, reg, rc.lower, rc.upper, fallible, region);
+                try self.emitInRangeStep(reg, rc.lower, rc.upper, region);
             }
             return;
         }
         if (solvable_index) |s| {
-            try self.writeRepeatCountProduct(module_id, ast, factors, s, region);
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+            try self.writeRepeatCountProduct(factors, s, region);
+            self.markFallible(try self.push(.{ .match_test = .{
                 .op = .MatchDivideEval,
                 .byte1 = reg,
                 .byte2 = reg,
             } }, region));
             std.debug.assert(factors[s] == .bind or factors[s] == .placeholder);
-            try self.emitLeftoverPart(factors[s], reg, fallible, region);
+            try self.emitLeftoverPart(factors[s], reg, region);
         } else {
-            try self.writeRepeatCountProduct(module_id, ast, factors, null, region);
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+            try self.writeRepeatCountProduct(factors, null, region);
+            self.markFallible(try self.push(.{ .match_test = .{
                 .op = .MatchEval,
                 .byte1 = reg,
                 .byte2 = 0,
@@ -3203,26 +3196,23 @@ pub const Compiler = struct {
     // skipping the range factor and the unbound solvable. Emits nothing
     // when there are no scalar factors.
     fn emitRepeatScalarDivide(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         factors: []const Ast.Part,
         range_idx: usize,
         solvable_index: ?u32,
         reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
         var pushed = false;
         for (factors, 0..) |factor, i| {
             if (i == range_idx) continue;
             if (solvable_index) |s| if (i == s) continue;
-            try self.emitEvaluablePartValue(module_id, ast, factor, region);
-            if (pushed) try self.emitOp(.RepeatValue, region);
+            try self.emitEvaluablePartValue(factor, region);
+            if (pushed) try self.compiler.emitOp(.RepeatValue, region);
             pushed = true;
         }
         if (pushed) {
-            self.markFallible(fallible, try self.ir().push(self.vm.allocator, .{ .match_test = .{
+            self.markFallible(try self.push(.{ .match_test = .{
                 .op = .MatchDivideEval,
                 .byte1 = reg,
                 .byte2 = reg,
@@ -3234,9 +3224,7 @@ pub const Compiler = struct {
     // unbound solvable when one is given. Each factor evaluates to a
     // number; RepeatValue multiplies the running product.
     fn writeRepeatCountProduct(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         factors: []const Ast.Part,
         skip_index: ?u32,
         region: Region,
@@ -3244,44 +3232,40 @@ pub const Compiler = struct {
         var first = true;
         for (factors, 0..) |factor, i| {
             if (skip_index) |s| if (i == s) continue;
-            try self.emitEvaluablePartValue(module_id, ast, factor, region);
-            if (!first) try self.emitOp(.RepeatValue, region);
+            try self.emitEvaluablePartValue(factor, region);
+            if (!first) try self.compiler.emitOp(.RepeatValue, region);
             first = false;
         }
     }
 
     // Emit the residual steps of a number or boolean merge rooted at
     // `src_reg`: the leftover part claims `src_reg` minus the folded
-    // constants (MatchMergeNum/Bool into dead_reg), then binds or compares.
+    // constants (MatchMergeNum/Bool into the dead register), then binds or
+    // compares.
     // Shared by arm-level solve_merge and template number/boolean casts.
     fn emitMergeSolve(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         merge_step: Ast.MergeStep,
         parts: []const Ast.Part,
         src_reg: u8,
-        dead_reg: u8,
         // The source register is a proven number (a template MatchCast to
         // number ran first). Enables the `0 + leftover` identity shortcut, which
         // otherwise would skip the number-type check MatchMergeNum performs.
         src_is_number: bool,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         const step = switch (merge_step) {
             .number => |step| step,
-            .boolean => |step| return self.emitBoolMergeSolve(module_id, step, src_reg, dead_reg, fallible, region),
+            .boolean => |step| return self.emitBoolMergeSolve(step, src_reg, region),
         };
         if (step.has_runtime_part) {
-            try self.emitNumMergeRuntime(module_id, ast, parts, step, src_reg, dead_reg, fallible, region);
+            try self.emitNumMergeRuntime(parts, step, src_reg, region);
             return;
         }
         var sum: f64 = 0;
         for (parts, 0..) |part, i| {
             if (i == step.part_index) continue;
-            const elem = try self.goalPatternConstElem(ast, part.expr);
+            const elem = try self.goalPatternConstElem(part.expr);
             sum += elem.asFloat();
         }
         // `0 + leftover` (no negation) is the identity: the leftover equals
@@ -3291,49 +3275,45 @@ pub const Compiler = struct {
         // structural sub leftover keeps the MatchMergeNum step, whose number
         // check the child window relies on.
         if (src_is_number and sum == 0 and !step.negate and step.leftover != .sub) {
-            try self.emitNumMergeLeftover(module_id, ast, step, src_reg, fallible, region);
+            try self.emitNumMergeLeftover(step, src_reg, region);
             return;
         }
-        const constant = try self.makeConstantU16(module_id, Elem.numberFloat(sum), region);
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_merge_num = .{
-            .dst = dead_reg,
+        const constant = try self.makeConstantU16(Elem.numberFloat(sum), region);
+        self.markFallible(try self.push(.{ .match_merge_num = .{
+            .dst = self.layout.dead,
             .src = src_reg,
             .constant = constant,
             .negate = step.negate,
         } }, region));
-        try self.emitNumMergeLeftover(module_id, ast, step, dead_reg, fallible, region);
+        try self.emitNumMergeLeftover(step, self.layout.dead, region);
     }
 
     fn emitBoolMergeSolve(
-        self: *Compiler,
-        module_id: Module.Id,
+        self: *PatternScope,
         step: Ast.BoolMergeStep,
         src_reg: u8,
-        dead_reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
-        const constant = try self.makeConstantU16(module_id, Elem.boolean(step.static_true), region);
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_const = .{
+        const constant = try self.makeConstantU16(Elem.boolean(step.static_true), region);
+        self.markFallible(try self.push(.{ .match_const = .{
             .op = .MatchMergeBool,
-            .byte1 = dead_reg,
+            .byte1 = self.layout.dead,
             .byte2 = src_reg,
             .constant = constant,
         } }, region));
         switch (step.leftover) {
-            .bind => |slot| _ = try self.ir().push(allocator, .{ .match_bytes = .{
+            .bind => |slot| _ = try self.push(.{ .match_bytes = .{
                 .op = .MatchBind,
                 .byte1 = slot,
-                .byte2 = dead_reg,
+                .byte2 = self.layout.dead,
             } }, region),
             // A static-true claim already forced the scrutinee true and
             // leaves the read unconstrained (`true OR L` holds for any
             // L); only a static-false claim verifies L equals the
             // residual scrutinee.
             .read => |slot| if (!step.static_true) {
-                self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
-                    .reg = dead_reg,
+                self.markFallible(try self.push(.{ .match_cmp = .{
+                    .reg = self.layout.dead,
                     .kind = .slot,
                     .arg = slot,
                 } }, region));
@@ -3346,33 +3326,28 @@ pub const Compiler = struct {
     // runtime value (a bound read, global, or call): fold the constant
     // parts and subtract them (MatchMergeNum, which also gates src as a
     // number), then subtract each runtime part in turn (MatchSubtractEval)
-    // into dead_reg, and bind or compare the leftover against it.
+    // into the dead register, and bind or compare the leftover against it.
     fn emitNumMergeRuntime(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         parts: []const Ast.Part,
         step: Ast.NumMergeStep,
         src_reg: u8,
-        dead_reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         var const_sum: f64 = 0;
         for (parts, 0..) |part, i| {
             if (i == step.part_index) continue;
             switch (part) {
-                .expr => |id| if (ast.constNumberNode(id)) {
-                    const elem = try self.goalPatternConstElem(ast, id);
+                .expr => |id| if (self.ast.constNumberNode(id)) {
+                    const elem = try self.goalPatternConstElem(id);
                     const_sum += elem.asFloat();
                 },
                 else => {},
             }
         }
-        const constant = try self.makeConstantU16(module_id, Elem.numberFloat(const_sum), region);
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_merge_num = .{
-            .dst = dead_reg,
+        const constant = try self.makeConstantU16(Elem.numberFloat(const_sum), region);
+        self.markFallible(try self.push(.{ .match_merge_num = .{
+            .dst = self.layout.dead,
             .src = src_reg,
             .constant = constant,
             .negate = false,
@@ -3380,18 +3355,18 @@ pub const Compiler = struct {
         for (parts, 0..) |part, i| {
             if (i == step.part_index) continue;
             const is_const = switch (part) {
-                .expr => |id| ast.constNumberNode(id),
+                .expr => |id| self.ast.constNumberNode(id),
                 else => false,
             };
             if (is_const) continue;
-            try self.emitEvaluablePartValue(module_id, ast, part, region);
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+            try self.emitEvaluablePartValue(part, region);
+            self.markFallible(try self.push(.{ .match_test = .{
                 .op = .MatchSubtractEval,
-                .byte1 = dead_reg,
-                .byte2 = dead_reg,
+                .byte1 = self.layout.dead,
+                .byte2 = self.layout.dead,
             } }, region));
         }
-        try self.emitNumMergeLeftover(module_id, ast, step, dead_reg, fallible, region);
+        try self.emitNumMergeLeftover(step, self.layout.dead, region);
     }
 
     // Consume a number merge's residual (already isolated in `reg`) with its
@@ -3399,43 +3374,36 @@ pub const Compiler = struct {
     // placeholder discards it, and a structural sub matches it as the
     // scrutinee of a child window (a nested repeat/range solve).
     fn emitNumMergeLeftover(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         step: Ast.NumMergeStep,
         reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         switch (step.leftover) {
-            .bind => |slot| _ = try self.ir().push(allocator, .{ .match_bytes = .{
+            .bind => |slot| _ = try self.push(.{ .match_bytes = .{
                 .op = .MatchBind,
                 .byte1 = slot,
                 .byte2 = reg,
             } }, region),
-            .read => |slot| self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
+            .read => |slot| self.markFallible(try self.push(.{ .match_cmp = .{
                 .reg = reg,
                 .kind = .slot,
                 .arg = slot,
             } }, region)),
             .placeholder => {},
-            .sub => |set_id| {
-                const set = &ast.constraint_sets.items[set_id];
-                try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, .{ .sub = .{ .src_reg = reg, .on_fail = .{ .arm = fallible } } }, region);
-            },
+            .sub => |set_id| try self.writeSubPattern(set_id, reg, .parent, .bind, region),
         }
     }
 
     // An untyped merge (`part + X`) whose type is only known at match time:
     // evaluate the non-solvable parts and merge them into one value on the
     // stack, then MatchMergeEval pops it and writes the type-dispatched
-    // residual into dead_reg for the leftover to bind or compare.
+    // residual into the dead register for the leftover to bind or compare.
     //
     // The solvable splits the known parts into a prefix (before it) and a
     // suffix (after it). The prefix strips from the front (MatchMergeEval
     // with back=0) and the suffix from the end (back=1), chaining into
-    // dead_reg; the leftover is whatever remains between them. Strings and
+    // the dead register; the leftover is whatever remains between them. Strings and
     // arrays get a genuine two-sided carve; numbers, booleans, and objects
     // merge order-independently, so the two strips just subtract both groups.
     //
@@ -3443,20 +3411,15 @@ pub const Compiler = struct {
     // and MatchEval compares it against the scrutinee — the merge holds only
     // when the value equals the parts joined together.
     fn emitMergeEvalSolve(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         parts: []const Ast.Part,
         solvable_index: ?u32,
         src_reg: u8,
-        dead_reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         const si = solvable_index orelse {
-            try self.emitMergedPartValues(module_id, ast, parts, region);
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+            try self.emitMergedPartValues(parts, region);
+            self.markFallible(try self.push(.{ .match_test = .{
                 .op = .MatchEval,
                 .byte1 = src_reg,
                 .byte2 = 0,
@@ -3464,49 +3427,47 @@ pub const Compiler = struct {
             return;
         };
         // The next strip reads from the scrutinee until the prefix strip has
-        // written the running residual into dead_reg.
+        // written the running residual into the dead register.
         var residual_src = src_reg;
         if (si > 0) {
-            try self.emitMergedPartValues(module_id, ast, parts[0..si], region);
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+            try self.emitMergedPartValues(parts[0..si], region);
+            self.markFallible(try self.push(.{ .match_test = .{
                 .op = .MatchMergeEval,
-                .byte1 = dead_reg,
+                .byte1 = self.layout.dead,
                 .byte2 = residual_src,
                 .byte3 = 0,
             } }, region));
-            residual_src = dead_reg;
+            residual_src = self.layout.dead;
         }
         if (si < parts.len - 1) {
-            try self.emitMergedPartValues(module_id, ast, parts[si + 1 ..], region);
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+            try self.emitMergedPartValues(parts[si + 1 ..], region);
+            self.markFallible(try self.push(.{ .match_test = .{
                 .op = .MatchMergeEval,
-                .byte1 = dead_reg,
+                .byte1 = self.layout.dead,
                 .byte2 = residual_src,
                 .byte3 = 1,
             } }, region));
-            residual_src = dead_reg;
+            residual_src = self.layout.dead;
         }
-        try self.emitLeftoverPart(parts[si], residual_src, fallible, region);
+        try self.emitLeftoverPart(parts[si], residual_src, region);
     }
 
     // Consume a residual in src_reg with the merge or repeat part left
     // unbound: a bind binds it, a read compares it against the bound
     // local, and a placeholder drops it.
     fn emitLeftoverPart(
-        self: *Compiler,
+        self: *PatternScope,
         part: Ast.Part,
         src_reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         switch (part) {
-            .bind => |ls| _ = try self.ir().push(allocator, .{ .match_bytes = .{
+            .bind => |ls| _ = try self.push(.{ .match_bytes = .{
                 .op = .MatchBind,
                 .byte1 = ls.slot,
                 .byte2 = src_reg,
             } }, region),
-            .read => |ls| self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
+            .read => |ls| self.markFallible(try self.push(.{ .match_cmp = .{
                 .reg = src_reg,
                 .kind = .slot,
                 .arg = ls.slot,
@@ -3520,15 +3481,13 @@ pub const Compiler = struct {
     // the value stack. The caller guarantees a non-empty slice of evaluable
     // parts (a bound read, module global, or evaluable expression).
     fn emitMergedPartValues(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         parts: []const Ast.Part,
         region: Region,
     ) Error!void {
         for (parts, 0..) |part, i| {
-            try self.emitEvaluablePartValue(module_id, ast, part, region);
-            if (i > 0) try self.emitOp(.Merge, region);
+            try self.emitEvaluablePartValue(part, region);
+            if (i > 0) try self.compiler.emitOp(.Merge, region);
         }
     }
 
@@ -3539,26 +3498,22 @@ pub const Compiler = struct {
     // does, the first group runs in first_mode, and the loop's later groups
     // compare against the first group's binds.
     fn emitObjectGroupLoop(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         chunk_set_id: Ast.SetId,
         src_reg: u8,
         regs: ClaimRegs,
         first_mode: BindMode,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         const done: Ir.Operand = .{ .match_claim_done = .{ .op = .MatchClaimDoneCount, .claim = regs.claim, .src = regs.target, .target = Ir.unpatched_jump } };
-        const guard = try self.ir().push(allocator, done, region);
-        try self.emitObjectRepeatGroup(module_id, ast, chunk_set_id, src_reg, regs.claim, regs.key, regs.val, regs.cursor, first_mode, fallible, region);
-        const loop_head = self.ir().nextIndex();
-        const loop_done = try self.ir().push(allocator, done, region);
-        try self.emitObjectRepeatGroup(module_id, ast, chunk_set_id, src_reg, regs.claim, regs.key, regs.val, regs.cursor, .compare, fallible, region);
-        try self.emitJumpBack(.JumpBack, loop_head, region);
-        self.patchJump(guard);
-        self.patchJump(loop_done);
+        const guard = try self.push(done, region);
+        try self.emitObjectRepeatGroup(chunk_set_id, src_reg, regs.claim, regs.key, regs.val, regs.cursor, first_mode, region);
+        const loop_head = self.compiler.ir().nextIndex();
+        const loop_done = try self.push(done, region);
+        try self.emitObjectRepeatGroup(chunk_set_id, src_reg, regs.claim, regs.key, regs.val, regs.cursor, .compare, region);
+        try self.compiler.emitJumpBack(.JumpBack, loop_head, region);
+        self.compiler.patchJump(guard);
+        self.compiler.patchJump(loop_done);
     }
 
     // An object merge solved on the shared claim array: each part claims
@@ -3569,29 +3524,24 @@ pub const Compiler = struct {
     // keys across parts fail the exclusive claim, matching repeat-group
     // semantics rather than merge's duplicate-key folding.
     fn emitObjectMergeSolve(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         parts: []const Ast.Part,
         roles: []const Ast.ObjectMergePart,
         solvable_index: ?u32,
         src_reg: u8,
-        dead_reg: u8,
         regs: ClaimRegs,
         bind_mode: BindMode,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         // The claim ops require an object scrutinee.
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+        self.markFallible(try self.push(.{ .match_test = .{
             .op = .MatchType,
             .byte1 = src_reg,
             .byte2 = 1,
         } }, region));
         // The parts claim their own keys, so the array seeds empty.
-        const empty_seed = try self.emptyKeyListConstant(module_id, region);
-        _ = try self.ir().push(allocator, .{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = regs.claim, .byte2 = 0, .constant = empty_seed } }, region);
+        const empty_seed = try self.emptyKeyListConstant(region);
+        _ = try self.push(.{ .match_const = .{ .op = .MatchClaimSeed, .byte1 = regs.claim, .byte2 = 0, .constant = empty_seed } }, region);
 
         for (parts, roles) |part, role| {
             switch (role) {
@@ -3599,19 +3549,19 @@ pub const Compiler = struct {
                 // far: MatchCountLoad targets the current length plus the
                 // known count, and the shape-C group loop claims up to it.
                 .repeat => |r| {
-                    try self.writeRepeatCountProduct(module_id, ast, r.count_factors, null, region);
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_count_load = .{
+                    try self.writeRepeatCountProduct(r.count_factors, null, region);
+                    self.markFallible(try self.push(.{ .match_count_load = .{
                         .op = .MatchCountLoad,
                         .dst = regs.target,
                         .pair_len = r.pair_len,
                         .claim = regs.claim,
                     } }, region));
-                    try self.emitObjectGroupLoop(module_id, ast, r.chunk, src_reg, regs, bind_mode, fallible, region);
+                    try self.emitObjectGroupLoop(r.chunk, src_reg, regs, bind_mode, region);
                 },
-                .group => try self.emitObjectRepeatGroup(module_id, ast, part.sub, src_reg, regs.claim, regs.key, regs.val, regs.cursor, bind_mode, fallible, region),
+                .group => try self.emitObjectRepeatGroup(part.sub, src_reg, regs.claim, regs.key, regs.val, regs.cursor, bind_mode, region),
                 .value => {
-                    try self.emitEvaluablePartValue(module_id, ast, part, region);
-                    self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+                    try self.emitEvaluablePartValue(part, region);
+                    self.markFallible(try self.push(.{ .match_test = .{
                         .op = .MatchClaimObject,
                         .byte1 = regs.claim,
                         .byte2 = src_reg,
@@ -3624,20 +3574,20 @@ pub const Compiler = struct {
         if (solvable_index) |si| {
             switch (parts[si]) {
                 .bind => |ls| {
-                    _ = try self.ir().push(allocator, .{ .match_claim_rest = .{
+                    _ = try self.push(.{ .match_claim_rest = .{
                         .op = .MatchClaimRest,
-                        .dst = dead_reg,
+                        .dst = self.layout.dead,
                         .src = src_reg,
                         .claim = regs.claim,
                     } }, region);
                     switch (bind_mode) {
-                        .bind => _ = try self.ir().push(allocator, .{ .match_bytes = .{
+                        .bind => _ = try self.push(.{ .match_bytes = .{
                             .op = .MatchBind,
                             .byte1 = ls.slot,
-                            .byte2 = dead_reg,
+                            .byte2 = self.layout.dead,
                         } }, region),
-                        .compare => self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
-                            .reg = dead_reg,
+                        .compare => self.markFallible(try self.push(.{ .match_cmp = .{
+                            .reg = self.layout.dead,
                             .kind = .slot,
                             .arg = ls.slot,
                         } }, region)),
@@ -3651,15 +3601,15 @@ pub const Compiler = struct {
             // No rest: the claims must cover every member. Claimed keys are
             // distinct members of src, so reaching the member count means
             // exact coverage; falling short fails the window.
-            try self.emitMemberCount(src_reg, regs.target, fallible, region);
-            const done = try self.ir().push(allocator, .{ .match_claim_done = .{
+            try self.emitMemberCount(src_reg, regs.target, region);
+            const done = try self.push(.{ .match_claim_done = .{
                 .op = .MatchClaimDoneCount,
                 .claim = regs.claim,
                 .src = regs.target,
                 .target = Ir.unpatched_jump,
             } }, region);
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .none = .MatchRefail }, region));
-            self.patchJump(done);
+            self.markFallible(try self.push(.{ .none = .MatchRefail }, region));
+            self.compiler.patchJump(done);
         }
     }
 
@@ -3672,26 +3622,22 @@ pub const Compiler = struct {
     // takes the residual span [front..end). With no solvable, the fixed
     // parts must cover the array exactly (front meets end).
     fn emitArrayMergeSolve(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         parts: []const Ast.Part,
         roles: []const Ast.ArrayMergePart,
         solvable_index: ?u32,
         reg: u8,
         regs: SpanRegs,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         // The merge asserts its place is an array (the plan checks isDynType
         // before slicing); MatchSpanInit then reads the element count.
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+        self.markFallible(try self.push(.{ .match_test = .{
             .op = .MatchType,
             .byte1 = reg,
             .byte2 = 0,
         } }, region));
-        _ = try self.ir().push(allocator, .{ .match_span_init = .{
+        _ = try self.push(.{ .match_span_init = .{
             .op = .MatchSpanInit,
             .src = reg,
             .front = regs.front,
@@ -3700,25 +3646,25 @@ pub const Compiler = struct {
 
         const before_end = solvable_index orelse parts.len;
         for (parts[0..before_end], roles[0..before_end]) |part, role| {
-            try self.emitArrayMergeSegment(module_id, ast, part, role, reg, regs, false, fallible, region);
+            try self.emitArrayMergeSegment(part, role, reg, regs, false, region);
         }
 
         if (solvable_index) |si| {
             var i = parts.len;
             while (i > si + 1) {
                 i -= 1;
-                try self.emitArrayMergeSegment(module_id, ast, parts[i], roles[i], reg, regs, true, fallible, region);
+                try self.emitArrayMergeSegment(parts[i], roles[i], reg, regs, true, region);
             }
             switch (parts[si]) {
                 .bind => |ls| {
-                    _ = try self.ir().push(allocator, .{ .match_span_rest = .{
+                    _ = try self.push(.{ .match_span_rest = .{
                         .op = .MatchSpanRest,
                         .dst = regs.rest,
                         .src = reg,
                         .front = regs.front,
                         .end = regs.end,
                     } }, region);
-                    _ = try self.ir().push(allocator, .{ .match_bytes = .{
+                    _ = try self.push(.{ .match_bytes = .{
                         .op = .MatchBind,
                         .byte1 = ls.slot,
                         .byte2 = regs.rest,
@@ -3729,7 +3675,7 @@ pub const Compiler = struct {
                 else => unreachable,
             }
         } else {
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
+            self.markFallible(try self.push(.{ .match_cmp = .{
                 .reg = regs.front,
                 .kind = .reg,
                 .arg = regs.end,
@@ -3743,24 +3689,20 @@ pub const Compiler = struct {
     // fixed-length structural part slices a MatchSpanChunk at the cursor and
     // matches it in a child window (the empty base slices nothing).
     fn emitArrayMergeSegment(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         part: Ast.Part,
         role: Ast.ArrayMergePart,
         reg: u8,
         regs: SpanRegs,
         back: bool,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         const cursor = if (back) regs.end else regs.front;
         const opp = if (back) regs.front else regs.end;
         switch (role) {
             .chunk => |len| {
                 if (len == 0) return;
-                self.markFallible(fallible, try self.ir().push(allocator, .{ .match_span_chunk = .{
+                self.markFallible(try self.push(.{ .match_span_chunk = .{
                     .op = .MatchSpanChunk,
                     .dst = regs.chunk,
                     .src = reg,
@@ -3769,16 +3711,11 @@ pub const Compiler = struct {
                     .back = if (back) 1 else 0,
                     .len = len,
                 } }, region));
-                const set = &ast.constraint_sets.items[part.sub];
-                try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, .{ .sub = .{
-                    .src_reg = regs.chunk,
-                    .on_fail = .{ .arm = fallible },
-                    .bind_mode = .bind,
-                } }, region);
+                try self.writeSubPattern(part.sub, regs.chunk, .parent, .bind, region);
             },
             .value => {
-                try self.emitEvaluablePartValue(module_id, ast, part, region);
-                self.markFallible(fallible, try self.ir().push(allocator, .{ .match_span_val = .{
+                try self.emitEvaluablePartValue(part, region);
+                self.markFallible(try self.push(.{ .match_span_val = .{
                     .op = .MatchSpanVal,
                     .src = reg,
                     .cursor = cursor,
@@ -3795,15 +3732,12 @@ pub const Compiler = struct {
     // Path A: the static prefix/suffix/slice layout — literals around
     // exactly one bind/placeholder within the 255-byte cap. No cursors.
     fn emitTemplateStatic(
-        self: *Compiler,
-        module_id: Module.Id,
+        self: *PatternScope,
         segments: []const Ast.Segment,
         reg: u8,
-        dead_reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
+        const allocator = self.compiler.vm.allocator;
         var prefix = ArrayList(u8).empty;
         defer prefix.deinit(allocator);
         var suffix = ArrayList(u8).empty;
@@ -3817,20 +3751,20 @@ pub const Compiler = struct {
             .part => |part| special = part,
         };
 
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+        self.markFallible(try self.push(.{ .match_test = .{
             .op = .MatchType,
             .byte1 = reg,
             .byte2 = 2,
         } }, region));
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_count = .{
+        self.markFallible(try self.push(.{ .match_count = .{
             .reg = reg,
             .n = @intCast(prefix.items.len + suffix.items.len),
             .mode = 1,
         } }, region));
         if (prefix.items.len > 0) {
-            const sid = try self.vm.strings.insert(prefix.items);
-            const constant = try self.makeConstantU16(module_id, Elem.string(sid), region);
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_const = .{
+            const sid = try self.compiler.vm.strings.insert(prefix.items);
+            const constant = try self.makeConstantU16(Elem.string(sid), region);
+            self.markFallible(try self.push(.{ .match_const = .{
                 .op = .MatchStrEnd,
                 .byte1 = reg,
                 .byte2 = 0,
@@ -3838,9 +3772,9 @@ pub const Compiler = struct {
             } }, region));
         }
         if (suffix.items.len > 0) {
-            const sid = try self.vm.strings.insert(suffix.items);
-            const constant = try self.makeConstantU16(module_id, Elem.string(sid), region);
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_const = .{
+            const sid = try self.compiler.vm.strings.insert(suffix.items);
+            const constant = try self.makeConstantU16(Elem.string(sid), region);
+            self.markFallible(try self.push(.{ .match_const = .{
                 .op = .MatchStrEnd,
                 .byte1 = reg,
                 .byte2 = 1,
@@ -3848,17 +3782,17 @@ pub const Compiler = struct {
             } }, region));
         }
         if (special.? == .bind) {
-            _ = try self.ir().push(allocator, .{ .match_bytes = .{
+            _ = try self.push(.{ .match_bytes = .{
                 .op = .MatchSlice,
-                .byte1 = dead_reg,
+                .byte1 = self.layout.dead,
                 .byte2 = reg,
                 .byte3 = @intCast(prefix.items.len),
                 .byte4 = @intCast(suffix.items.len),
             } }, region);
-            _ = try self.ir().push(allocator, .{ .match_bytes = .{
+            _ = try self.push(.{ .match_bytes = .{
                 .op = .MatchBind,
                 .byte1 = special.?.bind.slot,
-                .byte2 = dead_reg,
+                .byte2 = self.layout.dead,
             } }, region);
         }
     }
@@ -3883,19 +3817,15 @@ pub const Compiler = struct {
     // the whole coverage check when there is no solvable). Parity with
     // matchStringTemplate.
     fn emitTemplateCursor(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         segs: []const Ast.TemplateSeg,
         reg: u8,
         regs: TemplateRegs,
-        dead_reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
+        const allocator = self.compiler.vm.allocator;
 
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+        self.markFallible(try self.push(.{ .match_test = .{
             .op = .MatchType,
             .byte1 = reg,
             .byte2 = 2,
@@ -3910,58 +3840,52 @@ pub const Compiler = struct {
         for (segs) |seg| switch (seg) {
             .literal => |s| try lit.appendSlice(allocator, s),
             .constant => |id| {
-                const elem = try self.goalPatternConstElem(ast, id);
-                const str = try elem.toString(self.vm);
-                const bytes = (try str.stringBytes(self.vm)).?;
+                const elem = try self.goalPatternConstElem(id);
+                const str = try elem.toString(self.compiler.vm);
+                const bytes = (try str.stringBytes(self.compiler.vm)).?;
                 try lit.appendSlice(allocator, bytes);
             },
             .value => |part| {
-                try self.flushTemplateLit(module_id, &compiled_segments, &lit, region);
+                try self.flushTemplateLit(&compiled_segments, &lit, region);
                 try compiled_segments.append(allocator, .{ .value = part });
             },
             .char_range => |limits| {
-                try self.flushTemplateLit(module_id, &compiled_segments, &lit, region);
+                try self.flushTemplateLit(&compiled_segments, &lit, region);
                 try compiled_segments.append(allocator, .{ .char_range = limits });
             },
             .solvable => |solvable| {
-                try self.flushTemplateLit(module_id, &compiled_segments, &lit, region);
+                try self.flushTemplateLit(&compiled_segments, &lit, region);
                 solvable_index = compiled_segments.items.len;
                 try compiled_segments.append(allocator, .{ .solvable = solvable });
             },
         };
-        try self.flushTemplateLit(module_id, &compiled_segments, &lit, region);
-        try self.emitCursorSegs(module_id, ast, compiled_segments.items, solvable_index, reg, regs, dead_reg, fallible, region);
+        try self.flushTemplateLit(&compiled_segments, &lit, region);
+        try self.emitCursorSegs(compiled_segments.items, solvable_index, reg, regs, region);
     }
 
     // The cursor-path emission over normalized segments, shared by
     // templates and string merges.
     fn emitCursorSegs(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         compiled_segments: []const CompiledTemplateSegment,
         solvable_index: ?usize,
         reg: u8,
         regs: TemplateRegs,
-        dead_reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
-
         // Whole-string template: the solvable is the only segment, so front
         // is 0 and end is the byte length by construction. The cursors and
         // the rest substring are pure overhead — the source value is the
         // rest — so skip MatchSpanInit/MatchSpanRest and act on reg directly.
         if (solvable_index != null and solvable_index.? == 0 and compiled_segments.len == 1) {
             switch (compiled_segments[0].solvable) {
-                .raw => |part| try self.emitLeftoverPart(part, reg, fallible, region),
-                else => |cast| try self.emitTemplateSubCast(module_id, ast, cast, reg, regs.rest, dead_reg, fallible, region),
+                .raw => |part| try self.emitLeftoverPart(part, reg, region),
+                else => |cast| try self.emitTemplateSubCast(cast, reg, regs.rest, region),
             }
             return;
         }
 
-        _ = try self.ir().push(allocator, .{ .match_span_init = .{
+        _ = try self.push(.{ .match_span_init = .{
             .op = .MatchSpanInit,
             .src = reg,
             .front = regs.front,
@@ -3972,7 +3896,7 @@ pub const Compiler = struct {
 
         // Before-segments: chomp the front cursor forward, in source order.
         for (compiled_segments[0..before_end]) |seg| {
-            try self.emitTemplateSegment(module_id, ast, seg, reg, regs, false, fallible, region);
+            try self.emitTemplateSegment(seg, reg, regs, false, region);
         }
 
         // After-segments: chomp the end cursor backward, in reverse order.
@@ -3980,14 +3904,14 @@ pub const Compiler = struct {
             var i = compiled_segments.len;
             while (i > si + 1) {
                 i -= 1;
-                try self.emitTemplateSegment(module_id, ast, compiled_segments[i], reg, regs, true, fallible, region);
+                try self.emitTemplateSegment(compiled_segments[i], reg, regs, true, region);
             }
 
             switch (compiled_segments[si].solvable) {
                 .raw => |part| switch (part) {
                     .bind => |ls| {
                         try self.emitTemplateRest(reg, regs, region);
-                        _ = try self.ir().push(allocator, .{ .match_bytes = .{
+                        _ = try self.push(.{ .match_bytes = .{
                             .op = .MatchBind,
                             .byte1 = ls.slot,
                             .byte2 = regs.rest,
@@ -4004,12 +3928,12 @@ pub const Compiler = struct {
                 // against it.
                 else => |cast| {
                     try self.emitTemplateRest(reg, regs, region);
-                    try self.emitTemplateSubCast(module_id, ast, cast, regs.rest, regs.rest, dead_reg, fallible, region);
+                    try self.emitTemplateSubCast(cast, regs.rest, regs.rest, region);
                 },
             }
         } else {
             // No solvable: the fixed segments must cover the whole string.
-            self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cmp = .{
+            self.markFallible(try self.push(.{ .match_cmp = .{
                 .reg = regs.front,
                 .kind = .reg,
                 .arg = regs.end,
@@ -4022,22 +3946,18 @@ pub const Compiler = struct {
     // a structural array/object cast parses JSON and matches the parsed
     // container in a child window (emitTemplateStructuralCast).
     fn emitTemplateSubCast(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         cast: Ast.TemplateSolvable,
         cast_src: u8,
         cast_dst: u8,
-        dead_reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
         switch (cast) {
             .raw => unreachable,
-            .range_cast => |limits| try self.emitTemplateRangeCast(module_id, ast, limits, cast_src, cast_dst, fallible, region),
-            .merge_cast => |m| try self.emitTemplateCast(module_id, ast, m.set, m.step, cast_src, cast_dst, dead_reg, fallible, region),
-            .repeat => |set_id| try self.emitTemplateRepeat(module_id, ast, set_id, cast_src, fallible, region),
-            .structural => |set_id| try self.emitTemplateStructuralCast(module_id, ast, set_id, cast_src, cast_dst, fallible, region),
+            .range_cast => |limits| try self.emitTemplateRangeCast(limits, cast_src, cast_dst, region),
+            .merge_cast => |m| try self.emitTemplateCast(m.set, m.step, cast_src, cast_dst, region),
+            .repeat => |set_id| try self.emitTemplateRepeat(set_id, cast_src, region),
+            .structural => |set_id| try self.emitTemplateStructuralCast(set_id, cast_src, cast_dst, region),
         }
     }
 
@@ -4047,20 +3967,12 @@ pub const Compiler = struct {
     // cursors — so run the repeat's steps against it in a child window with
     // no cast.
     fn emitTemplateRepeat(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         set_id: Ast.SetId,
         cast_src: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const set = &ast.constraint_sets.items[set_id];
-        try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, .{ .sub = .{
-            .src_reg = cast_src,
-            .on_fail = .{ .arm = fallible },
-            .bind_mode = .bind,
-        } }, region);
+        try self.writeSubPattern(set_id, cast_src, .parent, .bind, region);
     }
 
     // Cast a numeric-range solvable's byte range (cast_src) to a number
@@ -4068,21 +3980,18 @@ pub const Compiler = struct {
     // in-place form used after MatchSpanRest; the whole-string path casts
     // the source value directly. A non-numeric byte range fails the cast.
     fn emitTemplateRangeCast(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         limits: Ast.RangeLimits,
         cast_src: u8,
         cast_dst: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        self.markFallible(fallible, try self.ir().push(self.vm.allocator, .{ .match_cast = .{
+        self.markFallible(try self.push(.{ .match_cast = .{
             .dst = cast_dst,
             .src = cast_src,
             .ty = .number,
         } }, region));
-        try self.emitInRangeStep(module_id, ast, cast_dst, limits.lower, limits.upper, fallible, region);
+        try self.emitInRangeStep(cast_dst, limits.lower, limits.upper, region);
     }
 
     // Parse the solvable's byte range (cast_src) as JSON into cast_dst,
@@ -4092,26 +4001,18 @@ pub const Compiler = struct {
     // cast_src == cast_dst is the in-place form used after MatchSpanRest;
     // the whole-string path casts the source value directly.
     fn emitTemplateStructuralCast(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         set_id: Ast.SetId,
         cast_src: u8,
         cast_dst: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        self.markFallible(fallible, try self.ir().push(self.vm.allocator, .{ .match_cast = .{
+        self.markFallible(try self.push(.{ .match_cast = .{
             .dst = cast_dst,
             .src = cast_src,
             .ty = .json,
         } }, region));
-        const set = &ast.constraint_sets.items[set_id];
-        try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, .{ .sub = .{
-            .src_reg = cast_dst,
-            .on_fail = .{ .arm = fallible },
-            .bind_mode = .bind,
-        } }, region);
+        try self.writeSubPattern(set_id, cast_dst, .parent, .bind, region);
     }
 
     // Cast a merge solvable's byte range (cast_src) to its resolved type
@@ -4119,34 +4020,29 @@ pub const Compiler = struct {
     // cast_src == cast_dst is the in-place form used after MatchSpanRest;
     // the whole-string path casts the source value directly.
     fn emitTemplateCast(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         set_id: Ast.SetId,
         step: Ast.MergeStep,
         cast_src: u8,
         cast_dst: u8,
-        dead_reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
-        const set = &ast.constraint_sets.items[set_id];
+        const set = &self.ast.constraint_sets.items[set_id];
         const merge = set.constraints.items[0].kind.solve_merge;
         const cast_ty: MatchCastKind = switch (step) {
             .number => .number,
             .boolean => .boolean,
         };
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_cast = .{
+        self.markFallible(try self.push(.{ .match_cast = .{
             .dst = cast_dst,
             .src = cast_src,
             .ty = cast_ty,
         } }, region));
-        try self.emitMergeSolve(module_id, ast, step, merge.parts.items, cast_dst, dead_reg, cast_ty == .number, fallible, region);
+        try self.emitMergeSolve(step, merge.parts.items, cast_dst, cast_ty == .number, region);
     }
 
-    fn emitTemplateRest(self: *Compiler, reg: u8, regs: TemplateRegs, region: Region) Error!void {
-        _ = try self.ir().push(self.vm.allocator, .{ .match_span_rest = .{
+    fn emitTemplateRest(self: *PatternScope, reg: u8, regs: TemplateRegs, region: Region) Error!void {
+        _ = try self.push(.{ .match_span_rest = .{
             .op = .MatchSpanRest,
             .dst = regs.rest,
             .src = reg,
@@ -4156,16 +4052,15 @@ pub const Compiler = struct {
     }
 
     fn flushTemplateLit(
-        self: *Compiler,
-        module_id: Module.Id,
+        self: *PatternScope,
         compiled_segments: *ArrayList(CompiledTemplateSegment),
         lit: *ArrayList(u8),
         region: Region,
     ) Error!void {
         if (lit.items.len == 0) return;
-        const sid = try self.vm.strings.insert(lit.items);
-        const constant = try self.makeConstantU16(module_id, Elem.string(sid), region);
-        try compiled_segments.append(self.vm.allocator, .{ .lit = constant });
+        const sid = try self.compiler.vm.strings.insert(lit.items);
+        const constant = try self.makeConstantU16(Elem.string(sid), region);
+        try compiled_segments.append(self.compiler.vm.allocator, .{ .lit = constant });
         lit.clearRetainingCapacity();
     }
 
@@ -4173,22 +4068,18 @@ pub const Compiler = struct {
     // backward) over the front cursor (chomp forward); the opposite cursor
     // bounds the chomp.
     fn emitTemplateSegment(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         seg: CompiledTemplateSegment,
         reg: u8,
         regs: TemplateRegs,
         back: bool,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         const cursor = if (back) regs.end else regs.front;
         const opp = if (back) regs.front else regs.end;
         const back_byte: u8 = if (back) 1 else 0;
         switch (seg) {
-            .lit => |constant| self.markFallible(fallible, try self.ir().push(allocator, .{ .match_str_lit = .{
+            .lit => |constant| self.markFallible(try self.push(.{ .match_str_lit = .{
                 .op = .MatchStrLit,
                 .src = reg,
                 .cursor = cursor,
@@ -4197,8 +4088,8 @@ pub const Compiler = struct {
                 .constant = constant,
             } }, region)),
             .value => |part| {
-                try self.emitEvaluablePartValue(module_id, ast, part, region);
-                self.markFallible(fallible, try self.ir().push(allocator, .{ .match_span_val = .{
+                try self.emitEvaluablePartValue(part, region);
+                self.markFallible(try self.push(.{ .match_span_val = .{
                     .op = .MatchSpanVal,
                     .src = reg,
                     .cursor = cursor,
@@ -4207,7 +4098,7 @@ pub const Compiler = struct {
                 } }, region));
             },
             .char_range => |limits| {
-                self.markFallible(fallible, try self.ir().push(allocator, .{ .match_str_char = .{
+                self.markFallible(try self.push(.{ .match_str_char = .{
                     .op = .MatchStrChar,
                     .dst = regs.char,
                     .src = reg,
@@ -4218,7 +4109,7 @@ pub const Compiler = struct {
                 // A codepoint range compares the decoded character directly;
                 // numeric ranges take the whole-substring cast path
                 // (emitTemplateRangeCast), not this per-codepoint one.
-                try self.emitInRangeStep(module_id, ast, regs.char, limits.lower, limits.upper, fallible, region);
+                try self.emitInRangeStep(regs.char, limits.lower, limits.upper, region);
             },
             .solvable => unreachable,
         }
@@ -4231,48 +4122,44 @@ pub const Compiler = struct {
     // short-circuits to true on a ValueVar value, which the gate rejects).
     // Then each bound as its own step, in source order.
     fn emitInRangeStep(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         reg: u8,
         lower: Ast.Limit,
         upper: Ast.Limit,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
-        if (try self.constLimitElem(module_id, ast, lower)) |lo| {
-            if (try self.constLimitElem(module_id, ast, upper)) |hi| {
-                if (!try lo.isLessThanOrEqualInRangePattern(hi, self.vm.*)) {
-                    try self.printError(module_id, region, "Range lower bound must not be greater than upper bound", .{});
+        if (try self.constLimitElem(lower)) |lo| {
+            if (try self.constLimitElem(upper)) |hi| {
+                if (!try lo.isLessThanOrEqualInRangePattern(hi, self.compiler.vm.*)) {
+                    try self.compiler.printError(self.module_id, region, "Range lower bound must not be greater than upper bound", .{});
                     return Error.InvalidAst;
                 }
             }
         }
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+        self.markFallible(try self.push(.{ .match_test = .{
             .op = .MatchType,
             .byte1 = reg,
             .byte2 = 3,
         } }, region));
-        try self.emitRangeBound(module_id, ast, lower, reg, false, fallible, region);
-        try self.emitRangeBound(module_id, ast, upper, reg, true, fallible, region);
+        try self.emitRangeBound(lower, reg, false, region);
+        try self.emitRangeBound(upper, reg, true, region);
     }
 
     // A range end whose value is fixed at compile time: a constant-folding
     // expr or a non-function global that folds to a valid range bound.
     // Binders, reads, function globals, open ends, and invalid bounds are
     // not compile-time constants and return null.
-    fn constLimitElem(self: *Compiler, module_id: Module.Id, ast: *const Ast, limit: Ast.Limit) Error!?Elem {
+    fn constLimitElem(self: *PatternScope, limit: Ast.Limit) Error!?Elem {
         const elem = switch (limit) {
-            .expr => |id| if (ast.constPatternNode(id)) try self.goalPatternConstElem(ast, id) else return null,
+            .expr => |id| if (self.ast.constPatternNode(id)) try self.goalPatternConstElem(id) else return null,
             .global => |name| blk: {
-                const global = self.resolveGlobal(module_id, name) orelse return null;
+                const global = self.compiler.resolveGlobal(self.module_id, name) orelse return null;
                 if (global.isDynType(.Function)) return null;
                 break :blk global;
             },
             else => return null,
         };
-        return if (elem.isRangeBound(self.vm.*)) elem else null;
+        return if (elem.isRangeBound(self.compiler.vm.*)) elem else null;
     }
 
     // Emit one end of a range as its own step(s), mirroring matchRangeLimit.
@@ -4281,63 +4168,58 @@ pub const Compiler = struct {
     // zero-arity function global) evaluates then MatchRangeBound. A
     // non-function global becomes a constant MatchBound.
     fn emitRangeBound(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         limit: Ast.Limit,
         reg: u8,
         is_upper: bool,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
+        const compiler = self.compiler;
         switch (limit) {
             .none => {},
-            .bind => |ls| _ = try self.ir().push(allocator, .{ .match_bytes = .{
+            .bind => |ls| _ = try self.push(.{ .match_bytes = .{
                 .op = .MatchBind,
                 .byte1 = ls.slot,
                 .byte2 = reg,
             } }, region),
-            .read => |ls| try self.emitMatchBound(reg, is_upper, RangeLimitKind.read, ls.slot, fallible, region),
+            .read => |ls| try self.emitMatchBound(reg, is_upper, RangeLimitKind.read, ls.slot, region),
             .global => |name| {
-                const global = self.resolveGlobal(module_id, name) orelse {
-                    try self.printError(module_id, region, "undefined variable '{s}'", .{self.frontend.pathString(name)});
+                const global = compiler.resolveGlobal(self.module_id, name) orelse {
+                    try compiler.printError(self.module_id, region, "undefined variable '{s}'", .{compiler.frontend.pathString(name)});
                     return Error.UndefinedVariable;
                 };
                 if (global.isDynType(.Function)) {
-                    try self.requireZeroArity(module_id, global.asDyn().asFunction(), region);
-                    try self.writeCallFunctionConstant(module_id, global, region);
-                    try self.emitRangeBoundEval(reg, is_upper, fallible, region);
+                    try compiler.requireZeroArity(self.module_id, global.asDyn().asFunction(), region);
+                    try compiler.writeCallFunctionConstant(self.module_id, global, region);
+                    try self.emitRangeBoundEval(reg, is_upper, region);
                 } else {
-                    const constant = try self.makeConstantU16(module_id, global, region);
-                    try self.emitMatchBound(reg, is_upper, RangeLimitKind.const_elem, constant, fallible, region);
+                    const constant = try self.makeConstantU16(global, region);
+                    try self.emitMatchBound(reg, is_upper, RangeLimitKind.const_elem, constant, region);
                 }
             },
             // Rejected by rangeLimitsSupported.
             .local, .solve => unreachable,
             .expr => |id| {
-                if (ast.constPatternNode(id)) {
-                    const constant = try self.rangeBoundConstant(module_id, ast, id, region);
-                    try self.emitMatchBound(reg, is_upper, RangeLimitKind.const_elem, constant, fallible, region);
+                if (self.ast.constPatternNode(id)) {
+                    const constant = try self.rangeBoundConstant(id, region);
+                    try self.emitMatchBound(reg, is_upper, RangeLimitKind.const_elem, constant, region);
                 } else {
-                    try self.writeGoal(module_id, ast, id);
-                    try self.emitRangeBoundEval(reg, is_upper, fallible, region);
+                    try compiler.writeGoal(self.module_id, self.ast, id);
+                    try self.emitRangeBoundEval(reg, is_upper, region);
                 }
             },
         }
     }
 
     fn emitMatchBound(
-        self: *Compiler,
+        self: *PatternScope,
         reg: u8,
         is_upper: bool,
         kind: RangeLimitKind,
         arg: u16,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_bound = .{
+        self.markFallible(try self.push(.{ .match_bound = .{
             .op = .MatchBound,
             .reg = reg,
             .is_upper = @intFromBool(is_upper),
@@ -4347,14 +4229,12 @@ pub const Compiler = struct {
     }
 
     fn emitRangeBoundEval(
-        self: *Compiler,
+        self: *PatternScope,
         reg: u8,
         is_upper: bool,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
-        self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+        self.markFallible(try self.push(.{ .match_test = .{
             .op = .MatchRangeBound,
             .byte1 = reg,
             .byte2 = @intFromBool(is_upper),
@@ -4369,42 +4249,34 @@ pub const Compiler = struct {
     // an even count is the identity but still number-gates via a zero
     // constant — then binds or matches the inner against the negated value.
     fn emitNegatedStep(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         count: u32,
         part: Ast.Part,
         reg: u8,
-        dead_reg: u8,
-        fallible: *bool,
         region: Region,
     ) Error!void {
-        const allocator = self.vm.allocator;
         switch (part) {
             .read, .global, .expr => {
-                try self.emitEvaluablePartValue(module_id, ast, part, region);
+                try self.emitEvaluablePartValue(part, region);
                 var i: u32 = 0;
-                while (i < count) : (i += 1) try self.emitOp(.NegateNumber, region);
-                self.markFallible(fallible, try self.ir().push(allocator, .{ .match_test = .{
+                while (i < count) : (i += 1) try self.compiler.emitOp(.NegateNumber, region);
+                self.markFallible(try self.push(.{ .match_test = .{
                     .op = .MatchEval,
                     .byte1 = reg,
                     .byte2 = 0,
                 } }, region));
             },
             .bind, .placeholder, .sub => {
-                const constant = try self.makeConstantU16(module_id, Elem.numberFloat(0), region);
-                self.markFallible(fallible, try self.ir().push(allocator, .{ .match_merge_num = .{
-                    .dst = dead_reg,
+                const constant = try self.makeConstantU16(Elem.numberFloat(0), region);
+                self.markFallible(try self.push(.{ .match_merge_num = .{
+                    .dst = self.layout.dead,
                     .src = reg,
                     .constant = constant,
                     .negate = count % 2 == 1,
                 } }, region));
                 switch (part) {
-                    .bind, .placeholder => try self.emitLeftoverPart(part, dead_reg, fallible, region),
-                    .sub => |set_id| {
-                        const set = &ast.constraint_sets.items[set_id];
-                        try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, .{ .sub = .{ .src_reg = dead_reg, .on_fail = .{ .arm = fallible } } }, region);
-                    },
+                    .bind, .placeholder => try self.emitLeftoverPart(part, self.layout.dead, region),
+                    .sub => |set_id| try self.writeSubPattern(set_id, self.layout.dead, .parent, .bind, region),
                     else => unreachable,
                 }
             },
@@ -4417,35 +4289,25 @@ pub const Compiler = struct {
     // an expression goal (a constant or a call). Shared by negation and
     // template value holes.
     fn emitEvaluablePartValue(
-        self: *Compiler,
-        module_id: Module.Id,
-        ast: *const Ast,
+        self: *PatternScope,
         part: Ast.Part,
         region: Region,
     ) Error!void {
         switch (part) {
-            .read => |ls| try self.emitUnaryOp(.GetLocal, ls.slot, region),
-            .global => |name| try self.emitGlobalValuePush(module_id, name, region),
-            .expr => |id| try self.writeGoal(module_id, ast, id),
+            .read => |ls| try self.compiler.emitUnaryOp(.GetLocal, ls.slot, region),
+            .global => |name| try self.compiler.emitGlobalValuePush(self.module_id, name, region),
+            .expr => |id| try self.compiler.writeGoal(self.module_id, self.ast, id),
             else => unreachable,
         }
     }
 
-    fn ensureGoalPlace(
-        self: *Compiler,
-        module_id: Module.Id,
-        constraints: []const Ast.Constraint,
-        places: []const Ast.PlaceDef,
-        materialized: []bool,
-        place: Ast.PlaceId,
-        region: Region,
-    ) Error!void {
-        if (materialized[place]) return;
-        switch (places[place]) {
+    fn ensurePlace(self: *PatternScope, place: Ast.PlaceId, region: Region) Error!void {
+        if (self.materialized[place]) return;
+        switch (self.places[place]) {
             .scrutinee => unreachable,
             .elem => |e| {
-                try self.ensureGoalPlace(module_id, constraints, places, materialized, e.src, region);
-                _ = try self.ir().push(self.vm.allocator, .{ .match_bytes = .{
+                try self.ensurePlace(e.src, region);
+                _ = try self.push(.{ .match_bytes = .{
                     .op = .MatchElem,
                     .byte1 = placeReg(place),
                     .byte2 = placeReg(e.src),
@@ -4454,8 +4316,8 @@ pub const Compiler = struct {
                 } }, region);
             },
             .elem_back => |e| {
-                try self.ensureGoalPlace(module_id, constraints, places, materialized, e.src, region);
-                _ = try self.ir().push(self.vm.allocator, .{ .match_bytes = .{
+                try self.ensurePlace(e.src, region);
+                _ = try self.push(.{ .match_bytes = .{
                     .op = .MatchElem,
                     .byte1 = placeReg(place),
                     .byte2 = placeReg(e.src),
@@ -4464,8 +4326,8 @@ pub const Compiler = struct {
                 } }, region);
             },
             .slice => |s| {
-                try self.ensureGoalPlace(module_id, constraints, places, materialized, s.src, region);
-                _ = try self.ir().push(self.vm.allocator, .{ .match_bytes = .{
+                try self.ensurePlace(s.src, region);
+                _ = try self.push(.{ .match_bytes = .{
                     .op = .MatchSlice,
                     .byte1 = placeReg(place),
                     .byte2 = placeReg(s.src),
@@ -4474,27 +4336,27 @@ pub const Compiler = struct {
                 } }, region);
             },
             .members_rest => |r| {
-                try self.ensureGoalPlace(module_id, constraints, places, materialized, r.src, region);
+                try self.ensurePlace(r.src, region);
                 // A claim array on the place — an object-merge repeat's, or
                 // a search group's (seeded with the const keys, grown by the
                 // pairs) — holds every claimed key; the rest is src minus
                 // that array.
-                const claim = findClaimGroup(self.arm_claim_members, r.src) orelse
-                    findClaimGroup(self.arm_search_groups, r.src);
+                const claim = findClaimGroup(self.claim_groups, r.src) orelse
+                    findClaimGroup(self.search_groups, r.src);
                 if (claim) |group| {
-                    _ = try self.ir().push(self.vm.allocator, .{ .match_claim_rest = .{
+                    _ = try self.push(.{ .match_claim_rest = .{
                         .op = .MatchClaimRest,
                         .dst = placeReg(place),
                         .src = placeReg(r.src),
                         .claim = group.reg,
                     } }, region);
-                    materialized[place] = true;
+                    self.materialized[place] = true;
                     return;
                 }
                 // No claims beyond the const-key pairs: subtract the
                 // key-list constant directly, no claim array involved.
-                const constant = try self.hasKeyListConstant(module_id, constraints, r.src, region);
-                _ = try self.ir().push(self.vm.allocator, .{ .match_const = .{
+                const constant = try self.hasKeyListConstant(r.src, region);
+                _ = try self.push(.{ .match_const = .{
                     .op = .MatchObjectRest,
                     .byte1 = placeReg(place),
                     .byte2 = placeReg(r.src),
@@ -4504,6 +4366,6 @@ pub const Compiler = struct {
             // Key places materialize at their has_key constraint.
             .key => @panic("Internal Error: key place used before its has_key constraint"),
         }
-        materialized[place] = true;
+        self.materialized[place] = true;
     }
 };
