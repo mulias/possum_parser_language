@@ -8,6 +8,10 @@ const OpCode = runtime.OpCode;
 pub const RangeLimitKind = runtime.RangeLimitKind;
 pub const MatchCmpKind = runtime.MatchCmpKind;
 pub const MatchCastKind = runtime.MatchCastKind;
+pub const MatchTypeClass = runtime.MatchTypeClass;
+pub const MatchCountMode = runtime.MatchCountMode;
+pub const MatchEnd = runtime.MatchEnd;
+pub const MatchBoundSide = runtime.MatchBoundSide;
 const Region = @import("../region.zig").Region;
 const StringTable = runtime.StringTable;
 
@@ -68,9 +72,8 @@ pub const Ir = struct {
         w_enter: struct { op: OpCode, width: u8, target: Index },
         // MatchCount (register, immediate count, mode): semidet size test.
         // Counts array elements, object members, or string bytes and
-        // compares against the immediate; mode 0 is equal, mode 1 at
-        // least.
-        match_count: struct { reg: u8, n: u8, mode: u8 },
+        // compares against the immediate.
+        match_count: struct { reg: u8, n: u8, mode: MatchCountMode },
         // MatchCmp (register, comparand kind, arg): semidet equality test.
         // kind selects the comparand — constant (arg = constant index),
         // slot (arg = bound local slot), or reg (arg = another scratch
@@ -120,18 +123,18 @@ pub const Ir = struct {
         // members whose keys are not in the claim array, its creator handle
         // into dst.
         match_claim_rest: struct { op: OpCode, dst: u8, src: u8, claim: u8 },
-        // MatchBound (reg, is_upper, kind, arg): semidet one-ended range
-        // test. is_upper selects value<=bound (1) vs bound<=value (0);
-        // kind is const=1 (arg a constant index) or read=3 (arg a bound
+        // MatchBound (reg, side, kind, arg): semidet one-ended range test.
+        // An upper side tests value<=bound, a lower side bound<=value;
+        // kind is const_elem (arg a constant index) or read (arg a bound
         // local slot). The range-value gate is carried by the comparison;
         // bind/global/eval bounds are split at compile time into MatchBind
         // / a constant / a call + MatchRangeBound, so none reach here.
-        match_bound: struct { op: OpCode, reg: u8, is_upper: u8, kind: u8, arg: u16 },
+        match_bound: struct { op: OpCode, reg: u8, side: MatchBoundSide, kind: RangeLimitKind, arg: u16 },
         // MatchRepeatRange (src, count dst, lower kind+arg, upper
         // kind+arg): semidet codepoint scan of src's string against the
         // range bounds, writing the codepoint count into dst. Bound kinds
         // are the non-evaluated range-bound subset (none/const/read).
-        match_repeat_range: struct { op: OpCode, src: u8, dst: u8, lower_kind: u8, lower_arg: u16, upper_kind: u8, upper_arg: u16 },
+        match_repeat_range: struct { op: OpCode, src: u8, dst: u8, lower_kind: RangeLimitKind, lower_arg: u16, upper_kind: RangeLimitKind, upper_arg: u16 },
         // MatchRepeatInit (src, chunk element length, count dst, base):
         // semidet array-repeat loop entry — array check and divisibility,
         // count = len / L into count_dst, base primed to -L so the first
@@ -152,30 +155,31 @@ pub const Ir = struct {
         // range reuse else copy) or a fresh array slice, the solvable's raw
         // range.
         match_span_rest: struct { op: OpCode, dst: u8, src: u8, front: u8, end: u8 },
-        // MatchSpanChunk (dst, src, cursor, opposite cursor, back flag,
+        // MatchSpanChunk (dst, src, cursor, opposite cursor, from,
         // length): semidet — slice a fixed-length array chunk at the cursor
-        // (forward [cursor..cursor+len) when back=0, else [cursor-len..cursor)),
-        // failing if it does not fit before the opposite cursor, materialize
-        // it as a fresh array into dst, and advance/retreat the cursor. A
-        // structural array-merge part; a child window matches dst.
-        match_span_chunk: struct { op: OpCode, dst: u8, src: u8, cursor: u8, opp: u8, back: u8, len: u8 },
-        // MatchStrLit (src, cursor, opposite cursor, back flag, literal
+        // (forward [cursor..cursor+len) from the front, else
+        // [cursor-len..cursor)), failing if it does not fit before the
+        // opposite cursor, materialize it as a fresh array into dst, and
+        // advance/retreat the cursor. A structural array-merge part; a
+        // child window matches dst.
+        match_span_chunk: struct { op: OpCode, dst: u8, src: u8, cursor: u8, opp: u8, from: MatchEnd, len: u8 },
+        // MatchStrLit (src, cursor, opposite cursor, from, literal
         // constant): semidet — compare the constant's bytes at the cursor
-        // (forward [front..front+len) when back=0, else [end-len..end)),
+        // (forward [front..front+len) from the front, else [end-len..end)),
         // failing if they don't fit before the opposite cursor or differ,
         // then advance/retreat the cursor.
-        match_str_lit: struct { op: OpCode, src: u8, cursor: u8, opp: u8, back: u8, constant: u16 },
-        // MatchSpanVal (src, cursor, opposite cursor, back flag): semidet —
+        match_str_lit: struct { op: OpCode, src: u8, cursor: u8, opp: u8, from: MatchEnd, constant: u16 },
+        // MatchSpanVal (src, cursor, opposite cursor, from): semidet —
         // pop the evaluated segment value off the stack and compare/advance
         // by its runtime length: a string chomp (stringified, like
         // MatchStrLit) or an element-wise array compare at the cursor.
-        match_span_val: struct { op: OpCode, src: u8, cursor: u8, opp: u8, back: u8 },
-        // MatchStrChar (dst, src, cursor, opposite cursor, back flag):
-        // semidet — decode one codepoint at the cursor (forward lead-byte
-        // length; back continuation walk landing exactly), materialize it
-        // as a string into dst, and advance/retreat. The range test
-        // follows against dst.
-        match_str_char: struct { op: OpCode, dst: u8, src: u8, cursor: u8, opp: u8, back: u8 },
+        match_span_val: struct { op: OpCode, src: u8, cursor: u8, opp: u8, from: MatchEnd },
+        // MatchStrChar (dst, src, cursor, opposite cursor, from): semidet —
+        // decode one codepoint at the cursor (forward lead-byte length;
+        // back continuation walk landing exactly), materialize it as a
+        // string into dst, and advance/retreat. The range test follows
+        // against dst.
+        match_str_char: struct { op: OpCode, dst: u8, src: u8, cursor: u8, opp: u8, from: MatchEnd },
     };
 
     pub fn deinit(self: *Ir, allocator: Allocator) void {
@@ -342,7 +346,7 @@ pub const Ir = struct {
                     try chunk.writeOp(allocator, .MatchCount, region);
                     try chunk.write(allocator, m.reg, region);
                     try chunk.write(allocator, m.n, region);
-                    try chunk.write(allocator, m.mode, region);
+                    try chunk.write(allocator, @intFromEnum(m.mode), region);
                 },
                 .match_cmp => |m| {
                     try chunk.writeOp(allocator, .MatchCmp, region);
@@ -416,17 +420,17 @@ pub const Ir = struct {
                 .match_bound => |m| {
                     try chunk.writeOp(allocator, m.op, region);
                     try chunk.write(allocator, m.reg, region);
-                    try chunk.write(allocator, m.is_upper, region);
-                    try chunk.write(allocator, m.kind, region);
+                    try chunk.write(allocator, @intFromEnum(m.side), region);
+                    try chunk.write(allocator, @intFromEnum(m.kind), region);
                     try chunk.writeShort(allocator, m.arg, region);
                 },
                 .match_repeat_range => |m| {
                     try chunk.writeOp(allocator, m.op, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.dst, region);
-                    try chunk.write(allocator, m.lower_kind, region);
+                    try chunk.write(allocator, @intFromEnum(m.lower_kind), region);
                     try chunk.writeShort(allocator, m.lower_arg, region);
-                    try chunk.write(allocator, m.upper_kind, region);
+                    try chunk.write(allocator, @intFromEnum(m.upper_kind), region);
                     try chunk.writeShort(allocator, m.upper_arg, region);
                 },
                 .match_repeat_init => |m| {
@@ -467,7 +471,7 @@ pub const Ir = struct {
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.cursor, region);
                     try chunk.write(allocator, m.opp, region);
-                    try chunk.write(allocator, m.back, region);
+                    try chunk.write(allocator, @intFromEnum(m.from), region);
                     try chunk.write(allocator, m.len, region);
                 },
                 .match_str_lit => |m| {
@@ -475,7 +479,7 @@ pub const Ir = struct {
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.cursor, region);
                     try chunk.write(allocator, m.opp, region);
-                    try chunk.write(allocator, m.back, region);
+                    try chunk.write(allocator, @intFromEnum(m.from), region);
                     try chunk.writeShort(allocator, m.constant, region);
                 },
                 .match_span_val => |m| {
@@ -483,7 +487,7 @@ pub const Ir = struct {
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.cursor, region);
                     try chunk.write(allocator, m.opp, region);
-                    try chunk.write(allocator, m.back, region);
+                    try chunk.write(allocator, @intFromEnum(m.from), region);
                 },
                 .match_str_char => |m| {
                     try chunk.writeOp(allocator, m.op, region);
@@ -491,7 +495,7 @@ pub const Ir = struct {
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, m.cursor, region);
                     try chunk.write(allocator, m.opp, region);
-                    try chunk.write(allocator, m.back, region);
+                    try chunk.write(allocator, @intFromEnum(m.from), region);
                 },
             }
         }

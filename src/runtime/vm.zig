@@ -16,6 +16,10 @@ const OpCode = @import("op_code.zig").OpCode;
 const RangeLimitKind = @import("op_code.zig").RangeLimitKind;
 const MatchCmpKind = @import("op_code.zig").MatchCmpKind;
 const MatchCastKind = @import("op_code.zig").MatchCastKind;
+const MatchTypeClass = @import("op_code.zig").MatchTypeClass;
+const MatchCountMode = @import("op_code.zig").MatchCountMode;
+const MatchEnd = @import("op_code.zig").MatchEnd;
+const MatchBoundSide = @import("op_code.zig").MatchBoundSide;
 const StringTable = @import("string_table.zig").RuntimeStringTable;
 const Region = @import("../region.zig").Region;
 const LineRelativeRegion = @import("../region.zig").LineRelativeRegion;
@@ -900,29 +904,25 @@ pub const VM = struct {
             },
             .MatchType => {
                 const slot = self.readByte();
-                const ty = self.readByte();
+                const class: MatchTypeClass = @enumFromInt(self.readByte());
                 const value = self.getScratch(slot);
-                const matches = switch (ty) {
-                    0 => value.isDynType(.Array),
-                    1 => value.isDynType(.Object),
-                    2 => value.isType(.String) or value.isType(.InputSubstring) or value.isDynType(.String),
-                    // Class 3 is the range-value gate (number or single
-                    // codepoint) that a bound-less range needs; it is not a
-                    // ValueType and does not round-trip to one.
-                    3 => value.isRangeValue(self.*),
-                    else => @panic("Internal Error: unsupported MatchType operand"),
+                const matches = switch (class) {
+                    .array => value.isDynType(.Array),
+                    .object => value.isDynType(.Object),
+                    .string => value.isType(.String) or value.isType(.InputSubstring) or value.isDynType(.String),
+                    .range_value => value.isRangeValue(self.*),
                 };
                 if (!matches) self.cur_frame.ip = self.current_window_fail;
             },
             .MatchCount => {
                 // Count by runtime type — array elements, object members,
                 // or string bytes — and compare against the immediate
-                // (mode 0: equal; mode 1: at least). Any other type, or a
-                // failed comparison, fails to the window. The emitted
-                // is_type test usually pins the type first.
+                // (equal or at least). Any other type, or a failed
+                // comparison, fails to the window. The emitted is_type test
+                // usually pins the type first.
                 const slot = self.readByte();
                 const n = self.readByte();
-                const mode = self.readByte();
+                const mode: MatchCountMode = @enumFromInt(self.readByte());
                 const value = self.getScratch(slot);
                 const count: ?usize = if (value.isDynType(.Array))
                     value.asDyn().asArray().elems.items.len
@@ -932,19 +932,22 @@ pub const VM = struct {
                     bytes.len
                 else
                     null;
-                const ok = if (count) |c|
-                    (if (mode != 0) c >= n else c == n)
-                else
-                    false;
+                const ok = if (count) |c| switch (mode) {
+                    .equal => c == n,
+                    .at_least => c >= n,
+                } else false;
                 if (!ok) self.cur_frame.ip = self.current_window_fail;
             },
             .MatchElem => {
                 const dst = self.readByte();
                 const src = self.readByte();
                 const index = self.readByte();
-                const back = self.readByte();
+                const from: MatchEnd = @enumFromInt(self.readByte());
                 const elems = self.getScratch(src).asDyn().asArray().elems.items;
-                self.storeScratchDerived(dst, if (back != 0) elems[elems.len - 1 - index] else elems[index]);
+                self.storeScratchDerived(dst, switch (from) {
+                    .front => elems[index],
+                    .back => elems[elems.len - 1 - index],
+                });
             },
             .MatchRepeatInit => {
                 // Array- or object-repeat loop entry: the value must be an
@@ -1039,12 +1042,15 @@ pub const VM = struct {
                 // with the literal. Absorbs the former MatchStrPrefix and
                 // MatchStrSuffix via the direction byte.
                 const slot = self.readByte();
-                const back = self.readByte() != 0;
+                const from: MatchEnd = @enumFromInt(self.readByte());
                 const constant_idx = self.readShort();
                 const value = self.getScratch(slot);
                 const literal = self.strings.get(self.getConstant(constant_idx).asString());
                 const bytes = (try value.stringBytes(self)).?;
-                const end = if (back) bytes[bytes.len -| literal.len..] else bytes[0..@min(literal.len, bytes.len)];
+                const end = switch (from) {
+                    .front => bytes[0..@min(literal.len, bytes.len)],
+                    .back => bytes[bytes.len -| literal.len..],
+                };
                 if (bytes.len < literal.len or !std.mem.eql(u8, end, literal)) {
                     self.cur_frame.ip = self.current_window_fail;
                 }
@@ -1071,7 +1077,7 @@ pub const VM = struct {
                 const src = self.readByte();
                 const cursor = self.readByte();
                 const opp = self.readByte();
-                const back = self.readByte() != 0;
+                const back = @as(MatchEnd, @enumFromInt(self.readByte())) == .back;
                 const constant_idx = self.readShort();
                 const literal = self.strings.get(self.getConstant(constant_idx).asString());
                 const bytes = (try self.getScratch(src).stringBytes(self)).?;
@@ -1092,7 +1098,7 @@ pub const VM = struct {
                 const src = self.readByte();
                 const cursor = self.readByte();
                 const opp = self.readByte();
-                const back = self.readByte() != 0;
+                const back = @as(MatchEnd, @enumFromInt(self.readByte())) == .back;
                 const evaluated = self.pop();
                 const span = self.getScratch(src);
                 if (span.isDynType(.Array)) {
@@ -1141,7 +1147,7 @@ pub const VM = struct {
                 const src = self.readByte();
                 const cursor = self.readByte();
                 const opp = self.readByte();
-                const back = self.readByte() != 0;
+                const back = @as(MatchEnd, @enumFromInt(self.readByte())) == .back;
                 const bytes = (try self.getScratch(src).stringBytes(self)).?;
                 const cur = self.getScratchUsize(cursor);
                 const opp_v = self.getScratchUsize(opp);
@@ -1188,7 +1194,7 @@ pub const VM = struct {
                 const src = self.readByte();
                 const cursor = self.readByte();
                 const opp = self.readByte();
-                const back = self.readByte() != 0;
+                const back = @as(MatchEnd, @enumFromInt(self.readByte())) == .back;
                 const len = self.readByte();
                 const src_elems = self.getScratch(src).asDyn().asArray().elems.items;
                 const cur = self.getScratchUsize(cursor);
@@ -1519,7 +1525,7 @@ pub const VM = struct {
                 // order-independent). Fails on a type or prefix/suffix mismatch.
                 const dst = self.readByte();
                 const src = self.readByte();
-                const back = self.readByte() != 0;
+                const back = @as(MatchEnd, @enumFromInt(self.readByte())) == .back;
                 const part = self.pop();
                 const value = self.getScratch(src);
                 const residual = self.mergeResidual(value, part, back) catch |err| {
@@ -1618,7 +1624,7 @@ pub const VM = struct {
                 // non-number, non-codepoint values); a bound-less range
                 // gets an explicit MatchType class-3 gate instead.
                 const reg = self.readByte();
-                const is_upper = self.readByte() != 0;
+                const side: MatchBoundSide = @enumFromInt(self.readByte());
                 const kind: RangeLimitKind = @enumFromInt(self.readByte());
                 const arg = self.readShort();
                 const limit = switch (kind) {
@@ -1627,7 +1633,7 @@ pub const VM = struct {
                     else => @panic("Internal Error: unsupported MatchBound kind"),
                 };
                 const value = self.getScratch(reg);
-                const matched = try self.compareRangeBound(limit, value, is_upper);
+                const matched = try self.compareRangeBound(limit, value, side);
                 if (!matched) self.cur_frame.ip = self.current_window_fail;
             },
             .MatchRangeBound => {
@@ -1636,7 +1642,7 @@ pub const VM = struct {
                 // of the range. Roots a Dyn result while comparing, like
                 // MatchEval.
                 const slot = self.readByte();
-                const is_upper = self.readByte() != 0;
+                const side: MatchBoundSide = @enumFromInt(self.readByte());
                 const evaluated = self.pop();
                 var rooted = false;
                 if (evaluated.isType(.Dyn)) {
@@ -1644,7 +1650,7 @@ pub const VM = struct {
                     rooted = true;
                 }
                 const value = self.getScratch(slot);
-                const matched = try self.compareRangeBound(evaluated, value, is_upper);
+                const matched = try self.compareRangeBound(evaluated, value, side);
                 if (rooted) self.dropTempDyn();
                 self.reclaimElem(evaluated);
                 if (!matched) self.cur_frame.ip = self.current_window_fail;
@@ -2988,11 +2994,11 @@ pub const VM = struct {
     // A resolved bound must be a valid range bound. The comparison is
     // inclusive: lower bounds check `limit <= value`, upper bounds check
     // `value <= limit`.
-    fn compareRangeBound(self: *VM, limit: Elem, value: Elem, is_upper: bool) !bool {
-        return if (is_upper)
-            value.isLessThanOrEqualInRangePattern(limit, self.*)
-        else
-            limit.isLessThanOrEqualInRangePattern(value, self.*);
+    fn compareRangeBound(self: *VM, limit: Elem, value: Elem, side: MatchBoundSide) !bool {
+        return switch (side) {
+            .lower => limit.isLessThanOrEqualInRangePattern(value, self.*),
+            .upper => value.isLessThanOrEqualInRangePattern(limit, self.*),
+        };
     }
 
     fn readByte(self: *VM) u8 {
