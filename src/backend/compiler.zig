@@ -1935,6 +1935,14 @@ const PatternScope = struct {
         // needs it.
         object_claim: ClaimRegs,
         width: u8,
+
+        fn spanRegs(self: WindowLayout) SpanRegs {
+            return .{ .front = self.span, .end = self.span + 1, .rest = self.span + 2, .chunk = self.span + 3 };
+        }
+
+        fn templateRegs(self: WindowLayout) TemplateRegs {
+            return .{ .front = self.span, .end = self.span + 1, .rest = self.span + 2, .char = self.span + 3 };
+        }
     };
 
     fn windowLayout(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint) error{ UnsupportedPattern, PatternTooLarge }!WindowLayout {
@@ -2250,10 +2258,6 @@ const PatternScope = struct {
         const repeat_reg = layout.repeat;
         const repeat_base_reg = repeat_reg + 1;
         const repeat_chunk_reg = repeat_reg + 2;
-        const span_front = layout.span;
-        const span_end = span_front + 1;
-        const span_rest = span_front + 2;
-        const span_char = span_front + 3;
         const os_regs = layout.object_claim;
         const os_claim = os_regs.claim;
 
@@ -2418,26 +2422,14 @@ const PatternScope = struct {
                     const reg = placeReg(c.place);
                     switch (lowering.template) {
                         .static => try self.emitTemplateStatic(c.segments.items, reg, step_region),
-                        .cursor => |segs| try self.emitTemplateCursor(
-                            segs,
-                            reg,
-                            .{ .front = span_front, .end = span_end, .rest = span_rest, .char = span_char },
-                            step_region,
-                        ),
+                        .cursor => |segs| try self.emitTemplateCursor(segs, reg, step_region),
                     }
                 },
                 .solve_merge => |c| {
                     try self.ensurePlace(c.place, step_region);
                     const reg = placeReg(c.place);
                     switch (lowering.merge) {
-                        .array_span => |roles| try self.emitArrayMergeSolve(
-                            c.parts.items,
-                            roles,
-                            c.solvable_index,
-                            reg,
-                            .{ .front = span_front, .end = span_end, .rest = span_rest, .chunk = span_char },
-                            step_region,
-                        ),
+                        .array_span => |roles| try self.emitArrayMergeSolve(c.parts.items, roles, c.solvable_index, reg, step_region),
                         .object_claim => |roles| try self.emitObjectMergeSolve(
                             c.parts.items,
                             roles,
@@ -2448,12 +2440,7 @@ const PatternScope = struct {
                             step_region,
                         ),
                         .eval => try self.emitMergeEvalSolve(c.parts.items, c.solvable_index, reg, step_region),
-                        .string_cursor => |segs| try self.emitTemplateCursor(
-                            segs,
-                            reg,
-                            .{ .front = span_front, .end = span_end, .rest = span_rest, .char = span_char },
-                            step_region,
-                        ),
+                        .string_cursor => |segs| try self.emitTemplateCursor(segs, reg, step_region),
                         .number => |step| try self.emitMergeSolve(.{ .number = step }, c.parts.items, reg, false, step_region),
                         .boolean => |step| try self.emitMergeSolve(.{ .boolean = step }, c.parts.items, reg, false, step_region),
                     }
@@ -3616,9 +3603,9 @@ const PatternScope = struct {
         roles: []const Ast.ArrayMergePart,
         solvable_index: ?u32,
         reg: u8,
-        regs: SpanRegs,
         region: Region,
     ) Error!void {
+        const regs = self.layout.spanRegs();
         // The merge asserts its place is an array (the plan checks isDynType
         // before slicing); MatchSpanInit then reads the element count.
         _ = try self.push(.{ .match_test = .{
@@ -3635,14 +3622,14 @@ const PatternScope = struct {
 
         const before_end = solvable_index orelse parts.len;
         for (parts[0..before_end], roles[0..before_end]) |part, role| {
-            try self.emitArrayMergeSegment(part, role, reg, regs, false, region);
+            try self.emitArrayMergeSegment(part, role, reg, false, region);
         }
 
         if (solvable_index) |si| {
             var i = parts.len;
             while (i > si + 1) {
                 i -= 1;
-                try self.emitArrayMergeSegment(parts[i], roles[i], reg, regs, true, region);
+                try self.emitArrayMergeSegment(parts[i], roles[i], reg, true, region);
             }
             switch (parts[si]) {
                 .bind => |ls| {
@@ -3682,10 +3669,10 @@ const PatternScope = struct {
         part: Ast.Part,
         role: Ast.ArrayMergePart,
         reg: u8,
-        regs: SpanRegs,
         back: bool,
         region: Region,
     ) Error!void {
+        const regs = self.layout.spanRegs();
         const cursor = if (back) regs.end else regs.front;
         const opp = if (back) regs.front else regs.end;
         switch (role) {
@@ -3809,7 +3796,6 @@ const PatternScope = struct {
         self: *PatternScope,
         segs: []const Ast.TemplateSeg,
         reg: u8,
-        regs: TemplateRegs,
         region: Region,
     ) Error!void {
         const allocator = self.compiler.vm.allocator;
@@ -3849,7 +3835,7 @@ const PatternScope = struct {
             },
         };
         try self.flushTemplateLit(&compiled_segments, &lit, region);
-        try self.emitCursorSegs(compiled_segments.items, solvable_index, reg, regs, region);
+        try self.emitCursorSegs(compiled_segments.items, solvable_index, reg, region);
     }
 
     // The cursor-path emission over normalized segments, shared by
@@ -3859,9 +3845,9 @@ const PatternScope = struct {
         compiled_segments: []const CompiledTemplateSegment,
         solvable_index: ?usize,
         reg: u8,
-        regs: TemplateRegs,
         region: Region,
     ) Error!void {
+        const regs = self.layout.templateRegs();
         // Whole-string template: the solvable is the only segment, so front
         // is 0 and end is the byte length by construction. The cursors and
         // the rest substring are pure overhead — the source value is the
@@ -3885,7 +3871,7 @@ const PatternScope = struct {
 
         // Before-segments: chomp the front cursor forward, in source order.
         for (compiled_segments[0..before_end]) |seg| {
-            try self.emitTemplateSegment(seg, reg, regs, false, region);
+            try self.emitTemplateSegment(seg, reg, false, region);
         }
 
         // After-segments: chomp the end cursor backward, in reverse order.
@@ -3893,13 +3879,13 @@ const PatternScope = struct {
             var i = compiled_segments.len;
             while (i > si + 1) {
                 i -= 1;
-                try self.emitTemplateSegment(compiled_segments[i], reg, regs, true, region);
+                try self.emitTemplateSegment(compiled_segments[i], reg, true, region);
             }
 
             switch (compiled_segments[si].solvable) {
                 .raw => |part| switch (part) {
                     .bind => |ls| {
-                        try self.emitTemplateRest(reg, regs, region);
+                        try self.emitTemplateRest(reg, region);
                         _ = try self.push(.{ .match_bytes = .{
                             .op = .MatchBind,
                             .byte1 = ls.slot,
@@ -3916,7 +3902,7 @@ const PatternScope = struct {
                 // merge residual, or a child window for a structural cast)
                 // against it.
                 else => |cast| {
-                    try self.emitTemplateRest(reg, regs, region);
+                    try self.emitTemplateRest(reg, region);
                     try self.emitTemplateSubCast(cast, regs.rest, regs.rest, region);
                 },
             }
@@ -4030,7 +4016,8 @@ const PatternScope = struct {
         try self.emitMergeSolve(step, merge.parts.items, cast_dst, cast_ty == .number, region);
     }
 
-    fn emitTemplateRest(self: *PatternScope, reg: u8, regs: TemplateRegs, region: Region) Error!void {
+    fn emitTemplateRest(self: *PatternScope, reg: u8, region: Region) Error!void {
+        const regs = self.layout.templateRegs();
         _ = try self.push(.{ .match_span_rest = .{
             .op = .MatchSpanRest,
             .dst = regs.rest,
@@ -4060,10 +4047,10 @@ const PatternScope = struct {
         self: *PatternScope,
         seg: CompiledTemplateSegment,
         reg: u8,
-        regs: TemplateRegs,
         back: bool,
         region: Region,
     ) Error!void {
+        const regs = self.layout.templateRegs();
         const cursor = if (back) regs.end else regs.front;
         const opp = if (back) regs.front else regs.end;
         const back_byte: u8 = if (back) 1 else 0;
