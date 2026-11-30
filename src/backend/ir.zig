@@ -54,17 +54,45 @@ pub const Ir = struct {
         // Semidet steps carry no fail target: on failure they jump to the
         // innermost open window's shared fail block, recorded on
         // MatchWindowEnter (w_enter).
-        // MatchBind (local, src), MatchElem (dst, src, index, dir), and
-        // MatchSlice (dst, src, front, back).
-        match_bytes: struct { op: OpCode, byte1: u8, byte2: u8, byte3: u8 = 0, byte4: u8 = 0 },
-        // MatchType (slot, immediate), MatchEval (register, unused),
-        // MatchRepeatValue/MatchRepeatChunk (src register, destination
-        // register) which pop their evaluated repeat operand from the
-        // stack, and MatchClaimObject (claim register, src register) which
-        // pops its evaluated object part.
-        // MatchMergeEval carries a third byte3 (the back/direction flag); the
-        // other match_test ops omit it.
-        match_test: struct { op: OpCode, byte1: u8, byte2: u8, byte3: u8 = 0 },
+        // MatchSubScrutinee (dst, parent_src): copy a register of the
+        // enclosing window into this window's dst.
+        match_sub_scrutinee: struct { dst: u8, parent_src: u8 },
+        // MatchBind (slot, src): copy src into a frame-local slot.
+        match_bind: struct { slot: u8, src: u8 },
+        // MatchElem (dst, src, index, from): det projection of src's
+        // element at index, counted from either end.
+        match_elem: struct { dst: u8, src: u8, index: u8, from: MatchEnd },
+        // MatchSlice (dst, src, front, back): det copy of src without its
+        // first `front` and last `back` elements or bytes.
+        match_slice: struct { dst: u8, src: u8, front: u8, back: u8 },
+        // MatchType (reg, class): semidet type test.
+        match_type: struct { reg: u8, class: MatchTypeClass },
+        // MatchEval (reg): semidet — pop the evaluated value and compare it
+        // against reg. Written with one unused byte after reg.
+        match_eval: struct { reg: u8 },
+        // MatchSubtractEval/MatchDivideEval (dst, src): semidet — pop an
+        // evaluated number and write src minus or divided by it into dst.
+        match_residual_eval: struct { op: OpCode, dst: u8, src: u8 },
+        // MatchMergeEval (dst, src, from): semidet — pop the merged known
+        // parts and write the residual of src without them, stripped from
+        // either end, into dst.
+        match_merge_eval: struct { dst: u8, src: u8, from: MatchEnd },
+        // MatchRepeatValue/MatchRepeatChunk (src, dst): semidet — pop the
+        // evaluated repeat pattern (or count) and write the derived count
+        // (or representative chunk) of src into dst.
+        match_repeat_eval: struct { op: OpCode, src: u8, dst: u8 },
+        // MatchRangeBound (reg, side): semidet — pop the evaluated bound
+        // and test reg against it as one end of a range.
+        match_range_bound: struct { reg: u8, side: MatchBoundSide },
+        // MatchClaimSeed (dst, keys): det — a fresh claim array in dst
+        // holding the key-list constant's keys.
+        match_claim_seed: struct { dst: u8, keys: u16 },
+        // MatchClaimAdd (claim, key): det — append the key register to the
+        // claim array.
+        match_claim_add: struct { claim: u8, key: u8 },
+        // MatchClaimObject (claim, src): semidet — pop an evaluated object
+        // part and claim each of its members against src.
+        match_claim_object: struct { claim: u8, src: u8 },
         // MatchWindowEnter (width, fail target): open a match register
         // window sized to width; the target is the window's shared fail
         // block, where every semidet step inside the window jumps on
@@ -82,10 +110,18 @@ pub const Ir = struct {
         // MatchCast (dst, src, target type): semidet parse of src's string
         // bytes into dst as a number, boolean, or JSON document.
         match_cast: struct { dst: u8, src: u8, ty: MatchCastKind },
-        // MatchKey/MatchMergeBool (dst, src, constant) and MatchStrEnd
-        // (slot, direction, constant). byte2 is the src register or the
-        // direction flag; it is omitted for ops that carry neither.
-        match_const: struct { op: OpCode, byte1: u8, byte2: u8 = 0, constant: u16 },
+        // MatchStrEnd (reg, from, literal): semidet — reg's string starts
+        // (front) or ends (back) with the literal constant.
+        match_str_end: struct { reg: u8, from: MatchEnd, literal: u16 },
+        // MatchKey (dst, src, key): semidet — project src's member under
+        // the key constant into dst.
+        match_key: struct { dst: u8, src: u8, key: u16 },
+        // MatchMergeBool (dst, src, static): semidet — the residual of a
+        // boolean merge of src with the folded static constant, into dst.
+        match_merge_bool: struct { dst: u8, src: u8, static: u16 },
+        // MatchObjectRest (dst, src, keys): det — a fresh object of src's
+        // members without the key-list constant's keys, into dst.
+        match_object_rest: struct { dst: u8, src: u8, keys: u16 },
         // MatchMergeNum (dst, src, folded-constant sum, negate): the
         // residual of a number merge. negate flips src − sum to sum − src
         // for a leftover under an odd negation count.
@@ -318,14 +354,99 @@ pub const Ir = struct {
                     const distance = (offsets[i] + 3) - offsets[j.target];
                     try self.writeJumpOperand(chunk, allocator, j.op, distance, region);
                 },
-                .match_bytes => |m| {
+                .match_sub_scrutinee => |m| {
+                    try chunk.writeOp(allocator, .MatchSubScrutinee, region);
+                    try chunk.write(allocator, m.dst, region);
+                    try chunk.write(allocator, m.parent_src, region);
+                },
+                .match_bind => |m| {
+                    try chunk.writeOp(allocator, .MatchBind, region);
+                    try chunk.write(allocator, m.slot, region);
+                    try chunk.write(allocator, m.src, region);
+                },
+                .match_elem => |m| {
+                    try chunk.writeOp(allocator, .MatchElem, region);
+                    try chunk.write(allocator, m.dst, region);
+                    try chunk.write(allocator, m.src, region);
+                    try chunk.write(allocator, m.index, region);
+                    try chunk.write(allocator, @intFromEnum(m.from), region);
+                },
+                .match_slice => |m| {
+                    try chunk.writeOp(allocator, .MatchSlice, region);
+                    try chunk.write(allocator, m.dst, region);
+                    try chunk.write(allocator, m.src, region);
+                    try chunk.write(allocator, m.front, region);
+                    try chunk.write(allocator, m.back, region);
+                },
+                .match_type => |m| {
+                    try chunk.writeOp(allocator, .MatchType, region);
+                    try chunk.write(allocator, m.reg, region);
+                    try chunk.write(allocator, @intFromEnum(m.class), region);
+                },
+                .match_eval => |m| {
+                    try chunk.writeOp(allocator, .MatchEval, region);
+                    try chunk.write(allocator, m.reg, region);
+                    try chunk.write(allocator, 0, region);
+                },
+                .match_residual_eval => |m| {
                     try chunk.writeOp(allocator, m.op, region);
-                    try chunk.write(allocator, m.byte1, region);
-                    try chunk.write(allocator, m.byte2, region);
-                    if (m.op == .MatchElem or m.op == .MatchSlice) {
-                        try chunk.write(allocator, m.byte3, region);
-                        try chunk.write(allocator, m.byte4, region);
-                    }
+                    try chunk.write(allocator, m.dst, region);
+                    try chunk.write(allocator, m.src, region);
+                },
+                .match_merge_eval => |m| {
+                    try chunk.writeOp(allocator, .MatchMergeEval, region);
+                    try chunk.write(allocator, m.dst, region);
+                    try chunk.write(allocator, m.src, region);
+                    try chunk.write(allocator, @intFromEnum(m.from), region);
+                },
+                .match_repeat_eval => |m| {
+                    try chunk.writeOp(allocator, m.op, region);
+                    try chunk.write(allocator, m.src, region);
+                    try chunk.write(allocator, m.dst, region);
+                },
+                .match_range_bound => |m| {
+                    try chunk.writeOp(allocator, .MatchRangeBound, region);
+                    try chunk.write(allocator, m.reg, region);
+                    try chunk.write(allocator, @intFromEnum(m.side), region);
+                },
+                .match_claim_seed => |m| {
+                    try chunk.writeOp(allocator, .MatchClaimSeed, region);
+                    try chunk.write(allocator, m.dst, region);
+                    try chunk.writeShort(allocator, m.keys, region);
+                },
+                .match_claim_add => |m| {
+                    try chunk.writeOp(allocator, .MatchClaimAdd, region);
+                    try chunk.write(allocator, m.claim, region);
+                    try chunk.write(allocator, m.key, region);
+                },
+                .match_claim_object => |m| {
+                    try chunk.writeOp(allocator, .MatchClaimObject, region);
+                    try chunk.write(allocator, m.claim, region);
+                    try chunk.write(allocator, m.src, region);
+                },
+                .match_str_end => |m| {
+                    try chunk.writeOp(allocator, .MatchStrEnd, region);
+                    try chunk.write(allocator, m.reg, region);
+                    try chunk.write(allocator, @intFromEnum(m.from), region);
+                    try chunk.writeShort(allocator, m.literal, region);
+                },
+                .match_key => |m| {
+                    try chunk.writeOp(allocator, .MatchKey, region);
+                    try chunk.write(allocator, m.dst, region);
+                    try chunk.write(allocator, m.src, region);
+                    try chunk.writeShort(allocator, m.key, region);
+                },
+                .match_merge_bool => |m| {
+                    try chunk.writeOp(allocator, .MatchMergeBool, region);
+                    try chunk.write(allocator, m.dst, region);
+                    try chunk.write(allocator, m.src, region);
+                    try chunk.writeShort(allocator, m.static, region);
+                },
+                .match_object_rest => |m| {
+                    try chunk.writeOp(allocator, .MatchObjectRest, region);
+                    try chunk.write(allocator, m.dst, region);
+                    try chunk.write(allocator, m.src, region);
+                    try chunk.writeShort(allocator, m.keys, region);
                 },
                 .w_enter => |m| {
                     std.debug.assert(m.target != unpatched_jump);
@@ -335,12 +456,6 @@ pub const Ir = struct {
                     const insn_len = byteLength(insn.operand);
                     const distance = offsets[m.target] - (offsets[i] + insn_len);
                     try self.writeShortDistance(chunk, allocator, distance, region);
-                },
-                .match_test => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
-                    try chunk.write(allocator, m.byte1, region);
-                    try chunk.write(allocator, m.byte2, region);
-                    if (m.op == .MatchMergeEval) try chunk.write(allocator, m.byte3, region);
                 },
                 .match_count => |m| {
                     try chunk.writeOp(allocator, .MatchCount, region);
@@ -359,12 +474,6 @@ pub const Ir = struct {
                     try chunk.write(allocator, m.dst, region);
                     try chunk.write(allocator, m.src, region);
                     try chunk.write(allocator, @intFromEnum(m.ty), region);
-                },
-                .match_const => |m| {
-                    try chunk.writeOp(allocator, m.op, region);
-                    try chunk.write(allocator, m.byte1, region);
-                    if (matchConstHasSrcReg(m.op)) try chunk.write(allocator, m.byte2, region);
-                    try chunk.writeShort(allocator, m.constant, region);
                 },
                 .match_merge_num => |m| {
                     try chunk.writeOp(allocator, .MatchMergeNum, region);
@@ -561,16 +670,27 @@ pub const Ir = struct {
             => |idx| indexedByteLength(idx),
             .push_string, .push_var => |sid| sidByteLength(sid),
             .jump, .jump_back => 3,
-            .match_bytes => |m| switch (m.op) {
-                .MatchElem, .MatchSlice => @as(u32, 5),
-                else => 3,
-            },
+            .match_sub_scrutinee => 3,
+            .match_bind => 3,
+            .match_elem => 5,
+            .match_slice => 5,
+            .match_type => 3,
+            .match_eval => 3,
+            .match_residual_eval => 3,
+            .match_merge_eval => 4,
+            .match_repeat_eval => 3,
+            .match_range_bound => 3,
+            .match_claim_seed => 4,
+            .match_claim_add => 3,
+            .match_claim_object => 3,
+            .match_str_end => 5,
+            .match_key => 5,
+            .match_merge_bool => 5,
+            .match_object_rest => 5,
             .w_enter => 4,
-            .match_test => |m| if (m.op == .MatchMergeEval) @as(u32, 4) else 3,
             .match_count => 4,
             .match_cmp => 5,
             .match_cast => 4,
-            .match_const => |m| if (matchConstHasSrcReg(m.op)) @as(u32, 5) else 4,
             .match_merge_num => 6,
             .match_claim_scan => 6,
             .match_claim_key => 5,
@@ -588,16 +708,6 @@ pub const Ir = struct {
             .match_str_lit => 7,
             .match_span_val => 5,
             .match_str_char => 6,
-        };
-    }
-
-    // Which match_const ops write byte2 (a source register for MatchKey/
-    // MatchMergeBool/MatchObjectRest, a direction flag for MatchStrEnd)
-    // after byte1.
-    pub fn matchConstHasSrcReg(op: OpCode) bool {
-        return switch (op) {
-            .MatchKey, .MatchMergeBool, .MatchStrEnd, .MatchObjectRest => true,
-            else => false,
         };
     }
 
@@ -738,12 +848,26 @@ pub const Ir = struct {
             .jump => |j| j.op,
             .jump_back => |j| j.op,
             .w_enter => |m| m.op,
-            .match_bytes => |m| m.op,
-            .match_test => |m| m.op,
+            .match_sub_scrutinee => .MatchSubScrutinee,
+            .match_bind => .MatchBind,
+            .match_elem => .MatchElem,
+            .match_slice => .MatchSlice,
+            .match_type => .MatchType,
+            .match_eval => .MatchEval,
+            .match_residual_eval => |m| m.op,
+            .match_merge_eval => .MatchMergeEval,
+            .match_repeat_eval => |m| m.op,
+            .match_range_bound => .MatchRangeBound,
+            .match_claim_seed => .MatchClaimSeed,
+            .match_claim_add => .MatchClaimAdd,
+            .match_claim_object => .MatchClaimObject,
+            .match_str_end => .MatchStrEnd,
+            .match_key => .MatchKey,
+            .match_merge_bool => .MatchMergeBool,
+            .match_object_rest => .MatchObjectRest,
             .match_count => .MatchCount,
             .match_cmp => .MatchCmp,
             .match_cast => .MatchCast,
-            .match_const => |m| m.op,
             .match_merge_num => .MatchMergeNum,
             .match_claim_scan => |m| m.op,
             .match_claim_key => |m| m.op,
