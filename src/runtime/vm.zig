@@ -290,7 +290,6 @@ pub const VM = struct {
         Utf8EncodesSurrogateHalf,
         CodepointTooLarge,
         Utf8CannotEncodeSurrogateHalf,
-        InvalidRange,
         NoMainParser,
         IntegerOverflow,
         Overflow,
