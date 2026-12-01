@@ -1870,9 +1870,9 @@ const PatternScope = struct {
 
     // The register layout of one arm's match window: each place
     // is its own register (placeReg), then the dead register, then the
-    // blocks below in order. A pure-place arm — no search/repeat/
-    // object-claim block — has width exactly places.len + 1. Registers
-    // past the layout come from newReg.
+    // blocks below in order. A pure-place arm — no search/object-claim
+    // block — has width exactly places.len + 1. Registers past the layout
+    // come from newReg.
     const WindowLayout = struct {
         dead: u8,
         // The search claim block: one claim array register per object
@@ -1884,11 +1884,6 @@ const PatternScope = struct {
         search_key: u8,
         search_value: u8,
         search_cursor: u8,
-        // The repeat block holds a repeat's derived count or solved chunk
-        // while its tests and binds run, plus the loop base and the
-        // materialized-chunk register for array-chunk repeats; repeats in
-        // one arm reuse it sequentially.
-        repeat: u8,
         // The object-repeat claim block: the claim array, then a key,
         // value, and cursor register shared across the group loop's pairs,
         // then a target register holding the group loop's exit bound.
@@ -1901,7 +1896,6 @@ const PatternScope = struct {
 
     fn windowLayout(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint) error{PatternTooLarge}!WindowLayout {
         var search_groups: u32 = 0;
-        var repeat_block: u32 = 0;
         var object_claim_block: u32 = 0;
         for (constraints, 0..) |constraint, i| switch (constraint.kind) {
             // One claim array register per distinct searched place.
@@ -1914,21 +1908,12 @@ const PatternScope = struct {
                 } else true;
                 if (first) search_groups += 1;
             },
-            .solve_repeat => {
-                const shape = constraint.lowering.repeat;
-                repeat_block = @max(repeat_block, @as(u32, switch (shape) {
-                    .array => 3,
-                    .object, .object_search => 2,
-                    else => 1,
-                }));
-                if (shape == .object_search) object_claim_block = 5;
-            },
-            // The count register lives in the repeat block; the claim array
-            // plus a shared key/val/cursor use the object claim block.
-            .claim_members => {
-                repeat_block = @max(repeat_block, 1);
+            .solve_repeat => if (constraint.lowering.repeat == .object_search) {
                 object_claim_block = 5;
             },
+            // The claim array plus a shared key/val/cursor use the object
+            // claim block.
+            .claim_members => object_claim_block = 5,
             .solve_merge => switch (constraint.lowering) {
                 .merge => |merge| switch (merge) {
                     .object_claim => object_claim_block = 5,
@@ -1942,8 +1927,7 @@ const PatternScope = struct {
         const search_claims = dead + 1;
         const search_key = search_claims + search_groups;
         const search_block: u32 = if (search_groups > 0) search_groups + 3 else 0;
-        const repeat = search_claims + search_block;
-        const object_claim = repeat + repeat_block;
+        const object_claim = search_claims + search_block;
         const width = object_claim + object_claim_block;
         const last_reg = object_claim + 4;
         if (width > 255 or last_reg > 255) return error.PatternTooLarge;
@@ -1953,7 +1937,6 @@ const PatternScope = struct {
             .search_key = @intCast(search_key),
             .search_value = @intCast(search_key + 1),
             .search_cursor = @intCast(search_key + 2),
-            .repeat = @intCast(repeat),
             .object_claim = .{
                 .claim = @intCast(object_claim),
                 .key = @intCast(object_claim + 1),
@@ -2233,9 +2216,6 @@ const PatternScope = struct {
         const key_reg = layout.search_key;
         const value_reg = layout.search_value;
         const cursor_reg = layout.search_cursor;
-        const repeat_reg = layout.repeat;
-        const repeat_base_reg = repeat_reg + 1;
-        const repeat_chunk_reg = repeat_reg + 2;
         const os_regs = layout.object_claim;
         const os_claim = os_regs.claim;
 
@@ -2430,8 +2410,9 @@ const PatternScope = struct {
                         // count factors against the derived count.
                         .value => |count| {
                             try self.emitEvaluablePartValue(c.pattern, step_region);
-                            _ = try self.push(.{ .match_repeat_eval = .{ .op = .MatchRepeatValue, .src = src_reg, .dst = repeat_reg } }, step_region);
-                            try self.emitRepeatCountSolve(count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
+                            const count_reg = try self.newReg();
+                            _ = try self.push(.{ .match_repeat_eval = .{ .op = .MatchRepeatValue, .src = src_reg, .dst = count_reg } }, step_region);
+                            try self.emitRepeatCountSolve(count, c.count_factors.items, c.solvable_index, count_reg, step_region);
                         },
                         // A codepoint range: scan the string, derive the
                         // codepoint count, and test the count operand
@@ -2443,16 +2424,17 @@ const PatternScope = struct {
                             const lower_desc = try self.rangeDescriptor(rc.lower, step_region, &lower_eval);
                             const upper_desc = try self.rangeDescriptor(rc.upper, step_region, &upper_eval);
                             std.debug.assert(lower_eval == null and upper_eval == null);
+                            const count_reg = try self.newReg();
                             _ = try self.push(.{ .match_repeat_range = .{
                                 .op = .MatchRepeatRange,
                                 .src = src_reg,
-                                .dst = repeat_reg,
+                                .dst = count_reg,
                                 .lower_kind = lower_desc.kind,
                                 .lower_arg = lower_desc.arg,
                                 .upper_kind = upper_desc.kind,
                                 .upper_arg = upper_desc.arg,
                             } }, step_region);
-                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
+                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, count_reg, step_region);
                         },
                         // A fixed-length array sub-pattern: derive the
                         // chunk count from the length, test the count
@@ -2468,13 +2450,8 @@ const PatternScope = struct {
                             // alike, so pin the container type first: an
                             // array chunk must not count an object's members.
                             _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .array } }, step_region);
-                            _ = try self.push(.{ .match_repeat_init = .{
-                                .src = src_reg,
-                                .len = shape.len,
-                                .count_dst = repeat_reg,
-                                .base = repeat_base_reg,
-                            } }, step_region);
-                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
+                            const repeat = try self.emitRepeatInit(src_reg, shape.len, step_region);
+                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat.count, step_region);
 
                             // A chunk with no constrained elements (all
                             // placeholders, like Array.length's [_] * L)
@@ -2482,24 +2459,25 @@ const PatternScope = struct {
                             // whole match.
                             if (!shape.needs_loop) continue;
 
+                            const chunk_reg = try self.newReg();
                             const first_next = try self.push(.{ .match_repeat_next = .{
                                 .src = src_reg,
-                                .base = repeat_base_reg,
+                                .base = repeat.base,
                                 .len = shape.len,
-                                .chunk_dst = repeat_chunk_reg,
+                                .chunk_dst = chunk_reg,
                                 .target = Ir.unpatched_jump,
                             } }, step_region);
-                            try self.writeSubPattern(c.pattern.sub, repeat_chunk_reg, .parent, .bind, step_region);
+                            try self.writeSubPattern(c.pattern.sub, chunk_reg, .parent, .bind, step_region);
 
                             const loop_head = self.compiler.ir().nextIndex();
                             const loop_next = try self.push(.{ .match_repeat_next = .{
                                 .src = src_reg,
-                                .base = repeat_base_reg,
+                                .base = repeat.base,
                                 .len = shape.len,
-                                .chunk_dst = repeat_chunk_reg,
+                                .chunk_dst = chunk_reg,
                                 .target = Ir.unpatched_jump,
                             } }, step_region);
-                            try self.writeSubPattern(c.pattern.sub, repeat_chunk_reg, .parent, .compare, step_region);
+                            try self.writeSubPattern(c.pattern.sub, chunk_reg, .parent, .compare, step_region);
                             try self.compiler.emitJumpBack(.JumpBack, loop_head, step_region);
 
                             self.compiler.patchJump(first_next);
@@ -2516,13 +2494,8 @@ const PatternScope = struct {
                             // an array's elements too, but an object chunk
                             // must reject an array value.
                             _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .object } }, step_region);
-                            _ = try self.push(.{ .match_repeat_init = .{
-                                .src = src_reg,
-                                .len = shape.len,
-                                .count_dst = repeat_reg,
-                                .base = repeat_base_reg,
-                            } }, step_region);
-                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
+                            const repeat = try self.emitRepeatInit(src_reg, shape.len, step_region);
+                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat.count, step_region);
                         },
                         // A constrained-pair object sub-pattern ({K: V},
                         // {_: 1}, {_: 1, _: 2}): derive the group count as
@@ -2533,13 +2506,8 @@ const PatternScope = struct {
                         // re-probing a claimed member fails a second group.
                         .object_search => |shape| {
                             _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .object } }, step_region);
-                            _ = try self.push(.{ .match_repeat_init = .{
-                                .src = src_reg,
-                                .len = shape.pair_len,
-                                .count_dst = repeat_reg,
-                                .base = repeat_base_reg,
-                            } }, step_region);
-                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
+                            const repeat = try self.emitRepeatInit(src_reg, shape.pair_len, step_region);
+                            try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat.count, step_region);
 
                             // The repeat pattern owns the whole object, so
                             // the claim array seeds empty; the group loop
@@ -2562,9 +2530,10 @@ const PatternScope = struct {
                         // chunk, and bind it.
                         .chunk => {
                             try self.writeRepeatCountProduct(c.count_factors.items, null, step_region);
-                            _ = try self.push(.{ .match_repeat_eval = .{ .op = .MatchRepeatChunk, .src = src_reg, .dst = repeat_reg } }, step_region);
+                            const chunk_reg = try self.newReg();
+                            _ = try self.push(.{ .match_repeat_eval = .{ .op = .MatchRepeatChunk, .src = src_reg, .dst = chunk_reg } }, step_region);
                             std.debug.assert(c.pattern == .bind or c.pattern == .placeholder);
-                            try self.emitLeftoverPart(c.pattern, repeat_reg, step_region);
+                            try self.emitLeftoverPart(c.pattern, chunk_reg, step_region);
                         },
                         // A bare binder with an unbound count: the pattern
                         // greedily claims the whole scrutinee and the count,
@@ -2601,13 +2570,14 @@ const PatternScope = struct {
                     if (shape.count) |count| {
                         // Shape A/B: the group count is the member surplus
                         // over the seed divided by the chunk's pairs.
+                        const count_reg = try self.newReg();
                         _ = try self.push(.{ .match_claim_count = .{
                             .src = src_reg,
                             .pair_len = pair_len,
                             .seed = @intCast(seed_keys.len),
-                            .count_dst = repeat_reg,
+                            .count_dst = count_reg,
                         } }, step_region);
-                        try self.emitRepeatCountSolve(count, c.count_factors.items, c.solvable_index, repeat_reg, step_region);
+                        try self.emitRepeatCountSolve(count, c.count_factors.items, c.solvable_index, count_reg, step_region);
                         // Shape A: an all-placeholder chunk claims nothing
                         // specific and has no rest, so divisibility is the
                         // whole match — no group loop.
@@ -2628,13 +2598,14 @@ const PatternScope = struct {
                         const seed_constant = try self.keyListConstant(seed_keys, step_region);
                         _ = try self.push(.{ .match_claim_seed = .{ .dst = os_claim, .keys = seed_constant } }, step_region);
                         try self.writeRepeatCountProduct(c.count_factors.items, null, step_region);
+                        const target_reg = try self.newReg();
                         _ = try self.push(.{ .match_count_load = .{
-                            .dst = repeat_reg,
+                            .dst = target_reg,
                             .pair_len = pair_len,
                             .claim = os_claim,
                         } }, step_region);
                         var count_regs = os_regs;
-                        count_regs.target = repeat_reg;
+                        count_regs.target = target_reg;
                         try self.emitObjectGroupLoop(chunk_set_id, src_reg, count_regs, .bind, step_region);
                     }
                 },
@@ -2685,6 +2656,21 @@ const PatternScope = struct {
                 try compiler.emitOp(.MatchWindowExit, region);
             },
         }
+    }
+
+    const RepeatInit = struct { count: u8, base: u8 };
+
+    // Derive a container repeat's chunk count into a new count register and
+    // prime a new loop base register.
+    fn emitRepeatInit(self: *PatternScope, src_reg: u8, len: u8, region: Region) Error!RepeatInit {
+        const regs = RepeatInit{ .count = try self.newReg(), .base = try self.newReg() };
+        _ = try self.push(.{ .match_repeat_init = .{
+            .src = src_reg,
+            .len = len,
+            .count_dst = regs.count,
+            .base = regs.base,
+        } }, region);
+        return regs;
     }
 
     // Compute the whole member count of the object in src_reg into dst as a

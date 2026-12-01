@@ -1874,29 +1874,29 @@ the key. MatchClaimDone exits once the array covers every member.
   0009    | MatchWindowEnter 9 fail->104
   0013    | MatchScrutinee r0
   0015    | MatchType r0 object
-  0018    | MatchRepeatInit r0 /1 n=r2 base=r3
-  0023    | MatchBind l1 r2
-  0026    | MatchClaimSeed r4 <- []
-  0030    | MatchClaimCount n=r8 <- (members(r0) - 0) / 1
-  0035    | MatchClaimDoneCount claims=r4 count=r8 done->101
-  0040    | MatchIterInit r7
-  0042    | MatchClaimScan key=r5 val=r6 src=r0 cursor=r7 claims=r4
+  0018    | MatchRepeatInit r0 /1 n=r7 base=r8
+  0023    | MatchBind l1 r7
+  0026    | MatchClaimSeed r2 <- []
+  0030    | MatchClaimCount n=r6 <- (members(r0) - 0) / 1
+  0035    | MatchClaimDoneCount claims=r2 count=r6 done->101
+  0040    | MatchIterInit r5
+  0042    | MatchClaimScan key=r3 val=r4 src=r0 cursor=r5 claims=r2
   0048    | MatchWindowEnter 2 fail->58
-  0052    | MatchSubScrutinee r0 ^r6
+  0052    | MatchSubScrutinee r0 ^r4
   0055    | MatchBind l0 r0
   0058    | MatchWindowExit
-  0059    | MatchClaimAdd r4 r5
-  0062    | MatchClaimDoneCount claims=r4 count=r8 done->101
-  0067    | MatchIterInit r7
-  0069    | MatchClaimScan key=r5 val=r6 src=r0 cursor=r7 claims=r4
+  0059    | MatchClaimAdd r2 r3
+  0062    | MatchClaimDoneCount claims=r2 count=r6 done->101
+  0067    | MatchIterInit r5
+  0069    | MatchClaimScan key=r3 val=r4 src=r0 cursor=r5 claims=r2
   0075    | MatchWindowEnter 2 fail->90
-  0079    | MatchSubScrutinee r0 ^r6
+  0079    | MatchSubScrutinee r0 ^r4
   0082    | MatchCmp r0 == l0
   0087    | Jump 87 -> 94
   0090    | MatchWindowExit
   0091    | JumpBack 91 -> 69
   0094    | MatchWindowExit
-  0095    | MatchClaimAdd r4 r5
+  0095    | MatchClaimAdd r2 r3
   0098    | JumpBack 98 -> 62
   0101    | Jump 101 -> 105
   0104    | MatchFail
@@ -1933,19 +1933,19 @@ list (MatchClaimSeed, empty here), claims exactly count-many groups
   0011    | MatchWindowEnter 9 fail->75
   0015    | MatchScrutinee r0
   0017    | MatchType r0 object
-  0020    | MatchClaimSeed r4 <- []
+  0020    | MatchClaimSeed r3 <- []
   0024    | PushInteger 3
-  0026    | MatchCountLoad r3 <- len(r4) + <pop> * 1
-  0030    | MatchClaimDoneCount claims=r4 count=r3 done->65
-  0035    | MatchIterInit r7
-  0037    | MatchClaimScan key=r5 val=r6 src=r0 cursor=r7 claims=r4
-  0043    | MatchClaimAdd r4 r5
-  0046    | MatchClaimDoneCount claims=r4 count=r3 done->65
-  0051    | MatchIterInit r7
-  0053    | MatchClaimScan key=r5 val=r6 src=r0 cursor=r7 claims=r4
-  0059    | MatchClaimAdd r4 r5
+  0026    | MatchCountLoad r8 <- len(r3) + <pop> * 1
+  0030    | MatchClaimDoneCount claims=r3 count=r8 done->65
+  0035    | MatchIterInit r6
+  0037    | MatchClaimScan key=r4 val=r5 src=r0 cursor=r6 claims=r3
+  0043    | MatchClaimAdd r3 r4
+  0046    | MatchClaimDoneCount claims=r3 count=r8 done->65
+  0051    | MatchIterInit r6
+  0053    | MatchClaimScan key=r4 val=r5 src=r0 cursor=r6 claims=r3
+  0059    | MatchClaimAdd r3 r4
   0062    | JumpBack 62 -> 46
-  0065    | MatchClaimRest r1 <- r0 \ claims=r4
+  0065    | MatchClaimRest r1 <- r0 \ claims=r3
   0069    | MatchBind l0 r1
   0072    | Jump 72 -> 76
   0075    | MatchFail
@@ -1982,8 +1982,8 @@ chunk needs no group loop.
   0020    | MatchCount r0 >=1
   0024    | MatchKey r1 r0["a"]
   0029    | MatchCmp r1 == 1
-  0034    | MatchClaimCount n=r3 <- (members(r0) - 1) / 1
-  0039    | MatchBind l0 r3
+  0034    | MatchClaimCount n=r8 <- (members(r0) - 1) / 1
+  0039    | MatchBind l0 r8
   0042    | Jump 42 -> 46
   0045    | MatchFail
   0046    | MatchWindowExit

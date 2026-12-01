@@ -450,7 +450,7 @@
   0000    | PushVar L
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 29
-  0007    | MatchWindowEnter 5 fail->27
+  0007    | MatchWindowEnter 4 fail->27
   0011    | MatchScrutinee r0
   0013    | MatchType r0 array
   0016    | MatchRepeatInit r0 /1 n=r2 base=r3
