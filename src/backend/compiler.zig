@@ -1877,13 +1877,9 @@ const PatternScope = struct {
         dead: u8,
         // The search claim block: one claim array register per object
         // place the arm searches (seeded with the place's const keys before
-        // the steps run), from search_claims up, then a shared key, value,
-        // and cursor register reused across pairs. Empty when the arm does
+        // the steps run), from search_claims up. Empty when the arm does
         // not search.
         search_claims: u8,
-        search_key: u8,
-        search_value: u8,
-        search_cursor: u8,
         // The object-repeat claim block: the claim array, then a key,
         // value, and cursor register shared across the group loop's pairs,
         // then a target register holding the group loop's exit bound.
@@ -1925,18 +1921,13 @@ const PatternScope = struct {
         };
         const dead: u32 = @intCast(places.len);
         const search_claims = dead + 1;
-        const search_key = search_claims + search_groups;
-        const search_block: u32 = if (search_groups > 0) search_groups + 3 else 0;
-        const object_claim = search_claims + search_block;
+        const object_claim = search_claims + search_groups;
         const width = object_claim + object_claim_block;
         const last_reg = object_claim + 4;
         if (width > 255 or last_reg > 255) return error.PatternTooLarge;
         return .{
             .dead = @intCast(dead),
             .search_claims = @intCast(search_claims),
-            .search_key = @intCast(search_key),
-            .search_value = @intCast(search_key + 1),
-            .search_cursor = @intCast(search_key + 2),
             .object_claim = .{
                 .claim = @intCast(object_claim),
                 .key = @intCast(object_claim + 1),
@@ -2213,9 +2204,6 @@ const PatternScope = struct {
     fn writeSteps(self: *PatternScope, region: Region) Error!void {
         const ast = self.ast;
         const layout = self.layout;
-        const key_reg = layout.search_key;
-        const value_reg = layout.search_value;
-        const cursor_reg = layout.search_cursor;
         const os_regs = layout.object_claim;
         const os_claim = os_regs.claim;
 
@@ -2357,6 +2345,8 @@ const PatternScope = struct {
                     try self.ensurePlace(c.place, step_region);
                     const src_reg = placeReg(c.place);
                     const group = findClaimGroup(self.search_groups, c.place).?;
+                    const key_reg = try self.newReg();
+                    const value_reg = try self.newReg();
 
                     // A known key probes its member directly: the eval
                     // bridge pushes the key, MatchClaimKey pops and looks it
@@ -2385,7 +2375,7 @@ const PatternScope = struct {
                     // rejected candidate exits that window and loops back.
                     // The accepted pair claims its key so later pairs and
                     // the rest skip the member.
-                    const loop = try self.emitClaimScan(src_reg, group.reg, key_reg, value_reg, cursor_reg, step_region);
+                    const loop = try self.emitClaimScan(src_reg, group.reg, key_reg, value_reg, try self.newReg(), step_region);
                     // Match the candidate key before the value window so the
                     // value may read the key's binds ({A: Id(A)}, {A: [A, B]}).
                     // A leaf bind binds the key directly; a computed key (a
