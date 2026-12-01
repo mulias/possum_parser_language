@@ -242,6 +242,88 @@ pattern is rejected too.
   [UnboundVariable]
   [1]
 
+
+A destructure anywhere inside a pattern function call is rejected: in an
+argument, nested in an argument's array or condition, and in every
+evaluated position of a pattern.
+
+  $ possum -p 'const([1, 2]) -> [A, Array.First([2] -> [B])] $ [A, B]' -i ''
+  
+  Validation Error: Destructure is not valid inside a pattern function call
+  
+  program:1:33-43:
+  1 \xe2\x96\x8f const([1, 2]) -> [A, Array.First([2] -> [B])] $ [A, B] (esc)
+    \xe2\x96\x8f                                  ^^^^^^^^^^ (esc)
+  
+  [InvalidPatternNode]
+  [1]
+
+  $ possum -p 'K(X) = 5 ; const([5]) -> [K([1, ([2] -> [B])])] $ 1' -i ''
+  
+  Validation Error: Destructure is not valid inside a pattern function call
+  
+  program:1:32-44:
+  1 \xe2\x96\x8f K(X) = 5 ; const([5]) -> [K([1, ([2] -> [B])])] $ 1 (esc)
+    \xe2\x96\x8f                                 ^^^^^^^^^^^^ (esc)
+  
+  [InvalidPatternNode]
+  [1]
+
+  $ possum -p 'K(X) = X ; const([1]) -> [K(([1] -> [B]) ? B : 0)] $ 1' -i ''
+  
+  Validation Error: Destructure is not valid inside a pattern function call
+  
+  program:1:28-40:
+  1 \xe2\x96\x8f K(X) = X ; const([1]) -> [K(([1] -> [B]) ? B : 0)] $ 1 (esc)
+    \xe2\x96\x8f                             ^^^^^^^^^^^^ (esc)
+  
+  [InvalidPatternNode]
+  [1]
+
+  $ possum -p 'const({"a": 1}) -> {Array.First(["a"] -> [K]): V} $ V' -i ''
+  
+  Validation Error: Destructure is not valid inside a pattern function call
+  
+  program:1:32-44:
+  1 \xe2\x96\x8f const({"a": 1}) -> {Array.First(["a"] -> [K]): V} $ V (esc)
+    \xe2\x96\x8f                                 ^^^^^^^^^^^^ (esc)
+  
+  [InvalidPatternNode]
+  [1]
+
+  $ possum -p 'const($5) -> 1..Array.First([9] -> [N]) $ 1' -i ''
+  
+  Validation Error: Destructure is not valid inside a pattern function call
+  
+  program:1:28-38:
+  1 \xe2\x96\x8f const($5) -> 1..Array.First([9] -> [N]) $ 1 (esc)
+    \xe2\x96\x8f                             ^^^^^^^^^^ (esc)
+  
+  [InvalidPatternNode]
+  [1]
+
+  $ possum -p 'const($"a1") -> "a%(Array.First([1] -> [B]))" $ 1' -i ''
+  
+  Validation Error: Destructure is not valid inside a pattern function call
+  
+  program:1:32-42:
+  1 \xe2\x96\x8f const($"a1") -> "a%(Array.First([1] -> [B]))" $ 1 (esc)
+    \xe2\x96\x8f                                 ^^^^^^^^^^ (esc)
+  
+  [InvalidPatternNode]
+  [1]
+
+  $ possum -p 'const([1, 1]) -> ([1] * Array.First([2] -> [N])) $ 1' -i ''
+  
+  Validation Error: Destructure is not valid inside a pattern function call
+  
+  program:1:36-46:
+  1 \xe2\x96\x8f const([1, 1]) -> ([1] * Array.First([2] -> [N])) $ 1 (esc)
+    \xe2\x96\x8f                                     ^^^^^^^^^^ (esc)
+  
+  [InvalidPatternNode]
+  [1]
+
 A variable bound before an alternation stays visible on both sides and
 afterward, and a variable bound in every branch is visible afterward;
 neither is an error.

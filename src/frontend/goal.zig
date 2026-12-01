@@ -911,7 +911,13 @@ fn convertPattern(self: *Goal, rnode: *ParsedAst.RNode) Error!*Pattern.RNode {
             for (parts.items) |part| converted.appendAssumeCapacity(try self.convertPattern(part));
             break :blk .{ .string_template = converted };
         },
-        .Function => |func| .{ .function_call = try self.convertValueCall(func, region) },
+        .Function => |func| blk: {
+            if (firstDestructure(rnode)) |destructure| {
+                try self.printError(destructure.region, "Destructure is not valid inside a pattern function call", .{});
+                return Error.InvalidPatternNode;
+            }
+            break :blk .{ .function_call = try self.convertValueCall(func, region) };
+        },
         .False => .false,
         .True => .true,
         .Null => .null,
@@ -949,6 +955,29 @@ fn convertPattern(self: *Goal, rnode: *ParsedAst.RNode) Error!*Pattern.RNode {
         },
     };
     return Pattern.create(self.alloc(), node, region);
+}
+
+fn firstDestructure(rnode: *ParsedAst.RNode) ?*ParsedAst.RNode {
+    return switch (rnode.node) {
+        .InfixNode => |infix| if (infix.infixType == .Destructure)
+            rnode
+        else
+            firstDestructure(infix.left) orelse firstDestructure(infix.right),
+        .Negation, .ValueLabel => |inner| firstDestructure(inner),
+        .Array, .StringTemplate => |items| for (items.items) |item| {
+            if (firstDestructure(item)) |found| break found;
+        } else null,
+        .Object => |pairs| for (pairs.items) |pair| {
+            if (firstDestructure(pair.key) orelse firstDestructure(pair.value)) |found| break found;
+        } else null,
+        .Conditional => |cond| firstDestructure(cond.condition) orelse
+            firstDestructure(cond.then_branch) orelse
+            firstDestructure(cond.else_branch),
+        .Function => |func| firstDestructure(func.name) orelse for (func.paramsOrArgs.items) |arg| {
+            if (firstDestructure(arg)) |found| break found;
+        } else null,
+        .Range, .DeclareGlobal, .False, .Null, .NumberFloat, .NumberString, .String, .True, .Identifier, .Import => null,
+    };
 }
 
 // Reject repeat counts whose expression shape cannot produce a number at runtime.
