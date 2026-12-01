@@ -1849,6 +1849,12 @@ const PatternScope = struct {
     // (repeat chunks after the first must agree with the first).
     bind_mode: BindMode,
     parent: ?*PatternScope,
+    region: Region,
+    // The next register newReg hands out, and the window width: the most
+    // registers in use at once. close writes the width into the window
+    // entry.
+    next_reg: u8,
+    width: u8,
     // Set by push for each op that fails to the window, including a child
     // scope's MatchRefail cascading failure here. A fallible scope needs a shared
     // fail block, which the MatchWindowEnter fail target points at; every
@@ -2048,6 +2054,9 @@ const PatternScope = struct {
             .claim_groups = owned_claim_groups,
             .bind_mode = bind_mode,
             .parent = parent,
+            .region = region,
+            .next_reg = layout.width,
+            .width = layout.width,
         };
     }
 
@@ -2056,6 +2065,27 @@ const PatternScope = struct {
         allocator.free(self.materialized);
         allocator.free(self.search_groups);
         allocator.free(self.claim_groups);
+    }
+
+    // A register for this scope's window. Registers taken while writing a
+    // constraint are released when it ends (writeSteps).
+    fn newReg(self: *PatternScope) Error!u8 {
+        if (self.next_reg == std.math.maxInt(u8)) {
+            try self.compiler.printError(self.module_id, self.region, "Pattern too large to compile.", .{});
+            return Error.MaxFunctionLocals;
+        }
+        const reg = self.next_reg;
+        self.next_reg += 1;
+        self.width = @max(self.width, self.next_reg);
+        return reg;
+    }
+
+    fn regMark(self: *const PatternScope) u8 {
+        return self.next_reg;
+    }
+
+    fn regRelease(self: *PatternScope, mark: u8) void {
+        self.next_reg = mark;
     }
 
     fn push(self: *PatternScope, operand: Ir.Operand, region: Region) Error!Ir.Index {
@@ -2219,7 +2249,7 @@ const PatternScope = struct {
     // whose fail target close patches.
     fn open(self: *PatternScope, scrutinee: StepScrutinee, region: Region) Error!Ir.Index {
         const enter_idx = try self.push(.{ .w_enter = .{
-            .width = self.layout.width,
+            .width = 0,
             .target = Ir.unpatched_jump,
         } }, region);
 
@@ -2252,6 +2282,8 @@ const PatternScope = struct {
         }
 
         for (self.constraints) |constraint| {
+            const mark = self.regMark();
+            defer self.regRelease(mark);
             const lowering = constraint.lowering;
             switch (lowering) {
                 // The frontend rejects unsupported patterns before compiling.
@@ -2649,6 +2681,7 @@ const PatternScope = struct {
     // fail block that routes per the scrutinee's fail disposition.
     fn close(self: *PatternScope, scrutinee: StepScrutinee, enter_idx: Ir.Index, region: Region) Error!void {
         const compiler = self.compiler;
+        compiler.ir().patchWindowWidth(enter_idx, self.width);
         if (!self.fallible) {
             // Every step was deterministic; there is no failure path. Point
             // the window's (unused) fail target at the exit to keep it in
