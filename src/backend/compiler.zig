@@ -1834,7 +1834,6 @@ const PatternScope = struct {
     places: []const Ast.PlaceDef,
     constraints: []const Ast.Constraint,
     object_keys: []const Ast.ObjectKeys,
-    layout: WindowLayout,
     materialized: []bool,
     // One search group per searched place, in first-search order, each
     // with its claim array register. Pairs probe and grow the claim array
@@ -1868,42 +1867,9 @@ const PatternScope = struct {
         reg: u8,
     };
 
-    // The register layout of one arm's match window: each place
-    // is its own register (placeReg), then the search claim block.
-    // Registers past the layout come from newReg.
-    const WindowLayout = struct {
-        // The search claim block: one claim array register per object
-        // place the arm searches (seeded with the place's const keys before
-        // the steps run), from search_claims up. Empty when the arm does
-        // not search.
-        search_claims: u8,
-        width: u8,
-    };
-
-    fn windowLayout(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint) error{PatternTooLarge}!WindowLayout {
-        var search_groups: u32 = 0;
-        for (constraints, 0..) |constraint, i| switch (constraint.kind) {
-            // One claim array register per distinct searched place.
-            .search_key => |c| {
-                const first = for (constraints[0..i]) |prior| {
-                    switch (prior.kind) {
-                        .search_key => |p| if (p.place == c.place) break false,
-                        else => {},
-                    }
-                } else true;
-                if (first) search_groups += 1;
-            },
-            else => {},
-        };
-        const search_claims: u32 = @intCast(places.len);
-        const width = search_claims + search_groups;
-        if (width > 255) return error.PatternTooLarge;
-        return .{
-            .search_claims = @intCast(search_claims),
-            .width = @intCast(width),
-        };
-    }
-
+    // Registers held for the whole scope come first: one per place, so
+    // placeReg(place) == place, then the claim arrays a later constraint
+    // may read.
     fn init(
         compiler: *Compiler,
         module_id: Module.Id,
@@ -1916,28 +1882,9 @@ const PatternScope = struct {
         region: Region,
     ) Error!PatternScope {
         const allocator = compiler.vm.allocator;
-        // Match scratch is addressed relative to the per-match window.
-        const layout = windowLayout(places, constraints) catch {
-            try compiler.printError(module_id, region, "Pattern too large to compile.", .{});
-            return Error.MaxFunctionLocals;
-        };
-
         const materialized = try allocator.alloc(bool, places.len);
         errdefer allocator.free(materialized);
         @memset(materialized, false);
-
-        var search_groups = ArrayList(ClaimGroup).empty;
-        errdefer search_groups.deinit(allocator);
-        for (constraints) |constraint| switch (constraint.kind) {
-            .search_key => |c| {
-                if (findClaimGroup(search_groups.items, c.place) == null) {
-                    try search_groups.append(allocator, .{ .src = c.place, .reg = layout.search_claims + @as(u8, @intCast(search_groups.items.len)) });
-                }
-            },
-            else => {},
-        };
-        const owned_search_groups = try search_groups.toOwnedSlice(allocator);
-        errdefer allocator.free(owned_search_groups);
 
         var scope = PatternScope{
             .compiler = compiler,
@@ -1946,18 +1893,34 @@ const PatternScope = struct {
             .places = places,
             .constraints = constraints,
             .object_keys = object_keys,
-            .layout = layout,
             .materialized = materialized,
-            .search_groups = owned_search_groups,
+            .search_groups = &.{},
             .claim_groups = &.{},
             .bind_mode = bind_mode,
             .parent = parent,
             .region = region,
-            .next_reg = layout.width,
-            .width = layout.width,
+            .next_reg = 0,
+            .width = 0,
         };
+        for (places) |_| _ = try scope.newReg();
+        scope.search_groups = try scope.newSearchGroups();
+        errdefer allocator.free(scope.search_groups);
         scope.claim_groups = try scope.newClaimGroups();
         return scope;
+    }
+
+    // One claim array register per searched place, in first-search order.
+    fn newSearchGroups(self: *PatternScope) Error![]ClaimGroup {
+        const allocator = self.compiler.vm.allocator;
+        var search_groups = ArrayList(ClaimGroup).empty;
+        errdefer search_groups.deinit(allocator);
+        for (self.constraints) |constraint| switch (constraint.kind) {
+            .search_key => |c| if (findClaimGroup(search_groups.items, c.place) == null) {
+                try search_groups.append(allocator, .{ .src = c.place, .reg = try self.newReg() });
+            },
+            else => {},
+        };
+        return search_groups.toOwnedSlice(allocator);
     }
 
     // One claim array register per object-merge repeat, held for the whole
