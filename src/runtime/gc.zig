@@ -493,10 +493,6 @@ pub const GC = struct {
         self.nextGray = dyn;
     }
 
-    pub fn printAllocate(self: *GC, dyn: *Elem.DynElem) void {
-        self.vm.writers.debug.print("GC: allocate {s}(id={})\n", .{ @tagName(dyn.dynType), dyn.id }) catch {};
-    }
-
     fn printDeallocate(self: *GC, dyn: *Elem.DynElem) void {
         self.vm.writers.debug.print("GC: deallocate {s}(id={}) ", .{ @tagName(dyn.dynType), dyn.id }) catch {};
         dyn.print(self.vm.*, self.vm.writers.debug) catch {};

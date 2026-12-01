@@ -6,7 +6,6 @@ const StringTable = @import("string_table.zig").FrontendStringTable;
 const PathTable = @import("path_table.zig").PathTable;
 const Ast = @import("goal_ast.zig");
 const Region = @import("../region.zig").Region;
-const Writer = std.Io.Writer;
 const Module = @import("../runtime.zig").Module;
 
 nodes: HashMap(NodeKey, *Node) = .{},
@@ -182,59 +181,4 @@ fn addNode(self: *Graph, allocator: Allocator, module_id: Module.Id, name: PathT
     // be added twice.
     std.debug.assert(!entry.found_existing);
     entry.value_ptr.* = node;
-}
-
-pub fn print(self: *const Graph, strings: StringTable, paths: PathTable, writer: *Writer) !void {
-    try writer.print("\n=== Dependency Graph ===\n", .{});
-    try writer.print("Total nodes: {}\n\n", .{self.nodes.count()});
-
-    var iter = self.nodes.iterator();
-    while (iter.next()) |entry| {
-        const key = entry.key_ptr.*;
-        const node = entry.value_ptr.*;
-        const name_str = strings.get(paths.flat(key.name));
-        try writer.print("{}:{s}", .{ key.module_id, name_str });
-
-        try writer.print(" locals=[", .{});
-        for (node.locals(), 0..) |local, i| {
-            const local_name = strings.get(local);
-            if (i > 0) try writer.print(", ", .{});
-            try writer.print("{s}", .{local_name});
-        }
-        try writer.print("]", .{});
-
-        try writer.print(" deps=[", .{});
-        for (node.dependencies(), 0..) |edge, i| {
-            const ref_name = strings.get(paths.flat(edge.ref));
-            const target_name = strings.get(paths.flat(edge.target.name));
-            if (i > 0) try writer.print(", ", .{});
-            try writer.print("{s}->{}:{s}", .{ ref_name, edge.target.module_id, target_name });
-        }
-        try writer.print("]", .{});
-
-        if (node.* == .anonymous_function) {
-            const anon = node.anonymous_function;
-
-            try writer.print(" captures=[", .{});
-            for (anon.closure_captures.items, 0..) |capture, i| {
-                if (i > 0) try writer.print(", ", .{});
-                const parent_name = strings.get(paths.flat(capture.parent_name));
-                const local_name = strings.get(capture.local);
-                try writer.print("{}:{s}:{s}", .{ key.module_id, parent_name, local_name });
-            }
-            try writer.print("]", .{});
-
-            try writer.print(" parent=", .{});
-            if (anon.parent()) |parent_name| {
-                const parent_name_str = strings.get(paths.flat(parent_name));
-                try writer.print("{}:{s}", .{ key.module_id, parent_name_str });
-            } else {
-                try writer.print("null", .{});
-            }
-        }
-
-        try writer.print("\n", .{});
-    }
-
-    try writer.print("\n", .{});
 }
