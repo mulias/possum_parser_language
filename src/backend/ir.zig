@@ -623,6 +623,7 @@ pub const Ir = struct {
         UnverifiableOp,
         LocalSlotOutOfRange,
         RegisterOutsideWindow,
+        FailOutsideWindow,
         MissingEnd,
     };
 
@@ -635,6 +636,9 @@ pub const Ir = struct {
         if (insns.len == 0) return self.verifyFail(0, VerifyError.MissingEnd);
 
         try self.verifyRegisters(allocator);
+
+        const fail_targets = try self.matchFailTargets(allocator);
+        defer allocator.free(fail_targets);
 
         const depths = try allocator.alloc(?u32, insns.len);
         defer allocator.free(depths);
@@ -658,6 +662,11 @@ pub const Ir = struct {
                         else => {},
                     }
                     const next = try self.applyEffect(index, depth, effect);
+                    if (op.failsToWindow()) {
+                        const fail_target = fail_targets[i];
+                        if (fail_target == unpatched_jump) return self.verifyFail(index, VerifyError.FailOutsideWindow);
+                        try self.flowTo(depths, index, fail_target, next);
+                    }
                     try self.flowTo(depths, index, i + 1, next);
                 },
                 .call => {
@@ -1325,6 +1334,36 @@ test "verify checks a sub-scrutinee source against the enclosing window" {
 
     try testing.expectError(Ir.VerifyError.RegisterOutsideWindow, ir.verify(allocator, 1));
     try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+}
+
+test "verify rejects a failing op at a different depth than its fail block" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 1, .target = 5 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .get_constant = 0 }, testRegion(2));
+    _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(0), .class = .array } }, testRegion(3));
+    _ = try ir.push(allocator, .{ .none = .Drop }, testRegion(4));
+    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(5));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(6));
+
+    try testing.expectError(Ir.VerifyError.StackDepthMismatch, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 3), ir.verify_failure.?);
+}
+
+test "verify rejects a failing op outside a window" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .get_constant = 0 }, testRegion(0));
+    _ = try ir.push(allocator, .{ .none = .MatchRefail }, testRegion(1));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(2));
+
+    try testing.expectError(Ir.VerifyError.FailOutsideWindow, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 1), ir.verify_failure.?);
 }
 
 test "oversized jump reports overflow with the jump region" {
