@@ -89,13 +89,6 @@ pub fn hasUnresolvableCycle(constraints: []const Ast.Constraint) bool {
 
 fn lowerConstraints(self: GoalLowering, allocator: Allocator, ast: *const Ast, constraints: []Ast.Constraint) error{OutOfMemory}!void {
     for (constraints) |*constraint| constraint.lowering = try self.constraintLowering(allocator, ast, constraint.*);
-    // Only one claimer may share the claim register block per window.
-    if (!singleClaimer(constraints)) {
-        for (constraints) |*constraint| switch (constraint.kind) {
-            .claim_members => constraint.lowering = .unsupported,
-            else => {},
-        };
-    }
 }
 
 fn constraintLowering(self: GoalLowering, allocator: Allocator, ast: *const Ast, constraint: Ast.Constraint) error{OutOfMemory}!Ast.Lowering {
@@ -173,29 +166,6 @@ fn claimMembersLowering(self: GoalLowering, ast: *const Ast, c: Ast.Constraint.C
     if (c.solvable_index != null) return null;
     if (!self.repeatCountKnown(ast, c.count_factors.items)) return null;
     return shape;
-}
-
-// Whether at most one constraint in the set competes for the shared
-// claim register block: an object-merge repeat's claim array persists
-// until its members_rest place materializes, so a second claim, an
-// object_search solve_repeat, or an object solve_merge (each of which
-// reseeds the array) would alias it.
-fn singleClaimer(constraints: []const Ast.Constraint) bool {
-    var claimers: u32 = 0;
-    for (constraints) |constraint| switch (constraint.kind) {
-        .claim_members => claimers += 1,
-        .solve_repeat, .solve_merge => switch (constraint.lowering) {
-            .repeat => |shape| if (shape == .object_search) {
-                claimers += 1;
-            },
-            .merge => |merge| if (merge == .object_claim) {
-                claimers += 1;
-            },
-            else => {},
-        },
-        else => {},
-    };
-    return claimers <= 1;
 }
 
 // How a solve_repeat lowers to inline steps. `value`: the pattern

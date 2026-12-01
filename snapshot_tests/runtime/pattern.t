@@ -815,6 +815,33 @@ A count of zero claims nothing; the rest is the whole object.
   $ possum -p 'const({"a": 1, "b": 2}) -> {...({_: _} * 0), ...Rest} $ Rest' -i ''
   {"a": 1, "b": 2}
 
+Each object-merge repeat keeps its own claim array, so several can share a
+pattern beside other object repeats and merges.
+
+  $ possum -p 'json -> [{"a": 1, ...({_: _} * N)}, ({_: 2} * M)] $ [N, M]' -i '[{"a":1,"b":2},{"c":2}]'
+  [1, 1]
+
+  $ possum -p 'json -> [{"a": 1, ...({_: _} * N)}, {"b": 2, ...({_: _} * M)}] $ [N, M]' -i '[{"a":1,"b":2},{"b":2}]'
+  [1, 0]
+
+  $ possum -p 'json -> [N, ({_: 2} * N + R1), ({_: 3} * N + R2)] $ [R1, R2]' -i '[1, {"x":2,"y":9},{"z":3,"w":8}]'
+  [
+    {"y": 9},
+    {"w": 8}
+  ]
+
+  $ possum -p 'json -> [N, ({_: 2} * N + R), ({K: 3} * 1)] $ [R, K]' -i '[1, {"x":2,"y":9},{"z":3}]'
+  [
+    {"y": 9},
+    "z"
+  ]
+
+  $ possum -p 'json -> [N, ({_: 2} * N + R), ({"z": 3} + O)] $ [R, O]' -i '[1, {"x":2,"y":9},{"z":3,"q":1}]'
+  [
+    {"y": 9},
+    {"q": 1}
+  ]
+
   $ possum -p 'const({"a": 5} * 3)' -i ''
   {"a": 5}
 
