@@ -122,12 +122,6 @@ pub const Chunk = struct {
         return instruction.disassemble(self, vm, module, writer, offset);
     }
 
-    pub fn region(self: *Chunk) Region {
-        const first_region = self.regions.items[0];
-        const last_region = self.regions.getLast();
-        return first_region.merge(last_region);
-    }
-
     fn shortLowerBytes(short: u16) u8 {
         return @as(u8, @intCast(short & 0xff));
     }
