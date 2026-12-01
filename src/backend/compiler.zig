@@ -73,7 +73,6 @@ pub const Compiler = struct {
         MaxFunctionLocals,
         OutOfMemory,
         TooManyConstants,
-        TooManyPatterns,
         ShortOverflow,
         UndefinedVariable,
         FunctionCallTooManyArgs,
@@ -652,7 +651,7 @@ pub const Compiler = struct {
             };
         }
 
-        try self.rewriteLastReadsAsMoves(module_id, &function_ir);
+        try self.rewriteLastReadsAsMoves(&function_ir);
 
         const chunk = &self.currentFunction().chunk;
         function_ir.writeTo(self.vm.allocator, chunk) catch |err| switch (err) {
@@ -670,8 +669,7 @@ pub const Compiler = struct {
     // to the stack instead of duplicating, so values used once (the common
     // case for params and pattern bindings) stay unique and eligible for
     // in-place mutation.
-    fn rewriteLastReadsAsMoves(self: *Compiler, module_id: Module.Id, function_ir: *Ir) !void {
-        _ = module_id;
+    fn rewriteLastReadsAsMoves(self: *Compiler, function_ir: *Ir) !void {
         var last_reads = try liveness.Liveness.analyze(self.vm.allocator, function_ir);
         defer last_reads.deinit(self.vm.allocator);
 
@@ -963,7 +961,7 @@ pub const Compiler = struct {
             .object => |pairs| try self.writeGoalObject(module_id, ast, pairs.items, region),
             .repeat => |*repeat| try self.writeGoalRepeat(module_id, ast, repeat, region),
             .range => @panic("Internal Error: bare range goal outside call position"),
-            .match => |*match| try self.writeGoalMatch(module_id, ast, match, region),
+            .match => |*match| try self.writeGoalMatch(module_id, ast, match),
         }
     }
 
@@ -1780,8 +1778,7 @@ pub const Compiler = struct {
 
     // ===== Match lowering =====
 
-    fn writeGoalMatch(self: *Compiler, module_id: Module.Id, ast: *const Ast, match: *const Ast.Match, match_region: Region) Error!void {
-        _ = match_region;
+    fn writeGoalMatch(self: *Compiler, module_id: Module.Id, ast: *const Ast, match: *const Ast.Match) Error!void {
         try self.writeGoal(module_id, ast, match.scrutinee);
 
         if (match.arms.items.len != 1) @panic("Internal Error: multi-arm match lowering not implemented");
