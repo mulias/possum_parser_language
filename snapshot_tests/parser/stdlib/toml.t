@@ -963,15 +963,19 @@
         (String 211:38-41 "1")
         (Range 211:44-52 (String 211:44-47 "0") (String 211:49-52 "2")))))
   
-  (DeclareGlobal 213:0-52
+  (DeclareGlobal 213:0-71
     (Identifier 213:0-14 _datetime.mday)
-    (Or 213:17-52
-      (Merge 213:17-38
-        (Range 213:18-26 (String 213:18-21 "0") (String 213:23-26 "2"))
-        (Range 213:29-37 (String 213:29-32 "1") (String 213:34-37 "9")))
-      (Or 213:41-52
-        (String 213:41-45 "30")
-        (String 213:48-52 "31"))))
+    (Or 213:17-71
+      (Merge 213:17-33
+        (String 213:18-21 "0")
+        (Range 213:24-32 (String 213:24-27 "1") (String 213:29-32 "9")))
+      (Or 213:36-71
+        (Merge 213:36-57
+          (Range 213:37-45 (String 213:37-40 "1") (String 213:42-45 "2"))
+          (Range 213:48-56 (String 213:48-51 "0") (String 213:53-56 "9")))
+        (Or 213:60-71
+          (String 213:60-64 "30")
+          (String 213:67-71 "31")))))
   
   (DeclareGlobal 215:0-129
     (Identifier 215:0-19 datetime.local_time)

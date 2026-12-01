@@ -229,9 +229,13 @@
   
   y_date_local.toml
   ld1 = 1979-05-27
+  ld2 = 1979-05-10
+  ld3 = 1979-05-20
   --------
   {
-    "ld1": {"type": "datetime", "subtype": "date-local", "value": "1979-05-27"}
+    "ld1": {"type": "datetime", "subtype": "date-local", "value": "1979-05-27"},
+    "ld2": {"type": "datetime", "subtype": "date-local", "value": "1979-05-10"},
+    "ld3": {"type": "datetime", "subtype": "date-local", "value": "1979-05-20"}
   }
   
   y_date_time.toml

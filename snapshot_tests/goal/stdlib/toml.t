@@ -687,7 +687,9 @@ Full created-stage goal form of stdlib/toml.
   _datetime.mday =
     (alt
       (arm
-        guard: (merge (call (range "0" "2")) (call (range "1" "9"))))
+        guard: (merge (call "0") (call (range "1" "9"))))
+      (arm
+        guard: (merge (call (range "1" "2")) (call (range "0" "9"))))
       (arm
         guard: (call "30"))
       (arm
