@@ -243,6 +243,31 @@ pattern is rejected too.
   [1]
 
 
+A read at any depth of a pattern function call's arguments needs a
+binding occurrence, even in a branch that would not run.
+
+  $ possum -p 'K(X) = 5 ; const([5]) -> [K(A | 9)] $ 1' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:28-29:
+  1 \xe2\x96\x8f K(X) = 5 ; const([5]) -> [K(A | 9)] $ 1 (esc)
+    \xe2\x96\x8f                             ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'K(X) = X ; const([1]) -> [K(true ? 1 : A)] $ 1' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:39-40:
+  1 \xe2\x96\x8f K(X) = X ; const([1]) -> [K(true ? 1 : A)] $ 1 (esc)
+    \xe2\x96\x8f                                        ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
 A destructure anywhere inside a pattern function call is rejected: in an
 argument, nested in an argument's array or condition, and in every
 evaluated position of a pattern.

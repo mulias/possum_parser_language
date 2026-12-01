@@ -931,8 +931,13 @@ const Analyzer = struct {
                 if (range.lower) |lower| try self.walkPatternExpr(env, bindable, lower);
                 if (range.upper) |upper| try self.walkPatternExpr(env, bindable, upper);
             },
+            .seq => |seq| for (seq.goals.items) |goal| try self.walkPatternExpr(env, bindable, goal),
+            .alt => |arms| for (arms.items) |arm| {
+                if (arm.guard) |guard| try self.walkPatternExpr(env, bindable, guard);
+                if (arm.body) |body| try self.walkPatternExpr(env, bindable, body);
+            },
             .lambda => |*lambda| try self.analyzeLambda(env, lambda, rnode.region),
-            .seq, .alt, .match, .repeat => try self.analyzeGoal(env, id),
+            .match, .repeat => unreachable,
         }
     }
 
@@ -1182,6 +1187,11 @@ const Analyzer = struct {
             .range => |range| {
                 if (range.lower) |lower| self.collectExprSlots(lower, set);
                 if (range.upper) |upper| self.collectExprSlots(upper, set);
+            },
+            .seq => |seq| for (seq.goals.items) |goal| self.collectExprSlots(goal, set),
+            .alt => |arms| for (arms.items) |arm| {
+                if (arm.guard) |guard| self.collectExprSlots(guard, set);
+                if (arm.body) |body| self.collectExprSlots(body, set);
             },
             else => {},
         }

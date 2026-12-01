@@ -75,6 +75,27 @@ scheduled first, so the call still sees the bound value.
   $ possum -p 'const([1, 2]) -> [Num.Sub(A, 1), A]' -i ''
   [1, 2]
 
+Every variable in a pattern function call is a read, at any depth of the
+call's arguments, so the call is scheduled after its binding occurrence.
+
+  $ possum -p 'K(X) = 5 ; const([5, 1]) -> [K(A | 9), A] $ A' -i ''
+  1
+
+  $ possum -p 'K(X) = 5 ; const([5, 1]) -> [K(A & 9), A] $ A' -i ''
+  1
+
+  $ possum -p 'K(X) = X ; const([2, 1]) -> [K(A ? 2 : 3), A] $ A' -i ''
+  1
+
+  $ possum -p 'K(X) = X ; const([9, 1]) -> [K(A $ 9), A] $ A' -i ''
+  1
+
+  $ possum -p 'const([[1, 1], 2]) -> [[1] * Num.Inc(N & 1), N] $ N' -i ''
+  2
+
+  $ possum -p 'const(["a2", 1]) -> ["a%(Num.Inc(N | 0))", N] $ N' -i ''
+  1
+
 A destructure in a value call outside a pattern is allowed, and its
 failure is passed to the callee, including when the call is the
 scrutinee of a pattern.
