@@ -55,8 +55,6 @@ pub const Event = union(enum) {
     ret: Ret,
     destructure_begin: DestructureBegin,
     destructure_end: DestructureEnd,
-    step: Step,
-    bind: Bind,
 
     pub const Call = struct {
         function_name: StringTable.Id,
@@ -80,18 +78,6 @@ pub const Event = union(enum) {
 
     pub const DestructureEnd = struct {
         failed: bool,
-    };
-
-    pub const Step = struct {
-        depth: u8,
-        value: Snapshot,
-        pattern: Snapshot,
-        matched: bool,
-    };
-
-    pub const Bind = struct {
-        name: StringTable.Id,
-        value: Snapshot,
     };
 };
 
@@ -119,15 +105,6 @@ const Node = struct {
     fail_reach: ?usize = null,
 };
 
-const StepEntry = struct {
-    depth: u8,
-    value: Snapshot,
-    pattern: Snapshot,
-    matched: bool,
-    binds: ArrayList(Event.Bind) = .empty,
-    children: ArrayList(usize) = .empty,
-};
-
 const DestructureNode = struct {
     region: Region,
     module_id: Module.Id,
@@ -135,7 +112,6 @@ const DestructureNode = struct {
     value: Snapshot,
     pattern: Snapshot,
     failed: bool = false,
-    steps: ArrayList(StepEntry) = .empty,
 };
 
 const Tree = struct {
@@ -208,43 +184,6 @@ fn build(allocator: Allocator, events: []const Event) !Tree {
                     tree.destructures.items[idx].failed = e.failed;
                 }
             },
-            .step => |s| {
-                if (open_destructures.items.len > 0) {
-                    const idx = open_destructures.items[open_destructures.items.len - 1];
-                    const dest = &tree.destructures.items[idx];
-                    const step_idx = dest.steps.items.len;
-                    try dest.steps.append(allocator, StepEntry{
-                        .depth = s.depth,
-                        .value = s.value,
-                        .pattern = s.pattern,
-                        .matched = s.matched,
-                    });
-                    // Attach to the most recent shallower step, making the
-                    // flat depth-tagged stream a tree.
-                    var parent: ?usize = null;
-                    var i = step_idx;
-                    while (i > 0) {
-                        i -= 1;
-                        if (dest.steps.items[i].depth < s.depth) {
-                            parent = i;
-                            break;
-                        }
-                    }
-                    if (parent) |p| {
-                        try dest.steps.items[p].children.append(allocator, step_idx);
-                    }
-                }
-            },
-            .bind => |b| {
-                if (open_destructures.items.len > 0) {
-                    const idx = open_destructures.items[open_destructures.items.len - 1];
-                    const dest = &tree.destructures.items[idx];
-                    if (dest.steps.items.len > 0) {
-                        const last = dest.steps.items.len - 1;
-                        try dest.steps.items[last].binds.append(allocator, b);
-                    }
-                }
-            },
         }
     }
 
@@ -288,7 +227,6 @@ fn computeReach(tree: *Tree, idx: usize) void {
 
 const max_render_depth = 32;
 const max_children = 16;
-const max_step_children = 8;
 
 const Renderer = struct {
     vm: *VM,
@@ -374,7 +312,7 @@ const Renderer = struct {
 
             switch (child) {
                 .node => |n| try self.renderNode(n, prefix, connector, child_prefix, depth + 1),
-                .destructure => |d| try self.renderDestructure(d, prefix, connector, child_prefix),
+                .destructure => |d| try self.renderDestructure(d, prefix, connector),
             }
         }
 
@@ -384,7 +322,7 @@ const Renderer = struct {
         }
     }
 
-    fn renderDestructure(self: *Renderer, idx: usize, prefix: []const u8, connector: []const u8, child_prefix: []const u8) Writer.Error!void {
+    fn renderDestructure(self: *Renderer, idx: usize, prefix: []const u8, connector: []const u8) Writer.Error!void {
         const dest = &self.tree.destructures.items[idx];
 
         if (!dest.failed) {
@@ -406,65 +344,11 @@ const Renderer = struct {
         try self.writer.print(" did not match ", .{});
         try self.printSnapshot(&dest.pattern);
         try self.writer.print("\n", .{});
-
-        // The first step restates the top-level value and pattern; render
-        // its children, following the failing spine.
-        if (dest.steps.items.len > 0) {
-            try self.renderStepChildren(dest, 0, child_prefix, 1);
-        }
     }
 
     fn printSnapshot(self: *Renderer, snap: *const Snapshot) !void {
         try self.writer.print("{s}", .{snap.slice()});
         if (snap.truncated) try self.writer.print("\u{2026}", .{});
-    }
-
-    fn renderStepChildren(self: *Renderer, dest: *const DestructureNode, step_idx: usize, prefix: []const u8, depth: usize) Writer.Error!void {
-        const children = dest.steps.items[step_idx].children.items;
-        const shown = @min(children.len, max_step_children);
-        const skipped = children.len - shown;
-
-        // Show the final attempts: merge and repeat patterns retry many
-        // splits, and the last ones are the ones that decided the result.
-        const first = skipped;
-
-        if (skipped > 0) {
-            try self.writer.print("{s}\u{251C}\u{2500} \u{2026} {d} earlier attempts\n", .{ prefix, skipped });
-        }
-
-        // The failing spine continues through the last failed child.
-        var last_failed: ?usize = null;
-        for (children[first..]) |c| {
-            if (!dest.steps.items[c].matched) last_failed = c;
-        }
-
-        for (children[first..], first..) |c, i| {
-            const step = &dest.steps.items[c];
-            const last = i == children.len - 1;
-            const connector: []const u8 = if (last) "\u{2514}\u{2500} " else "\u{251C}\u{2500} ";
-            const bar: []const u8 = if (last) "   " else "\u{2502}  ";
-
-            try self.writer.print("{s}{s}", .{ prefix, connector });
-            try self.printSnapshot(&step.value);
-            try self.writer.print(" vs ", .{});
-            try self.printSnapshot(&step.pattern);
-            if (step.matched) {
-                try self.writer.print("  \u{2713}", .{});
-            } else {
-                try self.writer.print("  \u{2717}", .{});
-            }
-            for (step.binds.items) |bind| {
-                try self.writer.print("  {s} bound to ", .{self.vm.strings.get(bind.name)});
-                try self.printSnapshot(&bind.value);
-            }
-            try self.writer.print("\n", .{});
-
-            if (last_failed == c and step.children.items.len > 0 and depth < max_render_depth) {
-                var child_prefix_buf: [256]u8 = undefined;
-                const child_prefix = std.fmt.bufPrint(&child_prefix_buf, "{s}{s}", .{ prefix, bar }) catch prefix;
-                try self.renderStepChildren(dest, c, child_prefix, depth + 1);
-            }
-        }
     }
 };
 
@@ -497,7 +381,7 @@ pub fn render(vm: *VM, writer: *Writer) !void {
         _ = i;
         switch (child) {
             .node => |n| try renderer.renderNode(n, "", "", "", 0),
-            .destructure => |d| try renderer.renderDestructure(d, "", "", ""),
+            .destructure => |d| try renderer.renderDestructure(d, "", ""),
         }
     }
 
