@@ -2226,11 +2226,6 @@ pub const VM = struct {
             .PushNumberStringThree => {
                 try self.push(self.singleton_three);
             },
-            .PushNumberStringChar => {
-                const char = self.readByte();
-                const elem = try Elem.numberStringFromBytes(&[_]u8{char}, self);
-                try self.push(elem);
-            },
             .PushUnderscoreVar => {
                 try self.push(self.singleton_underscore_var);
             },
