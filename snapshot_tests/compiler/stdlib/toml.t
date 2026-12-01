@@ -348,7 +348,7 @@
   0011    | GetLocal l0
   0013    | CallFunction 1
   0015    | JumpIfFailure 15 -> 52
-  0018    | MatchWindowEnter 4 fail->50
+  0018    | MatchWindowEnter 3 fail->50
   0022    | MatchScrutinee r0
   0024    | MatchType r0 array
   0027    | MatchCount r0 ==2
@@ -1641,7 +1641,7 @@
   0010    | GetLocal l1
   0012    | CallFunction 2
   0014    | JumpIfFailure 14 -> 73
-  0017    | MatchWindowEnter 6 fail->71
+  0017    | MatchWindowEnter 5 fail->71
   0021    | MatchScrutinee r0
   0023    | MatchType r0 object
   0026    | MatchCount r0 ==2
@@ -1749,7 +1749,7 @@
   0009    | SetInputMark
   0010    | GetLocal l1
   0012    | JumpIfFailure 12 -> 41
-  0015    | MatchWindowEnter 3 fail->39
+  0015    | MatchWindowEnter 2 fail->39
   0019    | MatchScrutinee r0
   0021    | MatchType r0 array
   0024    | MatchCount r0 ==1
@@ -1768,7 +1768,7 @@
   0057    | SetInputMark
   0058    | GetLocalMove l1
   0060    | JumpIfFailure 60 -> 97
-  0063    | MatchWindowEnter 4 fail->95
+  0063    | MatchWindowEnter 3 fail->95
   0067    | MatchScrutinee r0
   0069    | MatchType r0 array
   0072    | MatchCount r0 >=1
@@ -1920,7 +1920,7 @@
   0000    | SetInputMark
   0001    | GetLocal l1
   0003    | JumpIfFailure 3 -> 24
-  0006    | MatchWindowEnter 2 fail->22
+  0006    | MatchWindowEnter 1 fail->22
   0010    | MatchScrutinee r0
   0012    | MatchType r0 array
   0015    | MatchCount r0 ==0
@@ -1961,7 +1961,7 @@
   0009    | PushVar2 NewSubDoc
   0012    | GetLocalMove l2
   0014    | JumpIfFailure 14 -> 51
-  0017    | MatchWindowEnter 4 fail->49
+  0017    | MatchWindowEnter 3 fail->49
   0021    | MatchScrutinee r0
   0023    | MatchType r0 array
   0026    | MatchCount r0 ==2
@@ -2025,7 +2025,7 @@
   0006    | SetInputMark
   0007    | GetLocal l1
   0009    | JumpIfFailure 9 -> 38
-  0012    | MatchWindowEnter 3 fail->36
+  0012    | MatchWindowEnter 2 fail->36
   0016    | MatchScrutinee r0
   0018    | MatchType r0 array
   0021    | MatchCount r0 ==1
@@ -2044,7 +2044,7 @@
   0054    | SetInputMark
   0055    | GetLocalMove l1
   0057    | JumpIfFailure 57 -> 94
-  0060    | MatchWindowEnter 4 fail->92
+  0060    | MatchWindowEnter 3 fail->92
   0064    | MatchScrutinee r0
   0066    | MatchType r0 array
   0069    | MatchCount r0 >=1
@@ -2105,7 +2105,7 @@
   0040    | GetLocal l5
   0042    | CallFunction 1
   0044    | JumpIfFailure 44 -> 75
-  0047    | MatchWindowEnter 3 fail->73
+  0047    | MatchWindowEnter 2 fail->73
   0051    | MatchScrutinee r0
   0053    | MatchType r0 array
   0056    | MatchCount r0 >=1
@@ -2189,7 +2189,7 @@
   0017    | GetLocal l0
   0019    | CallFunction 1
   0021    | JumpIfFailure 21 -> 58
-  0024    | MatchWindowEnter 4 fail->56
+  0024    | MatchWindowEnter 3 fail->56
   0028    | MatchScrutinee r0
   0030    | MatchType r0 array
   0033    | MatchCount r0 >=1
@@ -2205,7 +2205,7 @@
   0063    | GetLocalMove l0
   0065    | CallFunction 1
   0067    | JumpIfFailure 67 -> 126
-  0070    | MatchWindowEnter 6 fail->124
+  0070    | MatchWindowEnter 5 fail->124
   0074    | MatchScrutinee r0
   0076    | MatchType r0 array
   0079    | MatchCount r0 ==2
@@ -3308,11 +3308,11 @@
   0000    | PushVar2 N
   0003    | CallFunctionLocal l0
   0005    | JumpIfFailure 5 -> 29
-  0008    | MatchWindowEnter 3 fail->27
+  0008    | MatchWindowEnter 2 fail->27
   0012    | MatchScrutinee r0
   0014    | MatchType r0 string
-  0017    | MatchCast r2 <- num r0
-  0021    | MatchBind l1 r2
+  0017    | MatchCast r1 <- num r0
+  0021    | MatchBind l1 r1
   0024    | Jump 24 -> 28
   0027    | MatchFail
   0028    | MatchWindowExit
@@ -3600,11 +3600,11 @@
   0000    | PushVar2 L
   0003    | GetLocalMove l0
   0005    | JumpIfFailure 5 -> 30
-  0008    | MatchWindowEnter 4 fail->28
+  0008    | MatchWindowEnter 3 fail->28
   0012    | MatchScrutinee r0
   0014    | MatchType r0 array
-  0017    | MatchRepeatInit r0 /1 n=r2 base=r3
-  0022    | MatchBind l1 r2
+  0017    | MatchRepeatInit r0 /1 n=r1 base=r2
+  0022    | MatchBind l1 r1
   0025    | Jump 25 -> 29
   0028    | MatchFail
   0029    | MatchWindowExit
@@ -3667,7 +3667,7 @@
   0006    | SetInputMark
   0007    | GetLocalMove l0
   0009    | JumpIfFailure 9 -> 46
-  0012    | MatchWindowEnter 4 fail->44
+  0012    | MatchWindowEnter 3 fail->44
   0016    | MatchScrutinee r0
   0018    | MatchType r0 array
   0021    | MatchCount r0 >=1
@@ -3681,7 +3681,7 @@
   0046    | ConditionalThen 46 -> 120
   0049    | GetLocal l3
   0051    | JumpIfFailure 51 -> 80
-  0054    | MatchWindowEnter 2 fail->78
+  0054    | MatchWindowEnter 1 fail->78
   0058    | MatchScrutinee r0
   0060    | MatchType r0 num_or_codepoint
   0063    | MatchBound r0 lo 0
@@ -3752,7 +3752,7 @@
   0006    | SetInputMark
   0007    | GetLocalMove l0
   0009    | JumpIfFailure 9 -> 46
-  0012    | MatchWindowEnter 4 fail->44
+  0012    | MatchWindowEnter 3 fail->44
   0016    | MatchScrutinee r0
   0018    | MatchType r0 array
   0021    | MatchCount r0 >=1
@@ -3766,7 +3766,7 @@
   0046    | ConditionalThen 46 -> 120
   0049    | GetLocal l3
   0051    | JumpIfFailure 51 -> 80
-  0054    | MatchWindowEnter 2 fail->78
+  0054    | MatchWindowEnter 1 fail->78
   0058    | MatchScrutinee r0
   0060    | MatchType r0 num_or_codepoint
   0063    | MatchBound r0 lo 0
@@ -3837,7 +3837,7 @@
   0006    | SetInputMark
   0007    | GetLocalMove l0
   0009    | JumpIfFailure 9 -> 46
-  0012    | MatchWindowEnter 4 fail->44
+  0012    | MatchWindowEnter 3 fail->44
   0016    | MatchScrutinee r0
   0018    | MatchType r0 array
   0021    | MatchCount r0 >=1
@@ -3851,7 +3851,7 @@
   0046    | ConditionalThen 46 -> 120
   0049    | GetLocal l3
   0051    | JumpIfFailure 51 -> 80
-  0054    | MatchWindowEnter 2 fail->78
+  0054    | MatchWindowEnter 1 fail->78
   0058    | MatchScrutinee r0
   0060    | MatchType r0 num_or_codepoint
   0063    | MatchBound r0 lo 0
@@ -3887,17 +3887,17 @@
   ========================================
   0000    | GetLocalMove l0
   0002    | JumpIfFailure 2 -> 45
-  0005    | MatchWindowEnter 5 fail->43
+  0005    | MatchWindowEnter 4 fail->43
   0009    | MatchScrutinee r0
-  0011    | MatchClaimSeed r2 <- []
+  0011    | MatchClaimSeed r1 <- []
   0015    | MatchType r0 object
   0018    | MatchCount r0 >=1
   0022    | GetLocalMove l1
-  0024    | MatchClaimKey key=r3 val=r4 src=r0 claims=r2
-  0029    | MatchWindowEnter 2 fail->36
-  0033    | MatchSubScrutinee r0 ^r4
+  0024    | MatchClaimKey key=r2 val=r3 src=r0 claims=r1
+  0029    | MatchWindowEnter 1 fail->36
+  0033    | MatchSubScrutinee r0 ^r3
   0036    | MatchWindowExit
-  0037    | MatchClaimAdd r2 r3
+  0037    | MatchClaimAdd r1 r2
   0040    | Jump 40 -> 44
   0043    | MatchFail
   0044    | MatchWindowExit
@@ -3910,18 +3910,18 @@
   0000    | PushVar2 V
   0003    | GetLocalMove l0
   0005    | JumpIfFailure 5 -> 51
-  0008    | MatchWindowEnter 5 fail->49
+  0008    | MatchWindowEnter 4 fail->49
   0012    | MatchScrutinee r0
-  0014    | MatchClaimSeed r2 <- []
+  0014    | MatchClaimSeed r1 <- []
   0018    | MatchType r0 object
   0021    | MatchCount r0 >=1
   0025    | GetLocalMove l1
-  0027    | MatchClaimKey key=r3 val=r4 src=r0 claims=r2
-  0032    | MatchWindowEnter 2 fail->42
-  0036    | MatchSubScrutinee r0 ^r4
+  0027    | MatchClaimKey key=r2 val=r3 src=r0 claims=r1
+  0032    | MatchWindowEnter 1 fail->42
+  0036    | MatchSubScrutinee r0 ^r3
   0039    | MatchBind l2 r0
   0042    | MatchWindowExit
-  0043    | MatchClaimAdd r2 r3
+  0043    | MatchClaimAdd r1 r2
   0046    | Jump 46 -> 50
   0049    | MatchFail
   0050    | MatchWindowExit
@@ -3951,7 +3951,7 @@
   ========================================
   0000    | GetLocalMove l0
   0002    | JumpIfFailure 2 -> 19
-  0005    | MatchWindowEnter 2 fail->17
+  0005    | MatchWindowEnter 1 fail->17
   0009    | MatchScrutinee r0
   0011    | MatchType r0 object
   0014    | Jump 14 -> 18

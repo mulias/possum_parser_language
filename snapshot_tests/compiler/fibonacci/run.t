@@ -21,7 +21,7 @@
   0005    | GetConstant 0: const
   0007    | GetLocal l0
   0009    | JumpIfFailure 9 -> 32
-  0012    | MatchWindowEnter 2 fail->30
+  0012    | MatchWindowEnter 1 fail->30
   0016    | MatchScrutinee r0
   0018    | MatchType r0 num_or_codepoint
   0021    | MatchBound r0 hi 1
@@ -65,7 +65,7 @@
   0000    | SetInputMark
   0001    | GetLocal l0
   0003    | JumpIfFailure 3 -> 26
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   0010    | MatchScrutinee r0
   0012    | MatchType r0 num_or_codepoint
   0015    | MatchBound r0 hi 1
@@ -103,7 +103,7 @@
   0015    | GetLocal l0
   0017    | CallFunction 1
   0019    | JumpIfFailure 19 -> 41
-  0022    | MatchWindowEnter 2 fail->39
+  0022    | MatchWindowEnter 1 fail->39
   0026    | MatchScrutinee r0
   0028    | GetConstant 3: Fib
   0030    | GetLocalMove l0

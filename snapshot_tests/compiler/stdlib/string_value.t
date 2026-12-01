@@ -8,10 +8,10 @@
   0000    | PushVar L
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 30
-  0007    | MatchWindowEnter 3 fail->28
+  0007    | MatchWindowEnter 2 fail->28
   0011    | MatchScrutinee r0
-  0013    | MatchRepeatRange r0 r2 _0_..
-  0022    | MatchBind l1 r2
+  0013    | MatchRepeatRange r0 r1 _0_..
+  0022    | MatchBind l1 r1
   0025    | Jump 25 -> 29
   0028    | MatchFail
   0029    | MatchWindowExit
