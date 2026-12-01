@@ -23,7 +23,6 @@ pub const ParseArgs = struct {
     input: Source,
     stdlib: bool,
     import: []const []const u8,
-    errorFormat: Format,
     explain: bool,
 };
 
@@ -101,7 +100,6 @@ pub fn run(allocator: Allocator, args: std.process.Args) !Mode {
                 .input = input,
                 .stdlib = @field(result.args, "no-stdlib") == 0,
                 .import = result.args.import,
-                .errorFormat = @field(result.args, "error-format") orelse .plain,
                 .explain = result.args.explain != 0,
             },
         };
