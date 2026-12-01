@@ -74,3 +74,13 @@ scheduled first, so the call still sees the bound value.
 
   $ possum -p 'const([1, 2]) -> [Num.Sub(A, 1), A]' -i ''
   [1, 2]
+
+A destructure in a value call outside a pattern is allowed, and its
+failure is passed to the callee, including when the call is the
+scrutinee of a pattern.
+
+  $ possum -p 'K(X) = 5 ; "" $ K([1] -> [2])' -i ''
+  5
+
+  $ possum -p 'K(X) = 5 ; "" $ (K([1] -> [B]) -> 5)' -i ''
+  5
