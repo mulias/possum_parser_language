@@ -339,13 +339,8 @@ pub const Ir = struct {
                     try chunk.writeShort(allocator, m.keys, region);
                 },
                 .w_enter => |m| {
-                    std.debug.assert(m.target != unpatched_jump);
-                    std.debug.assert(m.target > i);
                     try chunk.writeOp(allocator, insn_op, region);
                     try chunk.write(allocator, m.width, region);
-                    const insn_len = byteLength(insn.operand);
-                    const distance = offsets[m.target] - (offsets[i] + insn_len);
-                    try self.writeShortDistance(chunk, allocator, distance, region);
                 },
                 .match_count => |m| {
                     try chunk.writeOp(allocator, insn_op, region);
@@ -590,7 +585,7 @@ pub const Ir = struct {
             .match_key => 5,
             .match_merge_bool => 5,
             .match_object_rest => 5,
-            .w_enter => 4,
+            .w_enter => 2,
             .match_count => 4,
             .match_cmp => 5,
             .match_cast => 4,
@@ -1100,8 +1095,6 @@ test "failing match ops end with their window's fail offset" {
     try testing.expectEqualSlices(u8, &[_]u8{
         @intFromEnum(OpCode.MatchWindowEnter),
         1,
-        0x00,
-        0x0A,
         @intFromEnum(OpCode.MatchScrutinee),
         0,
         @intFromEnum(OpCode.MatchType),
