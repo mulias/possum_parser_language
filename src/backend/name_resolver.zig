@@ -16,7 +16,6 @@ pub const GlobalMap = std.AutoHashMapUnmanaged(GlobalKey, Elem);
 pub const NameResolver = struct {
     scope: *const DependencyGraphNode,
     global_map: *const GlobalMap,
-    paths: *const Paths,
 
     pub fn findGlobal(self: NameResolver, module_id: Module.Id, name: Paths.Id) ?Elem {
         if (self.global_map.get(.{ .module_id = module_id, .name = name })) |elem| {
@@ -44,12 +43,6 @@ pub const NameResolver = struct {
         }
 
         return null;
-    }
-
-    // The frame slot of an identifier. Dotted names are never locals.
-    pub fn localSlot(self: NameResolver, name: Paths.Id) ?u8 {
-        const segment = self.paths.single(name) orelse return null;
-        return self.localSlotSid(segment);
     }
 
     pub fn localSlotSid(self: NameResolver, segment: FrontendStrings.Id) ?u8 {

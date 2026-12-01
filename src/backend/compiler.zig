@@ -693,7 +693,6 @@ pub const Compiler = struct {
         return .{
             .scope = self.currentDeclNode(),
             .global_map = &self.global_map,
-            .paths = &self.frontend.paths,
         };
     }
 
@@ -729,10 +728,6 @@ pub const Compiler = struct {
             .{ .module_id = module_id, .name = name },
             elem,
         );
-    }
-
-    fn localSlot(self: *Compiler, name: Frontend.PathTable.Id) ?u8 {
-        return self.resolver().localSlot(name);
     }
 
     fn getConstant(self: *Compiler, module_id: Module.Id, elem: Elem) ?usize {
