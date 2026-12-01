@@ -219,7 +219,7 @@ rejected.
 
   $ possum -p '2 -> Num.Add(_, 1)' -i '2'
   
-  Validation Error: '_' can only be used in patterns, not in value context
+  Validation Error: Placeholder underscores can only be used in patterns
   
   program:1:13-14:
   1 \xe2\x96\x8f 2 -> Num.Add(_, 1) (esc)

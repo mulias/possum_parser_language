@@ -145,7 +145,7 @@ fn convertRoot(self: *Goal, root: *ParsedAst.RNode) Error!void {
 fn declName(self: *Goal, name_node: *ParsedAst.RNode, comptime invalid_message: []const u8) Error!ParsedAst.IdentifierNode {
     const name_ident: ParsedAst.IdentifierNode = switch (name_node.node) {
         .Identifier => |ident| if (ident.kind == .Underscore)
-            try self.placeholderOutsidePattern(name_node.region, "as a declaration name")
+            try self.placeholderOutsidePattern(name_node.region)
         else
             ident,
         .False => .{ .name = "false", .builtin = false, .underscored = false, .kind = .Parser },
@@ -241,7 +241,7 @@ fn appendParam(self: *Goal, param: *ParsedAst.RNode, param_ids: *ArrayList(PathT
     }
     const pident = param.node.Identifier;
     if (pident.kind == .Underscore) {
-        try self.placeholderOutsidePattern(param.region, "as a function parameter");
+        try self.placeholderOutsidePattern(param.region);
     }
     if (pident.builtin) {
         try self.printError(param.region, "Invalid function param, '@' is reserved for builtins", .{});
@@ -469,7 +469,7 @@ fn convertParser(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
                 try self.printError(region, "Value identifier '{s}' is not valid in parser context", .{ident.name});
                 return Error.InvalidGlobalParser;
             },
-            .Underscore => try self.placeholderOutsidePattern(region, "in parser context"),
+            .Underscore => try self.placeholderOutsidePattern(region),
         },
         .Import => |import| blk: {
             const selector = import.selector orelse {
@@ -575,7 +575,7 @@ fn convertParserValue(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
     const region = rnode.region;
     return switch (rnode.node) {
         .Identifier => |ident| if (ident.kind == .Underscore)
-            try self.placeholderOutsidePattern(region, "in parser context")
+            try self.placeholderOutsidePattern(region)
         else
             self.parsedIdentGoal(ident, .parser, region),
         .False => self.nameIdentGoal(try self.paths.insert(self.strings, "false"), .parser, region),
@@ -800,7 +800,7 @@ fn convertValue(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
                 try self.printError(region, "Parser identifier '{s}' is not valid in value context", .{ident.name});
                 return Error.InvalidAst;
             },
-            .Underscore => try self.placeholderOutsidePattern(region, "in value context"),
+            .Underscore => try self.placeholderOutsidePattern(region),
         },
         .Import => |import| blk: {
             const selector = import.selector orelse {
@@ -1034,8 +1034,8 @@ fn validateRepeatCountValue(self: *Goal, rnode: *ParsedAst.RNode) Error!void {
     }
 }
 
-fn placeholderOutsidePattern(self: *Goal, region: Region, comptime position: []const u8) Error!noreturn {
-    try self.printError(region, "'_' can only be used in patterns, not " ++ position, .{});
+fn placeholderOutsidePattern(self: *Goal, region: Region) Error!noreturn {
+    try self.printError(region, "Placeholder underscores can only be used in patterns", .{});
     return Error.PlaceholderOutsidePattern;
 }
 

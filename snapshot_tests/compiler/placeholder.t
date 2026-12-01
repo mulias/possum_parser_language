@@ -6,7 +6,7 @@ fully defined, so `_` is rejected everywhere outside of patterns.
 
   $ possum -p '"a" $ _' -i 'a'
   
-  Validation Error: '_' can only be used in patterns, not in value context
+  Validation Error: Placeholder underscores can only be used in patterns
   
   program:1:6-7:
   1 \xe2\x96\x8f "a" $ _ (esc)
@@ -17,7 +17,7 @@ fully defined, so `_` is rejected everywhere outside of patterns.
 
   $ possum -p '"a" $ [1, {"x": _}]' -i 'a'
   
-  Validation Error: '_' can only be used in patterns, not in value context
+  Validation Error: Placeholder underscores can only be used in patterns
   
   program:1:16-17:
   1 \xe2\x96\x8f "a" $ [1, {"x": _}] (esc)
@@ -28,7 +28,7 @@ fully defined, so `_` is rejected everywhere outside of patterns.
 
   $ possum -p '"a" $ "%(_)"' -i 'a'
   
-  Validation Error: '_' can only be used in patterns, not in value context
+  Validation Error: Placeholder underscores can only be used in patterns
   
   program:1:9-10:
   1 \xe2\x96\x8f "a" $ "%(_)" (esc)
@@ -39,7 +39,7 @@ fully defined, so `_` is rejected everywhere outside of patterns.
 
   $ possum -p '"a" > _' -i 'a'
   
-  Validation Error: '_' can only be used in patterns, not in parser context
+  Validation Error: Placeholder underscores can only be used in patterns
   
   program:1:6-7:
   1 \xe2\x96\x8f "a" > _ (esc)
@@ -50,7 +50,7 @@ fully defined, so `_` is rejected everywhere outside of patterns.
 
   $ possum -p 'foo(p) = p ; foo(_)' -i 'a'
   
-  Validation Error: '_' can only be used in patterns, not in value context
+  Validation Error: Placeholder underscores can only be used in patterns
   
   program:1:17-18:
   1 \xe2\x96\x8f foo(p) = p ; foo(_) (esc)
@@ -61,7 +61,7 @@ fully defined, so `_` is rejected everywhere outside of patterns.
 
   $ possum -p 'Id(V) = V ; "a" $ Id(_)' -i 'a'
   
-  Validation Error: '_' can only be used in patterns, not in value context
+  Validation Error: Placeholder underscores can only be used in patterns
   
   program:1:21-22:
   1 \xe2\x96\x8f Id(V) = V ; "a" $ Id(_) (esc)
@@ -72,7 +72,7 @@ fully defined, so `_` is rejected everywhere outside of patterns.
 
   $ possum -p '_ = "a" ; "a"' -i 'a'
   
-  Validation Error: '_' can only be used in patterns, not as a declaration name
+  Validation Error: Placeholder underscores can only be used in patterns
   
   program:1:0-1:
   1 \xe2\x96\x8f _ = "a" ; "a" (esc)
@@ -83,7 +83,7 @@ fully defined, so `_` is rejected everywhere outside of patterns.
 
   $ possum -p 'Const(_) = 1 ; "a" $ Const(2)' -i 'a'
   
-  Validation Error: '_' can only be used in patterns, not as a function parameter
+  Validation Error: Placeholder underscores can only be used in patterns
   
   program:1:6-7:
   1 \xe2\x96\x8f Const(_) = 1 ; "a" $ Const(2) (esc)
@@ -99,7 +99,7 @@ Any run of underscores is a placeholder.
 
   $ possum -p '"a" -> __ $ __' -i 'a'
   
-  Validation Error: '_' can only be used in patterns, not in value context
+  Validation Error: Placeholder underscores can only be used in patterns
   
   program:1:12-14:
   1 \xe2\x96\x8f "a" -> __ $ __ (esc)
@@ -110,7 +110,7 @@ Any run of underscores is a placeholder.
 
   $ possum -p '"a" + ___' -i 'a'
   
-  Validation Error: '_' can only be used in patterns, not in parser context
+  Validation Error: Placeholder underscores can only be used in patterns
   
   program:1:6-9:
   1 \xe2\x96\x8f "a" + ___ (esc)
