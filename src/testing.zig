@@ -12,12 +12,6 @@ pub const writers = Writers{
     .debug = &null_discarding.writer,
 };
 
-pub fn expectJson(expected: []const u8, actual: std.json.Value) !void {
-    const str = try std.json.Stringify.valueAlloc(std.testing.allocator, actual, .{});
-    defer std.testing.allocator.free(str);
-    try std.testing.expectEqualStrings(expected, str);
-}
-
 pub fn expectSuccess(actual: Elem, expected: Elem, vm: VM) !void {
     var io_threaded: std.Io.Threaded = .init_single_threaded;
     const io = io_threaded.io();
