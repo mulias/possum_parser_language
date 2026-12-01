@@ -5,18 +5,11 @@ const RNode = Ast.RNode;
 const Node = Ast.Node;
 const InfixType = Ast.InfixType;
 
-// Structural single-line pretty-printer. Reprints a parsed AST as source
-// from structure alone -- regions are ignored, so an AST built with
-// placeholder regions still produces valid, parseable source. The output
-// round-trips semantically (parse(format(ast)) is equivalent), not
-// byte-for-byte: comments and original line breaks are not preserved, and
-// operator spellings/parens are canonical.
+// Print a parsed AST as a single source line, ignoring regions and original
+// formatting. Output preserves semantics with canonical operators and parentheses.
 
-// A node whose flat printing could re-associate against a surrounding
-// operator is wrapped in parens so the tree's grouping is explicit. The
-// formatter carries no precedence knowledge -- it groups every such operand
-// unconditionally, which is redundant but always correct. Prefix forms,
-// calls, and atoms are primaries that never need wrapping.
+// Group operands that could reassociate with surrounding operators. Always
+// grouping these forms avoids depending on a precedence table.
 fn needsGroup(node: Node) bool {
     return switch (node) {
         .InfixNode, .Conditional, .Range => true,
@@ -152,10 +145,8 @@ fn emit(rnode: *RNode, writer: *Writer) Writer.Error!void {
     }
 }
 
-// Escape a string's bytes for a double-quoted literal. Mirrors the parser's
-// unescape table; bytes below 0x20 without a named escape use \uXXXXXX (six
-// hex digits, matching parseCodepoint). Non-ASCII bytes pass through as raw
-// UTF-8, which the parser copies verbatim.
+// Escape double-quoted string content. Unnamed control bytes use six-digit
+// \u escapes; non-ASCII UTF-8 passes through unchanged.
 fn emitStringContent(s: []const u8, writer: *Writer) Writer.Error!void {
     for (s) |c| {
         switch (c) {
@@ -216,7 +207,6 @@ fn expectFormat(source: []const u8, expected: []const u8) !void {
     try testing.expectEqualStrings(expected, buffer[0..writer.end]);
 }
 
-// The formatted output re-parses to the same canonical form.
 fn expectStable(source: []const u8) !void {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
@@ -298,7 +288,6 @@ test "arrays objects calls delimit without parens" {
     try expectFormat("{}", "{}\n");
     try expectFormat("f(a, b)", "f(a, b)\n");
     try expectFormat("f()", "f()\n");
-    // Elements are fully delimited, so even loose operators need no parens.
     try expectFormat("[a | b, c & d]", "[a | b, c & d]\n");
 }
 

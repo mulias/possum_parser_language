@@ -1496,9 +1496,6 @@ test "('' $ [[1, 2, 3], 4, 5]) -> [[1,A,3], B, 5] $ [A, B]" {
 }
 
 test "('' $ [[1, 2, 3], [3]]) -> [[...A, ...B], [...B]] $ A" {
-    // An array merge with a runtime-length suffix rest (B, bound by the
-    // second element) solves through the span-cursor scheduler: B chomps
-    // backward and A takes the residual [1, 2].
     const parser =
         \\('' $ [[1, 2, 3], [3]]) -> [[...A, ...B], [...B]] $ A
     ;
@@ -1516,9 +1513,6 @@ test "('' $ [[1, 2, 3], [3]]) -> [[...A, ...B], [...B]] $ A" {
 }
 
 test "('' $ [[7, 8, [1, 2]], [7, 8]]) -> [[...A, [B, C]], [...A]] $ B" {
-    // A non-empty structural array-merge part (`[B, C]`) slices a
-    // fixed-length MatchSpanChunk and matches it in a child window, which
-    // binds the nested variables. A leaks-check on the fresh chunk arrays.
     const parser =
         \\('' $ [[7, 8, [1, 2]], [7, 8]]) -> [[...A, [B, C]], [...A]] $ B
     ;
@@ -1689,8 +1683,7 @@ test "a bare alias runs the target module's main parser" {
     }
 }
 
-// Compile and run without registering any dump or alias by hand: imports
-// written in the source wire themselves up during canonicalization.
+// Compile and run with imports resolved from source syntax.
 fn runWithImportSyntax(vm: *VM, util_source: []const u8, main_source: []const u8, input: []const u8) !Elem {
     vm.input = input;
 
@@ -2431,8 +2424,6 @@ test "bool('t','f') -> A & bool('t','f') -> (A + B) $ B" {
 }
 
 test "an untyped merge with every part bound is an equality test" {
-    // No part is a solvable, so the merge holds only when the scrutinee
-    // equals the parts joined together, dispatching on their runtime type.
     {
         const str =
             \\"a" -> A & "b" -> B & "ab" -> (A + B)
@@ -2447,7 +2438,6 @@ test "an untyped merge with every part bound is an equality test" {
         );
     }
     {
-        // The scrutinee has a trailing byte the joined parts lack.
         const str =
             \\"a" -> A & "b" -> B & "abc" -> (A + B)
         ;
@@ -2474,11 +2464,7 @@ test "an untyped merge with every part bound is an equality test" {
 }
 
 test "an untyped merge solves a leading or interior leftover" {
-    // A leading solvable strips the known part from the end (suffix); an
-    // interior solvable carves the span between the leading prefix and the
-    // trailing suffix.
     {
-        // Leading solvable, string suffix: X ++ "cd" == "abcd" -> X == "ab".
         const str =
             \\P = "" $ "cd" ; ("" $ "abcd") -> (X + P) $ X
         ;
@@ -2492,7 +2478,6 @@ test "an untyped merge solves a leading or interior leftover" {
         );
     }
     {
-        // Interior solvable, string: "ab" ++ X ++ "ef" == "abcdef".
         const str =
             \\A = "" $ "ab" ; C = "" $ "ef" ; ("" $ "abcdef") -> (A + X + C) $ X
         ;
@@ -2506,7 +2491,6 @@ test "an untyped merge solves a leading or interior leftover" {
         );
     }
     {
-        // Interior solvable, number (order-independent): 2 + X + 3 == 10.
         const num =
             \\A = "" $ 2 ; C = "" $ 3 ; ("" $ 10) -> (A + X + C) $ X
         ;
@@ -2520,7 +2504,6 @@ test "an untyped merge solves a leading or interior leftover" {
         );
     }
     {
-        // A part that is not a suffix fails the whole merge.
         const str =
             \\A = "" $ "ab" ; C = "" $ "zz" ; ("" $ "abcdef") -> (A + X + C) $ X
         ;
@@ -2993,9 +2976,6 @@ test "('' $ [2, 4]) -> [A, Double(A)] $ A" {
 }
 
 test "('' $ [4, 2]) -> [Double(A), A] schedules the bind before the call" {
-    // A binds from the second element before Double(A) evaluates against
-    // the first, so the call sees a bound argument despite appearing
-    // earlier positionally.
     const parser =
         \\Double(N) = N + N; ("" $ [4, 2]) -> [Double(A), A] $ A
     ;
@@ -3024,7 +3004,6 @@ test "a function-valued local is callable in a pattern" {
         );
     }
     {
-        // Wrong arity for the local callee is only knowable at match time.
         const mismatch =
             \\Id(N) = N; apply(F) = ("" $ 1) -> F(1, 2) $ "yes"; apply(Id)
         ;
@@ -3185,9 +3164,7 @@ test "a range count tests the derived repeat count" {
 }
 
 test "a range count factor in a product solves greedily for the trailing unbound" {
-    // (P * lo..hi) * N: the range's r and the unbound N multiply to the
-    // derived count T. Greedy picks the largest r in [lo, min(hi, T)] that
-    // divides T, so r=3, N=2 on T=6.
+    // Choose the largest divisor r in the range: T=6, r=3, N=2.
     {
         const parser =
             \\("" $ "aaaaaa") -> (("a" * 2..3) * N) $ N
@@ -3202,7 +3179,6 @@ test "a range count factor in a product solves greedily for the trailing unbound
         );
     }
     {
-        // T=4: r=3 does not divide 4, so greedy falls to r=2, N=2.
         const divisor_fallback =
             \\("" $ "aaaa") -> (("a" * 2..3) * N) $ N
         ;
@@ -3216,7 +3192,6 @@ test "a range count factor in a product solves greedily for the trailing unbound
         );
     }
     {
-        // An open upper bound caps at T, so r=6, N=1.
         const unbounded =
             \\("" $ "aaaaaa") -> (("a" * 2..) * N) $ N
         ;
@@ -3230,7 +3205,6 @@ test "a range count factor in a product solves greedily for the trailing unbound
         );
     }
     {
-        // T=5 has no divisor in [2, 3], so the match fails.
         const no_divisor =
             \\("" $ "aaaaa") -> (("a" * 2..3) * N) $ N
         ;
@@ -3353,25 +3327,9 @@ test "an object repeat with a bound count is a structural merge part" {
             vm,
         );
     }
-    // {
-    //     // A second repetition re-probes the same constant key, which the
-    //     // exclusive claim rejects.
-    //     const two_reps =
-    //         \\("" $ {"a": 1, "b": 2}) -> ({"a": A} * 2 + _) $ A
-    //     ;
-    //     var vm = VM.create();
-    //     try vm.init(allocator, writers, config);
-    //     defer vm.deinit();
-    //     try testing.expectFailure(
-    //         try vm.interpret("test", two_reps, ""),
-    //     );
-    // }
 }
 
 test "('' $ 10) -> (A * N) claims the whole value with a count of 1" {
-    // A bare binder with an unbound count is under-constrained: the pattern
-    // greedily claims the scrutinee and the count binds to 1, the repeat's
-    // identity. The match always succeeds.
     const parser =
         \\("" $ 10) -> (A * N) $ A
     ;
@@ -3400,7 +3358,6 @@ test "('' $ 5) -> -N binds the negated value" {
         );
     }
     {
-        // A negated bind of a non-number fails the match without erroring.
         const non_number =
             \\("" $ "x") -> -N $ N
         ;
@@ -3543,8 +3500,6 @@ test "('' $ -6) -> -Inc(5) compares the negated call result" {
         );
     }
     {
-        // A non-number value fails equality against the negated result
-        // without erroring.
         const non_number_value =
             \\Inc(A) = "" $ A + 1 ; ("" $ "x") -> -Inc(5) $ "ok"
         ;
@@ -3610,7 +3565,6 @@ test "a negated bound local composes inside a larger arm" {
         );
     }
     {
-        // A read whose negation differs from the element fails the arm.
         const mismatch =
             \\Check(Y) = [1, -2, 3] -> [1, -Y, 3] $ "ok" ; ("" $ Check(5))
         ;
@@ -3624,9 +3578,6 @@ test "a negated bound local composes inside a larger arm" {
 }
 
 test "a negated structural pattern matches against the negated scrutinee" {
-    // -[1,2] negates the scrutinee (number-gated) then matches [1,2]
-    // against it in a nested window; a number can never be an array, so
-    // it fails cleanly rather than erroring.
     const parser =
         \\("" $ [1, 2, 3]) -> [1, -[1,2], 3] $ "ok"
     ;
@@ -3639,7 +3590,6 @@ test "a negated structural pattern matches against the negated scrutinee" {
 }
 
 test "a negated range matches the negated value" {
-    // -(..5) behaves as -5.. and -(2..5) as -5..-2.
     {
         const parser =
             \\("" $ 6) -> -(..5) $ "ok"
@@ -3689,7 +3639,6 @@ test "a negated range matches the negated value" {
         );
     }
     {
-        // A negated range fails a non-number without erroring.
         const non_number =
             \\("" $ "x") -> -(..5) $ "ok"
         ;
@@ -3742,8 +3691,6 @@ test "('' $ [3, -3]) -> [N, -N] negates the bound comparison" {
         );
     }
     {
-        // Negating a bound non-number is an error, mirroring the
-        // compile-time NegatedNonNumber.
         const non_number =
             \\("" $ ["x", "x"]) -> [N, -N] $ "ok"
         ;
@@ -3797,9 +3744,8 @@ test "a pattern-key search skips members earlier pairs matched" {
 }
 
 test "a failed search attempt rebinds on the next member" {
-    // The first member matches the key template (S = "b") but fails the
-    // value; the retry on the second member rebinds S without any reset
-    // machinery.
+    // A failed value match must let the next candidate overwrite the key
+    // template's bindings.
     const parser =
         \\("" $ {"ab": 1, "ac": 2}) -> {"a%(S)": 2, "ab": 1} $ S
     ;
@@ -3841,16 +3787,6 @@ test "a string global key folds to a constant key" {
     );
 }
 
-// test "a non-string key in a plain object errors" {
-//     const parser =
-//         \\N = 1 ; ("" $ {"1": 5}) -> {N: V} $ V
-//     ;
-//     var vm = VM.create();
-//     try vm.init(allocator, writers, config);
-//     defer vm.deinit();
-//     try std.testing.expectError(error.RuntimeError, vm.interpret("test", parser, ""));
-// }
-
 test "a bound non-string key in a plain object errors" {
     const parser =
         \\(('' $ 1) -> K) & (('' $ {"1": 5}) -> {K: V}) $ V
@@ -3890,9 +3826,6 @@ test "a placeholder-key repeat claims fresh members each repetition" {
 }
 
 test "a binding-key repeat fails its second repetition's exclusive claim" {
-    // The first repetition binds K, so the rebound second repetition
-    // evaluates K and re-claims the same member, mirroring the solver's
-    // boundness flip.
     const parser =
         \\("" $ {"a": 1, "b": 1}) -> ({K: V} * 2) $ K
     ;
@@ -3906,7 +3839,6 @@ test "a binding-key repeat fails its second repetition's exclusive claim" {
 
 test "call arguments apply negation to literals, globals, and locals" {
     {
-        // -5 folds to a value, so the call computes Double(-5) = -10.
         const parser =
             \\Double(A) = "" $ A + A ; ("" $ -10) -> Double(-5) $ "ok"
         ;
@@ -3920,8 +3852,6 @@ test "call arguments apply negation to literals, globals, and locals" {
         );
     }
     {
-        // A negated global argument folds at compile time, so Double(-A)
-        // computes Double(-3) = -6.
         const parser =
             \\Double(B) = "" $ B + B ; A = 3 ; ("" $ -6) -> Double(-A) $ "ok"
         ;
@@ -3935,8 +3865,6 @@ test "call arguments apply negation to literals, globals, and locals" {
         );
     }
     {
-        // A negated local argument negates the slot's value when the
-        // call reads it at match time.
         const parser =
             \\Double(B) = "" $ B + B ; ("" $ [3, -6]) -> [N, Double(-N)] $ "ok"
         ;
@@ -4051,10 +3979,8 @@ test "merge references a shared dyn string from a fresh rope" {
 
     try std.testing.expect(s.dyn.id != merged.asDyn().id);
     try std.testing.expectEqualStrings("ab", s.bytes());
-    // The rope holds a retained handle on the shared string, no copy.
     try std.testing.expectEqual(@as(u32, 3), s.dyn.ref_count);
     try std.testing.expectEqualStrings("abcd", try merged.asDyn().asString().flatten(&vm));
-    // Flattening released the rope's segment handles.
     try std.testing.expectEqual(@as(u32, 2), s.dyn.ref_count);
 }
 
@@ -4092,8 +4018,8 @@ test "repeat leaves the repeated value untouched" {
     try std.testing.expectEqual(@as(u32, 1), a.dyn.ref_count);
 }
 
-// Every DynElem allocation takes an id from vm.nextUniqueId, so the
-// uniqueIdCount delta across an operation is its heap allocation count.
+// Allocation tests use uniqueIdCount deltas because each DynElem allocation
+// consumes one id.
 
 test "in-place array merge allocates nothing, copy merge allocates once" {
     {
@@ -4129,10 +4055,8 @@ test "in-place array merge allocates nothing, copy merge allocates once" {
 }
 
 test "array repeat allocates one accumulator with fast paths, one per merge without" {
-    // Iteration 1 is the null-identity merge (no allocation). With fast
-    // paths, iteration 2 copies into a fresh accumulator and every later
-    // iteration appends in place. Without, every iteration from 2 on
-    // copies.
+    // The first null-identity merge allocates nothing; only later merges
+    // can reuse the accumulator.
     const count = 50;
     {
         var vm = VM.create();
@@ -4189,8 +4113,6 @@ test "string repeat allocates one buffer with fast paths, one per merge without"
 }
 
 test "a full program allocates fewer dyns with fast paths than without" {
-    // Identical source and input, so compile-time allocations match and
-    // the difference is runtime merge copies.
     const parser =
         \\("a" $ [1]) * 20 $ "ok"
     ;
@@ -4212,9 +4134,8 @@ test "a full program allocates fewer dyns with fast paths than without" {
 }
 
 test "closure creation reuses a parked husk once the prior one is consumed" {
-    // The repeat loop re-emits the compound argument's closure creation
-    // every iteration; each prior closure is fully consumed by frame
-    // teardown by then, so its parked husk serves the next creation.
+    // Each iteration consumes its closure before the next creation,
+    // allowing the parked storage to be reused.
     const parser =
         \\id(q) = q
         \\list(p, sep) = p + (id(sep > p) * 0..)
@@ -4242,10 +4163,8 @@ test "closure creation reuses a parked husk once the prior one is consumed" {
 }
 
 test "a live prior closure forces a fresh allocation at the same creation site" {
-    // Each recursion level re-executes the creation site while the prior
-    // level's closure is still held as a frame local, so nothing has
-    // parked yet and every level allocates fresh. The closures park only
-    // as the frames unwind.
+    // Recursive frames keep earlier closures live, so each level allocates
+    // until the frames unwind.
     const parser =
         \\f(p) = ("!" > f(p + "")) | p
         \\f("a")

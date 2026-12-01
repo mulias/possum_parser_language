@@ -1,3 +1,7 @@
+//! Build module goals, resolve dependencies, then fold, bind, and select match
+//! strategies. Implicit builtins/stdlib dumps precede user imports. Recursive import
+//! loading records the import chain for diagnostics.
+
 const Allocator = std.mem.Allocator;
 const ArenaAllocator = std.heap.ArenaAllocator;
 const HashMap = std.AutoArrayHashMapUnmanaged;
@@ -25,30 +29,12 @@ strings: StringTable,
 paths: PathTable,
 target_module_id: ?Module.Id = null,
 resolver: DependencyResolver.Resolver,
-// The target module's main anonymous-function graph-node name, if it has
-// one. Its body compiles from the module's goal ast like any other
-// anonymous function.
 main: ?PathTable.Id = null,
-// Per-module goal asts, built from the parsed ast during parse; folded
-// and classified by the goal binding pass in finalize, once the
-// dependency graph is resolved.
 goals: std.AutoArrayHashMapUnmanaged(Module.Id, *Goal) = .{},
-// Each alias declaration mapped to how its chain resolves. A
-// reachable cycle is rejected during resolution; a terminal or dangling
-// reference is recorded for the backend. An unused alias in an imported
-// module is never compiled, so its cycle is never reported.
 alias_resolutions: std.AutoHashMapUnmanaged(GlobalKey, AliasResolution) = .{},
-// Diagnostics collected by the goal binding pass, reported as compile
-// errors in finalize.
 goal_diagnostics: std.ArrayListUnmanaged(binding.Diagnostic) = .empty,
-// The target module's requested goal print stage; the bound stage can
-// only print from finalize.
 print_goal_stage: ?Ast.Stage = null,
-// Modules every added module implicitly dumps (builtins, then stdlib).
-// Registered before a module's own imports so user imports shadow them.
 implicit_dumps: std.ArrayListUnmanaged(Module.Id) = .empty,
-// The imports currently being recursed through, outermost first. A load
-// failure reports the failing path literal plus these frames.
 import_chain: std.ArrayListUnmanaged(ImportChainEntry) = .empty,
 
 pub const AddModuleOpts = struct {
@@ -82,7 +68,7 @@ pub const AliasResolution = union(enum) {
     undefined: DanglingAlias,
 };
 
-// A chain link whose body names nothing: the link's key and the name.
+/// A chain link whose body names nothing: the link's key and the name.
 pub const DanglingAlias = struct { key: GlobalKey, name: PathTable.Id };
 
 const AliasOutcome = union(enum) {
@@ -96,9 +82,7 @@ const ImportChainEntry = struct {
     region: Region,
 };
 
-// Spelled out (not inferred) because module loading recurses through
-// addModule -> registerImports -> addModule. InvalidCharacter and
-// Overflow surface from number parsing during goal build.
+/// Explicit error set because imports recursively load modules.
 pub const AddModuleError = Error || Parser.Error || Goal.Error ||
     error{ InvalidCharacter, Overflow };
 
@@ -154,10 +138,8 @@ pub fn addModule(self: *Frontend, module: Module, opts: AddModuleOpts) AddModule
     try self.registerImports(module, ast);
 }
 
-// Every module added from here on implicitly dumps `module_id`, before
-// its own imports so that user imports shadow the implicit dumps. Implicit
-// dumps are private: they grant every module use of builtins and stdlib,
-// not the right to re-export them.
+/// Privately dump module_id into every subsequently added module. User imports
+/// shadow these implicit exports, and cannot re-export them.
 pub fn addImplicitDump(self: *Frontend, module_id: Module.Id) !void {
     try self.implicit_dumps.append(self.arena.allocator(), module_id);
 }
@@ -168,9 +150,7 @@ fn applyImplicitDumps(self: *Frontend, module_id: Module.Id) !void {
     }
 }
 
-// Load each imported module and wire the import into the resolver. A
-// newly loaded module is parsed and registered recursively, depth-first,
-// so its own imports load before the importer's next import.
+// Load and register imports recursively in depth-first source order.
 fn registerImports(self: *Frontend, module: Module, ast: *const Ast) AddModuleError!void {
     for (ast.imports.items) |import| {
         const result = switch (import.path) {
@@ -231,21 +211,19 @@ fn printImportChain(self: *Frontend) !void {
     }
 }
 
-// Register a function that the backend can compile on demand, without a
-// source declaration. The name becomes a precompiled node in the dependency
-// graph so that identifiers can resolve to it.
+/// Register a source-free function as a precompiled dependency node for on-demand
+/// backend compilation.
 pub fn addPrecompiled(self: *Frontend, module_id: Module.Id, name: []const u8) !void {
     const path_id = try self.paths.insert(&self.strings, name);
     try self.resolver.graph.addPrecompiled(self.arena.allocator(), module_id, path_id);
 }
 
-// The flat dotted spelling of a path, for messages and runtime interning.
+/// The flat dotted spelling of a path, for messages and runtime interning.
 pub fn pathString(self: *const Frontend, path: PathTable.Id) [:0]const u8 {
     return self.strings.get(self.paths.flat(path));
 }
 
-// Surface naming determines an identifier's kind: parsers are
-// lowercase, values uppercase, with `_` and `@` prefixes skipped.
+/// Whether a name is a value: uppercase after skipping _ and @ prefixes.
 pub fn nameIsValueCase(self: *const Frontend, name: PathTable.Id) bool {
     const bytes = self.pathString(name);
     var i: usize = 0;
@@ -253,8 +231,7 @@ pub fn nameIsValueCase(self: *const Frontend, name: PathTable.Id) bool {
     return i < bytes.len and std.ascii.isUpper(bytes[i]);
 }
 
-// Register an unqualified dump: every public export of the dumped module is
-// visible bare in the dumping module. A private dump is not re-exported.
+/// Expose a module's public exports as bare names. Private dumps are not re-exported.
 pub fn addModuleDump(
     self: *Frontend,
     module_id: Module.Id,
@@ -264,9 +241,7 @@ pub fn addModuleDump(
     try self.resolver.addDump(module_id, target_module, private);
 }
 
-// Register a qualified import: names prefixed with the alias resolve among
-// the target module's public exports, optionally re-rooted on a selector
-// path inside the target.
+/// Register a qualified import, optionally rooted at a selector in the target module.
 pub fn addModuleAlias(
     self: *Frontend,
     module_id: Module.Id,
@@ -299,12 +274,8 @@ pub fn finalize(self: *Frontend) !void {
     try self.reportUnsupportedPatterns();
 }
 
-// Fold every graph node's body, inlining scalar globals. Driven per node
-// (not per module) so each fold sees the owning node's dependency edges,
-// which distinguish a global reference from a frame local. A referenced
-// declaration is folded on demand so its scalar is ready regardless of
-// source or module order; the recursion stack guards value self-reference
-// (`A = A + 1`), which is not an alias and so escapes resolveAliases.
+// Track active folds to break recursive value references such as A = A + 1.
+// Referenced declarations fold on demand, independent of source or module order.
 const FoldStack = std.AutoHashMapUnmanaged(GlobalKey, void);
 
 fn foldGoals(self: *Frontend) !void {
@@ -317,8 +288,7 @@ fn foldGoals(self: *Frontend) !void {
 }
 
 fn foldNode(self: *Frontend, key: GlobalKey, node: *DependencyGraph.Node, stack: *FoldStack) Goal.FoldError!void {
-    // On the stack: currently folding, so a reference back to it leaves
-    // the identifier and reads whatever the body holds so far (non-scalar).
+    // Leave recursive references unresolved while their target is being folded.
     if (stack.contains(key)) return;
     const goal = self.goals.get(key.module_id) orelse return;
     const body: Goal.NodeId = switch (node.*) {
@@ -345,16 +315,14 @@ fn scalarCallback(ctx_opaque: *anyopaque, name: PathTable.Id) Goal.FoldError!?Go
     return ctx.frontend.scalarGlobal(ctx.owner, name, ctx.stack);
 }
 
-// The constant scalar the reference `name` folds to when it resolves to a
-// value declaration with a scalar body, else null. Follows alias
-// terminals and folds the target on demand before reading its body.
+// Resolve a scalar global through aliases, folding its target on demand. Return
+// null for runtime or non-scalar bodies.
 fn scalarGlobal(self: *Frontend, owner: *DependencyGraph.Node, name: PathTable.Id, stack: *FoldStack) Goal.FoldError!?Goal.ScalarValue {
     const target = owner.dependencyNamed(name) orelse return null;
     const terminal = self.foldTerminalKey(target) orelse return null;
     const tnode = self.getNode(terminal);
     if (tnode.* != .declaration) return null;
     const decl = tnode.declaration.decl;
-    // A function global (any parameters) is not a value.
     if (decl.params.items.len != 0) return null;
 
     try self.foldNode(terminal, tnode, stack);
@@ -386,9 +354,7 @@ fn decomposeGoalPatterns(self: *Frontend) !void {
     }
 }
 
-// Check function calls against callee param kinds on the goal ast: a
-// `call` records which arguments are values, a declaration which params
-// are, and only parser-invoked callees can mismatch.
+// Check parser calls against declared parameter kinds.
 fn checkFunctionCalls(self: *Frontend) !void {
     var iter = self.dependenciesIterator();
 
@@ -412,8 +378,7 @@ fn checkFunctionCalls(self: *Frontend) !void {
     }
 }
 
-// Choose each constraint's lowering for the compiler. Payloads live in
-// the module's goal arena, with the ast.
+// Choose constraint strategies using the module's AST arena for payloads.
 fn selectConstraintLowerings(self: *Frontend) !void {
     var iter = self.goals.iterator();
     while (iter.next()) |entry| {
@@ -422,9 +387,8 @@ fn selectConstraintLowerings(self: *Frontend) !void {
     }
 }
 
-// Reject every match arm and constraint set with a constraint the
-// match-step lowering does not support, so the compiler only emits. A
-// genuine scheduling cycle gets its own diagnostic.
+// Diagnose unsupported match constraints and stalled scheduling cycles before
+// bytecode emission.
 fn reportUnsupportedPatterns(self: *Frontend) !void {
     var iter = self.goals.iterator();
     while (iter.next()) |entry| {
@@ -469,8 +433,7 @@ fn analyzeGoalBindings(self: *Frontend) !void {
     }
 }
 
-// Report the binding diagnostics collected by goal binding as compile
-// errors. Each diagnostic carries its own module and region.
+// Report binding diagnostics with their owning module and source region.
 fn reportGoalDiagnostics(self: *Frontend) !void {
     for (self.goal_diagnostics.items) |diagnostic| {
         const module_id = diagnostic.module_id;
@@ -569,11 +532,8 @@ fn reportResolverDiagnostics(self: *Frontend) !void {
     }
 }
 
-// Walk every alias declaration's chain to its terminal — the first
-// declaration on the chain that is not itself a bare-identifier alias: a
-// function, an inlinable value, or a precompiled builtin. A cycle or
-// dangling reference is a compile error, but only for a reachable alias:
-// an unused alias in an imported module is never compiled and so never fails.
+// Resolve alias chains to declarations or builtins. Diagnose cycles and dangling
+// references only for aliases reachable by compilation.
 fn resolveAliases(self: *Frontend) !void {
     var reachable = try self.reachableNodes();
     defer reachable.deinit(self.arena.allocator());
@@ -589,8 +549,6 @@ fn resolveAliases(self: *Frontend) !void {
         switch (try self.aliasOutcomeFor(key)) {
             .terminal => |terminal| try self.alias_resolutions.put(self.arena.allocator(), key, .{ .terminal = terminal }),
             .undefined => |u| try self.alias_resolutions.put(self.arena.allocator(), key, .{ .undefined = u }),
-            // A cycle is a hard error, but only for a reachable alias: an
-            // unused cyclic alias in an imported module never compiles.
             .cycle => {
                 if (!reachable.contains(key)) continue;
                 const decl = node.declaration.decl;
@@ -622,9 +580,8 @@ fn aliasOutcomeFor(self: *Frontend, alias_key: GlobalKey) !AliasOutcome {
     }
 }
 
-// The set of graph nodes the backend will compile: every declaration in
-// the target module (compiled whether or not it is used), plus main, plus
-// everything reachable from those through dependency edges.
+// Find all declarations the backend will compile: the target module's declarations
+// and main, plus their transitive dependencies.
 fn reachableNodes(self: *Frontend) !std.AutoHashMapUnmanaged(GlobalKey, void) {
     var reachable = std.AutoHashMapUnmanaged(GlobalKey, void){};
     var stack = std.ArrayListUnmanaged(GlobalKey).empty;
@@ -652,9 +609,8 @@ fn reachableNodes(self: *Frontend) !std.AutoHashMapUnmanaged(GlobalKey, void) {
     return reachable;
 }
 
-// How an alias declaration's chain resolves, or null if the key is not an
-// alias. A cyclic alias has no entry: a reachable one aborted compilation,
-// and an unreachable one is never queried.
+/// Return an alias chain's resolution, or null for a non-alias key. Cycles have no
+/// entry: reachable cycles abort compilation and unreachable ones are never queried.
 pub fn aliasResolution(self: *Frontend, key: GlobalKey) ?AliasResolution {
     return self.alias_resolutions.get(key);
 }
@@ -676,11 +632,6 @@ pub fn dependenciesIterator(self: *Frontend) HashMap(DependencyGraph.NodeKey, *D
 }
 
 fn parse(self: *Frontend, module: Module, opts: AddModuleOpts) !*const Ast {
-    // The goal ast is built directly from the parsed ast and feeds the
-    // dependency resolver, call check, and backend. Folding is deferred to
-    // finalize, after resolution: value folding can drop an identifier
-    // operand (`_ * X`) that the resolver must first see. Binding then
-    // classifies the folded goal in finalize.
     const goal = try self.arena.allocator().create(Goal);
     goal.* = Goal.init(&self.arena, self.writers, &self.strings, &self.paths, module);
 

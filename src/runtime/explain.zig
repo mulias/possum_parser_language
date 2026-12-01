@@ -1,13 +1,6 @@
-// Explain mode: `--explain` traces every parser call, tail call, return,
-// and destructure attempt during the run, then renders the logical call
-// tree pruned to the attempts that reached the farthest failure position.
-//
-// The VM only appends to `explain_events`; everything here runs at report
-// time, after the parse has failed. Tail calls replace VM frames, so the
-// event stream is the sole record of the logical call tree — a `call` with
-// `is_tail` extends the current node's label chain instead of opening a
-// child, and the single `ret` from the end of the chain closes the whole
-// merged node.
+// Render --explain traces after a failed parse, pruning to attempts that reached
+// the farthest failure position. Tail calls extend a node's label chain because
+// one return closes the whole chain after VM frame replacement.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -20,8 +13,8 @@ const Region = @import("../region.zig").Region;
 const LineRelativeRegion = @import("../region.zig").LineRelativeRegion;
 const StringTable = @import("string_table.zig").RuntimeStringTable;
 
-// Values and patterns are rendered into fixed buffers at emit time: the
-// husk pools reclaim consumed values, so an event can never hold an Elem.
+/// Render values at event time into fixed buffers; consumed values may be reclaimed
+/// before the explain report is written.
 pub const Snapshot = struct {
     buf: [capacity]u8 = undefined,
     len: u8 = 0,
@@ -91,17 +84,15 @@ const Child = union(enum) {
     destructure: usize,
 };
 
+// A logical call-tree node. reach includes all attempts; fail_reach includes
+// failed attempts even when an enclosing repetition succeeds after backtracking.
 const Node = struct {
     labels: ArrayList(Label) = .empty,
     start: usize,
     end: usize,
     failed: bool = false,
     children: ArrayList(Child) = .empty,
-    // Farthest input position touched anywhere in the subtree.
     reach: usize,
-    // Farthest position of any failed attempt in the subtree. A successful
-    // node can still contain the decisive failure: a repetition consumes
-    // what it can and backtracks the last, failing iteration into success.
     fail_reach: ?usize = null,
 };
 
@@ -143,9 +134,7 @@ fn build(allocator: Allocator, events: []const Event) !Tree {
             .call => |c| {
                 const label = Label{ .name = c.function_name, .module_id = c.module_id };
                 if (c.is_tail and cur != Tree.root) {
-                    // The VM replaced the caller's frame: the callee's
-                    // result is the caller's result, so the chain renders
-                    // as one node.
+                    // Tail-call frame replacement merges caller and callee into one trace node.
                     try tree.nodes.items[cur].labels.append(allocator, label);
                 } else {
                     const idx = tree.nodes.items.len;
@@ -259,9 +248,7 @@ const Renderer = struct {
         try self.writer.print("{s}{s}", .{ prefix, connector });
         try self.printLabels(node);
 
-        // A node expands when a failed attempt somewhere in its subtree
-        // reached the farthest position — successful nodes included, since
-        // a repetition backtracks its decisive failing iteration away.
+        // Successful repetitions can contain the decisive failed attempt they backtracked.
         const expand = node.fail_reach != null and
             node.fail_reach.? >= self.farthest and
             node.children.items.len > 0 and

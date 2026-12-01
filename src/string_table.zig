@@ -8,9 +8,7 @@ const StringIndexContext = std.hash_map.StringIndexContext;
 
 pub const Scope = enum { frontend, runtime };
 
-// Each scope instantiates a distinct table type with a distinct `Id`, so a
-// sid from one table can't be passed where the other table's sid is
-// expected.
+/// Create a string-table type with ids distinct from tables in other scopes.
 pub fn StringTable(comptime table_scope: Scope) type {
     return struct {
         allocator: Allocator,
@@ -22,10 +20,8 @@ pub fn StringTable(comptime table_scope: Scope) type {
 
         pub const scope = table_scope;
 
-        // A sid is a byte offset into `buffer`, wrapped in a non-exhaustive
-        // enum so that ids from differently scoped tables are incompatible
-        // types. The enum body must reference `table_scope`, otherwise the
-        // compiler treats every instantiation's Id as the same type.
+        /// A byte offset tagged by table scope. Referencing table_scope in the enum
+        /// is necessary for Zig to distinguish ids from different instantiations.
         pub const Id = enum(u32) {
             _,
             pub const scope = table_scope;
@@ -47,9 +43,8 @@ pub fn StringTable(comptime table_scope: Scope) type {
         }
 
         pub fn insert(self: *Self, string: []const u8) !Id {
-            // The null byte is used as a sentinal character, so it can't appear in
-            // `string`. In order to support interned null bytes we allow the
-            // string "\u{000000}" and "insert" it at the very end of the table.
+            // NUL terminates stored strings. Represent a lone NUL by the table-end
+            // sentinel instead of storing it as a normal entry.
             if (string.len == 1 and string[0] == 0) {
                 return @enumFromInt(std.math.maxInt(u32));
             }
@@ -60,15 +55,11 @@ pub fn StringTable(comptime table_scope: Scope) type {
                 .bytes = &self.buffer,
             });
             if (gop.found_existing) {
-                // const offset = gop.key_ptr.*;
-                // log.debug("reusing string '{s}' at offset 0x{x}", .{ string, offset });
                 return @enumFromInt(gop.key_ptr.*);
             }
 
             try self.buffer.ensureUnusedCapacity(self.allocator, string.len + 1);
             const new_off = @as(u32, @intCast(self.buffer.items.len));
-
-            // log.debug("writing new string '{s}' at offset 0x{x}", .{ string, new_off });
 
             try self.buffer.appendSlice(self.allocator, string);
             try self.buffer.append(self.allocator, 0);

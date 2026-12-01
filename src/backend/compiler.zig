@@ -30,6 +30,8 @@ const builtins = @import("builtin.zig");
 const parsing = @import("../parsing.zig");
 const std = @import("std");
 
+/// Compile resolved goals to bytecode. Recursive constant-container classification
+/// falls back to a function when a declaration is already being classified.
 pub const Compiler = struct {
     vm: *VM,
     frontend: *Frontend,
@@ -40,10 +42,6 @@ pub const Compiler = struct {
     printBytecode: bool = false,
     global_map: name_resolver.GlobalMap = .{},
     constant_map: AutoHashMap(ConstantMapKey, usize) = .{},
-    // Declarations currently being classified. goalLiteralElem declares a
-    // referenced global on demand; a target already on this stack is a
-    // container cycle (`V = [W] ; W = [V]`), which stays a function
-    // instead of recursing.
     classifying: AutoHashMap(GlobalKey, void) = .{},
     main: ?*Elem.DynElem.Function = null,
 
@@ -52,9 +50,6 @@ pub const Compiler = struct {
         elem_bits: u64,
     };
 
-    // The graph node is cached alongside the key so that identifier
-    // resolution reads locals and dependencies through a field access rather
-    // than a hash lookup on every identifier emitted.
     const DeclNode = *Frontend.DependencyGraphNode;
 
     // How a parameterless declaration resolves: to an inlined value, to
@@ -93,9 +88,7 @@ pub const Compiler = struct {
         };
     }
 
-    // Copy a frontend-interned string into the VM string table. This is the
-    // only place strings cross from the frontend table to the runtime table,
-    // so the VM only holds strings that compiled code references.
+    // Copy a referenced frontend string into the runtime string table.
     fn internForRuntime(self: *Compiler, sid: FrontendStrings.Id) !RuntimeStrings.Id {
         return self.vm.strings.insert(self.frontend.strings.get(sid));
     }
@@ -123,9 +116,7 @@ pub const Compiler = struct {
         try self.frontend.addModule(module, opts);
     }
 
-    // Register the builtin functions as precompiled dependency graph nodes.
-    // The function elems are only created when a program uses them, in
-    // createBuiltin.
+    /// Register builtin dependencies without creating their function values.
     pub fn addBuiltinsModule(self: *Compiler, module: Module) !void {
         for (builtins.functions) |bf| {
             try self.frontend.addPrecompiled(module.id, bf.name);
@@ -237,7 +228,6 @@ pub const Compiler = struct {
             try self.ensureDeclared(edge.target);
         }
 
-        // Only compile if this is actually a declaration
         switch (node.*) {
             .precompiled => try self.createBuiltin(decl_key),
             .declaration => {
@@ -276,7 +266,6 @@ pub const Compiler = struct {
             },
         }
 
-        // Now compile all dependencies
         for (dependencies) |edge| {
             try self.compileDeclaration(edge.target);
         }
@@ -348,10 +337,6 @@ pub const Compiler = struct {
     fn declareFromKind(self: *Compiler, key: GlobalKey, decl: *const Ast.Declaration, kind: DeclKind) Error!void {
         switch (kind) {
             .alias_value => |alias_elem| try self.addGlobal(key.module_id, key.name, alias_elem),
-            // The frontend resolved the chain (and already rejected any
-            // cycle). A terminal shares its elem, whose bytecode fills in
-            // when it compiles; a dangling reference is reported now that
-            // this alias is actually being compiled.
             .alias_ident => switch (self.frontend.aliasResolution(key).?) {
                 .terminal => |terminal| {
                     try self.ensureDeclared(terminal);
@@ -368,10 +353,6 @@ pub const Compiler = struct {
     }
 
     fn declareFunction(self: *Compiler, module_id: Module.Id, decl: *const Ast.Declaration) !void {
-        // Create a new function and add the params to the function struct.
-        // Leave the function's bytecode chunk empty for now.
-        // Add the function to the globals namespace.
-
         const function_name = decl.name;
 
         var function = try Elem.DynElem.Function.create(self.vm, .{
@@ -421,9 +402,7 @@ pub const Compiler = struct {
         _ = self.decl_nodes.pop();
     }
 
-    // Function params get stack slots from the arguments pushed by the
-    // caller. All other locals need a placeholder pushed at function entry so
-    // that pattern bindings and closure captures can assign into their slots.
+    // Reserve slots for non-parameter locals; parameters already occupy argument slots.
     fn pushLocalPlaceholders(self: *Compiler, module_id: Module.Id, param_count: usize, region: Region) !void {
         const decl_node = self.currentDeclNode();
         const locals = decl_node.locals();
@@ -448,11 +427,8 @@ pub const Compiler = struct {
                 .Failure => {},
             },
             .Dyn => {
-                // Arrays and objects are created as constants before adding
-                // elements, so we can't check here if it's empty because it
-                // will always appear empty. Instead emit `PushEmptyArray` or
-                // `PushEmptyObject` manually in cases where we know it's
-                // empty.
+                // Containers are still empty while their constants are built. Known-empty
+                // containers must use PushEmptyArray or PushEmptyObject explicitly.
             },
             .InputSubstring => {},
             .NumberString => {
@@ -521,17 +497,13 @@ pub const Compiler = struct {
         }
     }
 
-    // Push a module global's value onto the value stack for a popping match
-    // op (MatchClaimKey's search key, MatchRepeatValue's pattern). A plain
-    // value global pushes its constant; a zero-arity function global
-    // evaluates per match (its call yields the value). The compile-time
-    // split mirrors emitEqGlobalStep.
+    // Push a global value for a match step. Zero-arity function globals are invoked
+    // per match; other globals push their constant value.
     fn emitGlobalValuePush(self: *Compiler, module_id: Module.Id, name: Frontend.PathTable.Id, region: Region) Error!void {
         const global = self.resolveGlobal(module_id, name) orelse {
             try self.printError(module_id, region, "undefined variable '{s}'", .{self.frontend.pathString(name)});
             return Error.UndefinedVariable;
         };
-        // Only zero-arity functions evaluate per match.
         if (global.isDynType(.Function)) {
             try self.requireZeroArity(module_id, global.asDyn().asFunction(), region);
             try self.writeCallFunctionConstant(module_id, global, region);
@@ -569,10 +541,8 @@ pub const Compiler = struct {
                 try self.goalLiteralElem(node, ast, call.callee)
             else
                 null,
-            // A reference to another value declaration shares its elem,
-            // declaring the target on demand. A target that is mid-
-            // classification is a container cycle and stays unresolved, so
-            // this declaration falls back to a function.
+            // A declaration already being classified forms a container cycle; leave it
+            // unresolved so it compiles as a function.
             .ident => |ident| blk: {
                 if (ident.resolution != .global) break :blk null;
                 const target = node.dependencyNamed(ident.name) orelse break :blk null;
@@ -582,9 +552,8 @@ pub const Compiler = struct {
                 if (global.isDynType(.Function)) break :blk null;
                 break :blk global;
             },
-            // A fully-literal, non-empty container builds its constant elem.
-            // An empty container stays a function so each use pushes a fresh
-            // container, mirroring writeGoalArray/writeGoalObject.
+            // Empty containers need a fresh value on each use; non-empty literal
+            // containers can share a constant.
             .array => |elems| blk: {
                 if (elems.items.len == 0) break :blk null;
                 var array = try Elem.DynElem.Array.create(self.vm, elems.items.len);
@@ -634,8 +603,7 @@ pub const Compiler = struct {
 
         function_ir.markTailCalls();
 
-        // A verification failure is a compiler bug, not a user error. Gated
-        // to debug builds, which is what `zig build` and the test suites use.
+        // Invalid IR indicates a compiler bug.
         if (comptime builtin.mode == .Debug) {
             const entry_depth = @as(u32, self.currentFunction().arity) + 1;
             function_ir.verify(self.vm.allocator, entry_depth) catch |err| switch (err) {
@@ -664,11 +632,8 @@ pub const Compiler = struct {
         };
     }
 
-    // Replace each local read that liveness proves is the slot's last read
-    // on every path with its move variant: the slot's reference transfers
-    // to the stack instead of duplicating, so values used once (the common
-    // case for params and pattern bindings) stay unique and eligible for
-    // in-place mutation.
+    // Move locals at their last read on every path, transferring the slot reference
+    // to the stack so uniquely owned values remain eligible for in-place mutation.
     fn rewriteLastReadsAsMoves(self: *Compiler, function_ir: *Ir) !void {
         var last_reads = try liveness.Liveness.analyze(self.vm.allocator, function_ir);
         defer last_reads.deinit(self.vm.allocator);
@@ -702,12 +667,8 @@ pub const Compiler = struct {
         return self.global_map.get(key).?;
     }
 
-    // Resolve an identifier in the body of the function currently being
-    // compiled. Names that refer to declarations in other modules are found
-    // through the function's dependency graph node, where the resolver
-    // recorded the target module.
-    // Resolve an identifier written in source. Anonymous functions are in
-    // the globals map but can't be invoked by name, so they are hidden here.
+    // Resolve a source identifier in the current function scope. Anonymous functions
+    // cannot be referenced by name.
     fn resolveGlobal(self: *Compiler, module_id: Module.Id, name: Frontend.PathTable.Id) ?Elem {
         return self.resolver().resolveGlobal(module_id, name);
     }
@@ -828,23 +789,12 @@ pub const Compiler = struct {
         try self.writers.err.print("\n", .{});
     }
 
-    // ===================================================================
-    // Goal compilation: function bodies emitted from the goal ast. The
-    // driver layers above (declaration ordering, aliases, builtins) are
-    // shared with the can path; binding facts come from the goal (slot
-    // classifications, lambda captures), and the dependency graph is
-    // consulted only for global resolution and frame local layouts.
-    // ===================================================================
-
     fn goalAst(self: *Compiler, module_id: Module.Id) *const Ast {
         const goal = self.frontend.goals.get(module_id) orelse
             @panic("Internal Error: no goal ast for module");
         return &goal.ast;
     }
 
-    // The goal declaration matching a dependency graph declaration node.
-    // Callers reach this from a can declaration's key, swapping the can ast
-    // for the goal ast that shares its module and name.
     fn goalDeclaration(ast: *const Ast, name: Frontend.PathTable.Id) *const Ast.Declaration {
         for (ast.declarations.items) |*decl| {
             if (decl.name == name) return decl;
@@ -931,10 +881,7 @@ pub const Compiler = struct {
                 try self.emitOp(.RepeatValue, region);
             },
             .neg => |inner| {
-                // Negation of a parser invocation negates the parser
-                // itself (a negated number parser matches the negated
-                // literal), matching the can parser path; negation of a
-                // value negates the result.
+                // Parser negation changes the parser literal; value negation changes its result.
                 const inner_node = ast.goals.items[inner].node;
                 if (inner_node == .call) {
                     const callee = ast.goals.items[inner_node.call.callee];
@@ -965,10 +912,8 @@ pub const Compiler = struct {
         }
     }
 
-    // A bare ident evaluates to its value. Value positions mirror the can
-    // compiler's writeValue: a zero-arity value function global is
-    // invoked. Argument positions for parser params (and unknown callees)
-    // pass the function elem itself.
+    // Evaluate an identifier. When invoke_functions is false, pass function globals
+    // as values instead of invoking zero-arity value functions.
     fn writeGoalIdentValue(self: *Compiler, module_id: Module.Id, ident: Ast.Ident, invoke_functions: bool, region: Region) Error!void {
         switch (ident.resolution) {
             .local => |slot| try self.emitUnaryOp(.GetLocal, slot, region),
@@ -1018,7 +963,6 @@ pub const Compiler = struct {
                 try self.emitUnaryOp(.CallFunction, 0, region);
             },
             else => {
-                // A computed callee: evaluate it, then invoke.
                 try self.writeGoal(module_id, ast, call.callee);
                 try self.emitUnaryOp(.CallFunction, @intCast(call.args.len), region);
             },
@@ -1073,10 +1017,7 @@ pub const Compiler = struct {
                     return Error.UndefinedVariable;
                 };
                 if (args.len == 0) {
-                    // A zero-arg call of a container global (an inlined
-                    // value declaration) is just the value. Scalars keep the
-                    // call: a parser-cased alias like `v = "a"` is invoked
-                    // as a parser, which callFunction dispatches at runtime.
+                    // Container aliases yield their value; scalar parser aliases must still parse.
                     if (global.isDynType(.Array) or global.isDynType(.Object)) {
                         try self.writeConstant(module_id, global, call_region);
                     } else {
@@ -1101,9 +1042,7 @@ pub const Compiler = struct {
                 return if (f.arity < args.len) Error.FunctionCallTooManyArgs else Error.FunctionCallTooFewArgs;
             }
         } else if (!self.frontend.nameIsValueCase(ident.name)) {
-            // A parser-named local callee gets the runtime arity and
-            // param-kind asserts the can parser path emits; value-named
-            // local callees mirror the value path, which emits none.
+            // Parser-named local callees require runtime arity and parameter-kind checks.
             if (args.len > std.math.maxInt(u5)) {
                 try self.printError(module_id, call_region, "Can't have more than {} arguments.", .{std.math.maxInt(u5)});
                 return Error.MaxFunctionArgs;
@@ -1124,9 +1063,7 @@ pub const Compiler = struct {
         try self.emitUnaryOp(.CallFunction, @intCast(args.len), call_region);
     }
 
-    // A parser-named ident argument passes its function elem; a
-    // value-named argument evaluates like any value position (invoking a
-    // zero-arity value function), mirroring the can arg-kind split.
+    // Parser arguments pass function values; value arguments evaluate eagerly.
     fn writeGoalArg(self: *Compiler, module_id: Module.Id, ast: *const Ast, id: Ast.NodeId) Error!void {
         const rnode = ast.goals.items[id];
         switch (rnode.node) {
@@ -1152,9 +1089,7 @@ pub const Compiler = struct {
         const local_count: u8 = @intCast(anon_node.anonymous_function.locals.items.len);
         try self.emitUnaryOp(.CreateClosure, local_count, region);
 
-        // Capture slots are the lambda frame's first locals; emit
-        // CaptureLocal in that order so SetClosureCaptures fills the
-        // right slots.
+        // Capture slots precede other locals and must follow capture order.
         const lambda_locals = anon_node.locals();
         for (lambda_locals[0..captures.len]) |sid| {
             const fromSlot = self.resolver().localSlotSid(sid) orelse
@@ -1169,9 +1104,7 @@ pub const Compiler = struct {
         defer end_jumps.deinit(self.vm.allocator);
 
         for (goals[0..seq.result]) |g| {
-            // `"" $ x` and `"" & x`: the empty-string parse always
-            // succeeds with nothing consumed, so skip it, matching the
-            // can path's `$` special case.
+            // An empty-string parser always succeeds without consuming input.
             const g_node = ast.goals.items[g].node;
             if (g_node == .call) {
                 const callee = ast.goals.items[g_node.call.callee].node;
@@ -1261,7 +1194,6 @@ pub const Compiler = struct {
         for (elems, 0..) |elem_id, index| {
             var literal = try self.goalValueToElem(ast, elem_id);
             if (literal == null) {
-                // Global constants inline like literals.
                 const node = ast.goals.items[elem_id].node;
                 if (node == .ident and node.ident.resolution == .global) {
                     if (self.resolveGlobal(module_id, node.ident.name)) |global| {
@@ -1540,8 +1472,7 @@ pub const Compiler = struct {
         }
     }
 
-    // Exactly-n repetitions: every iteration is required, failure aborts
-    // the repeat with the failure. Port of writeParserRepeatCount.
+    // Require exactly the specified number of successful iterations.
     fn writeGoalRepeatCounted(self: *Compiler, module_id: Module.Id, ast: *const Ast, repeat: *const Ast.Repeat, region: Region) Error!void {
         const count_region: Region = if (repeat.count_test) |set_id|
             ast.constraint_sets.items[set_id].region
@@ -1571,9 +1502,7 @@ pub const Compiler = struct {
         try self.emitOp(.Drop, region);
     }
 
-    // Up-to-cap optional repetitions, optionally destructuring the
-    // achieved count against the count test. Port of
-    // writeParserRepeatRangeUpperBounded.
+    // Repeat greedily up to the cap, then test the achieved count when required.
     fn writeGoalRepeatOptional(self: *Compiler, module_id: Module.Id, ast: *const Ast, repeat: *const Ast.Repeat, count_set: ?Ast.SetId, region: Region) Error!void {
         try self.writeConstant(module_id, Elem.nullConst, region);
 
@@ -1612,9 +1541,7 @@ pub const Compiler = struct {
         try self.emitOp(.Drop, region);
     }
 
-    // A required lower bound, then greedy optional iterations; the count
-    // test destructures against the total when the range has an upper
-    // binder. Port of writeParserRepeatRangeLowerBounded.
+    // Require the lower bound, then repeat greedily and test the total count.
     fn writeGoalRepeatRequired(self: *Compiler, module_id: Module.Id, ast: *const Ast, repeat: *const Ast.Repeat, lower: Ast.Limit, region: Region) Error!void {
         const count_set = repeat.count_test.?;
         const upper_binds = blk: {
@@ -1641,7 +1568,6 @@ pub const Compiler = struct {
         self.patchJump(skipLowerJump);
         self.patchJump(doneLowerJump);
 
-        // Count under acc.
         try self.emitOp(.Swap, region);
 
         const loopStartOptional = self.ir().nextIndex();
@@ -1675,8 +1601,7 @@ pub const Compiler = struct {
         try self.emitOp(.Drop, region);
     }
 
-    // A required lower bound then up to cap-minus-lower optional
-    // iterations. Port of writeParserRepeatRangeBounded.
+    // Require the lower bound, then allow up to cap-minus-lower optional iterations.
     fn writeGoalRepeatRangeBounded(self: *Compiler, module_id: Module.Id, ast: *const Ast, repeat: *const Ast.Repeat, lower: Ast.Limit, region: Region) Error!void {
         try self.writeConstant(module_id, Elem.nullConst, region);
 
@@ -1729,8 +1654,7 @@ pub const Compiler = struct {
         try self.emitOp(.Drop, region);
     }
 
-    // Unbounded optional iterations with a counted total destructured
-    // against the count test. Port of writeParserRepeatUnknownCount.
+    // Repeat greedily and destructure the total iteration count.
     fn writeGoalRepeatUnknown(self: *Compiler, module_id: Module.Id, ast: *const Ast, repeat: *const Ast.Repeat, region: Region) Error!void {
         try self.writeConstant(module_id, Elem.numberFloat(0), region);
         try self.writeConstant(module_id, Elem.nullConst, region);
@@ -1776,16 +1700,12 @@ pub const Compiler = struct {
         try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, set.object_keys, region);
     }
 
-    // ===== Match lowering =====
-
     fn writeGoalMatch(self: *Compiler, module_id: Module.Id, ast: *const Ast, match: *const Ast.Match) Error!void {
         try self.writeGoal(module_id, ast, match.scrutinee);
 
         if (match.arms.items.len != 1) @panic("Internal Error: multi-arm match lowering not implemented");
         const arm = &match.arms.items[0];
 
-        // The pattern's own region drives failure attribution and debug
-        // rendering.
         const region = arm.region;
 
         try self.writeMatchSteps(module_id, ast, match.places.items, arm.constraints.items, arm.object_keys, region);
@@ -1816,9 +1736,10 @@ pub const Compiler = struct {
     }
 };
 
-// One pattern compiled against one value: its places and constraints, the
-// registers of the runtime window it opens, and the state its steps share.
-// A nested pattern gets its own scope, which fails to its parent's.
+// A pattern compiled against one value in its own register window. Nested scopes
+// route failure to their parent or retry a search candidate. Claim arrays track
+// keys consumed by searches and object repeats; object rests exclude those keys.
+// Compare mode checks existing bindings when matching repeated chunks.
 const PatternScope = struct {
     compiler: *Compiler,
     module_id: Module.Id,
@@ -1827,29 +1748,13 @@ const PatternScope = struct {
     constraints: []const Ast.Constraint,
     object_keys: []const Ast.ObjectKeys,
     materialized: []bool,
-    // One search group per searched place, in first-search order, each
-    // with its claim array register. Pairs probe and grow the claim array
-    // and ensurePlace reads it to exclude claimed keys from a members_rest.
     search_groups: []ClaimGroup,
-    // The claim array register of each object-merge repeat (claim_members),
-    // so a members_rest on the same place subtracts the claim array
-    // (MatchClaimRest) rather than the has_key/search-register sources
-    // (MatchObjectRest).
     claim_groups: []ClaimGroup,
-    // In compare mode a bind reuses an already-bound local as a test
-    // (repeat chunks after the first must agree with the first).
     bind_mode: BindMode,
     parent: ?*PatternScope,
     region: Region,
-    // The next register newReg hands out, and the window width: the most
-    // registers in use at once. close writes the width into the window
-    // entry.
     next_reg: u8,
     width: u8,
-    // Set by push for each op that fails to the window, including a child
-    // scope's MatchRefail cascading failure here. A fallible scope needs a shared
-    // fail block, which the MatchWindowEnter fail target points at; every
-    // step fails to the window's fail_ip at runtime, not a per-op target.
     fallible: bool = false,
 
     const Error = Compiler.Error;
@@ -1859,9 +1764,8 @@ const PatternScope = struct {
         reg: Reg,
     };
 
-    // Registers held for the whole scope come first: one per place, so
-    // placeReg(place) == place, then the claim arrays a later constraint
-    // may read.
+    // Reserve persistent registers for places and claim arrays before allocating
+    // per-constraint scratch registers. A place id is also its register number.
     fn init(
         compiler: *Compiler,
         module_id: Module.Id,
@@ -1915,9 +1819,8 @@ const PatternScope = struct {
         return search_groups.toOwnedSlice(allocator);
     }
 
-    // One claim array register per object-merge repeat, held for the whole
-    // scope: a members_rest on the same place may read it in a later
-    // constraint.
+    // Reserve each object repeat's claim array for the whole scope so rest
+    // constraints can read it.
     fn newClaimGroups(self: *PatternScope) Error![]ClaimGroup {
         const allocator = self.compiler.vm.allocator;
         var claim_groups = ArrayList(ClaimGroup).empty;
@@ -1944,8 +1847,8 @@ const PatternScope = struct {
         allocator.free(self.claim_groups);
     }
 
-    // A register for this scope's window. Registers taken while writing a
-    // constraint are released when it ends (writeSteps).
+    // Allocate a window register. Per-constraint scratch registers are released
+    // by writeSteps.
     fn newReg(self: *PatternScope) Error!Reg {
         if (self.next_reg == std.math.maxInt(u8)) {
             try self.compiler.printError(self.module_id, self.region, "Pattern too large to compile.", .{});
@@ -1979,8 +1882,7 @@ const PatternScope = struct {
         try child.write(.{ .sub = .{ .src_reg = src_reg, .on_fail = on_fail } }, region);
     }
 
-    // A pattern constant folded for step comparison: numbers fold to
-    // floats the way the can plan lowering folds them.
+    // Fold a pattern constant for comparison, representing numbers as floats.
     fn goalPatternConstElem(self: *PatternScope, id: Ast.NodeId) Error!Elem {
         return switch (self.ast.goals.items[id].node) {
             .string => |s| Elem.string(try self.compiler.vm.strings.insert(s)),
@@ -1996,7 +1898,6 @@ const PatternScope = struct {
                 const folded = try self.goalPatternConstElem(inner);
                 break :blk folded.negateNumber() catch return Error.NegatedNonNumber;
             },
-            // Every caller checks constPatternNode or constNumberNode first.
             else => unreachable,
         };
     }
@@ -2013,7 +1914,6 @@ const PatternScope = struct {
         switch (limit) {
             .none => return .{ .kind = .none, .arg = 0 },
             .read => |ls| return .{ .kind = .read, .arg = ls.slot },
-            // Rejected by repeatRangeLimitSupported.
             .bind, .local, .global, .solve => unreachable,
             .expr => |id| {
                 std.debug.assert(self.ast.constPatternNode(id));
@@ -2043,31 +1943,20 @@ const PatternScope = struct {
         return self.makeConstantU16(elem, region);
     }
 
-    // How a match's window slot 0 is loaded and where a mismatch goes.
+    // Load a root scrutinee from the stack or a nested scrutinee from its parent
+    // window. Root mismatches yield failure; nested mismatches retry or cascade.
     const StepScrutinee = union(enum) {
-        // Root arm: the value under test is the value-stack top; an already
-        // failed scrutinee skips the whole match, and a mismatch converges
-        // on the arm's MatchFail tail.
         input,
-        // Nested sub-pattern: slot 0 is copied from a register in the
-        // enclosing window (MatchSubScrutinee) and matched in its own
-        // window.
         sub: SubStep,
     };
 
     const SubStep = struct {
-        // The enclosing-window register holding the value to match.
         src_reg: Reg,
-        // Where a mismatch goes after the window closes.
         on_fail: SubFail,
     };
 
     const SubFail = union(enum) {
-        // Exit the window and loop back to a search's retry point to try
-        // the next candidate.
         retry: Ir.Index,
-        // Exit the window and cascade failure to the parent scope's window
-        // via MatchRefail, which marks the parent fallible.
         parent,
     };
 
@@ -2089,23 +1978,15 @@ const PatternScope = struct {
         };
     }
 
-    // Emit inline match steps for a lowered pattern: an already-open
-    // scrutinee in window slot 0, tested and destructured by the
-    // constraints against their places. Keyed on (places, constraints) so
-    // the same code emits a root arm (match.places / arm.constraints) or a
-    // nested sub-pattern's ConstraintSet.
+    // Emit a root or nested pattern using its places and scheduled constraints.
     fn write(self: *PatternScope, scrutinee: StepScrutinee, region: Region) Error!void {
         const enter_idx = try self.open(scrutinee, region);
         try self.writeSteps(region);
         try self.close(scrutinee, enter_idx, region);
     }
 
-    // Open the per-match window sized to this arm's scratch and load the
-    // scrutinee into slot 0. A root arm's scrutinee is the value-stack
-    // input; a nested sub-pattern's is a register in the enclosing window
-    // that a prior test already accepted. Success and failure both converge
-    // on the MatchWindowExit emitted by close. Returns the window entry,
-    // whose fail target close patches.
+    // Open a window and load its scrutinee into register 0. Returns the entry
+    // instruction whose width and failure target close patches.
     fn open(self: *PatternScope, scrutinee: StepScrutinee, region: Region) Error!Ir.Index {
         const enter_idx = try self.push(.{ .w_enter = .{
             .width = 0,
@@ -2123,9 +2004,7 @@ const PatternScope = struct {
     fn writeSteps(self: *PatternScope, region: Region) Error!void {
         const ast = self.ast;
 
-        // Seed each search group's claim array with its place's const keys
-        // before the steps run: pairs probe and grow it (MatchClaimKey /
-        // MatchClaimScan + MatchClaimAdd) and a members_rest subtracts it.
+        // Seed searches with constant keys so no member can be claimed twice.
         for (self.search_groups) |group| {
             const seed_constant = try self.keyListConstant(self.objectKeys(group.src), region);
             _ = try self.push(.{ .match_claim_seed = .{ .dst = group.reg, .keys = seed_constant } }, region);
@@ -2136,7 +2015,6 @@ const PatternScope = struct {
             defer self.regRelease(mark);
             const lowering = constraint.lowering;
             switch (lowering) {
-                // The frontend rejects unsupported patterns before compiling.
                 .unclassified, .unsupported => unreachable,
                 else => {},
             }
@@ -2200,7 +2078,6 @@ const PatternScope = struct {
                     try self.ensurePlace(c.place, step_region);
                     const sid = try self.compiler.vm.strings.insert(self.compiler.frontend.strings.get(c.sid));
                     const constant = try self.makeConstantU16(Elem.string(sid), step_region);
-                    // A key no other step reads projects into a temporary.
                     var dst: ?Reg = null;
                     for (self.places, 0..) |def, i| switch (def) {
                         .key => |k| if (k.src == c.place and k.sid == c.sid) {
@@ -2216,10 +2093,7 @@ const PatternScope = struct {
                     try self.ensurePlace(place, step_region);
                     try self.emitLeafStep(constraint.kind, placeReg(place), self.bind_mode, step_region);
                 },
-                // Evaluate the expression (a call) and compare its result
-                // against the place. Every read in the expression is bound
-                // by an earlier scheduled step, so the value compiles like
-                // any value position.
+                // Dependency scheduling guarantees that all expression reads are bound.
                 .eval_eq => |c| {
                     try self.ensurePlace(c.place, step_region);
                     try self.compiler.writeGoal(self.module_id, ast, c.expr);
@@ -2264,12 +2138,7 @@ const PatternScope = struct {
                     const key_reg = try self.newReg();
                     const value_reg = try self.newReg();
 
-                    // A known key probes its member directly: the eval
-                    // bridge pushes the key, MatchClaimKey pops and looks it
-                    // up, failing when the claim array already holds it (a
-                    // const-key seed or an earlier pair), and the value
-                    // matches in a nested window. A mismatch fails the arm
-                    // since no other member can carry this key.
+                    // A known key has only one candidate, so a value mismatch fails the arm.
                     switch (lowering.search) {
                         .probe => |key| {
                             switch (key) {
@@ -2285,20 +2154,11 @@ const PatternScope = struct {
                         .scan_bind, .scan_match, .scan_any => {},
                     }
 
-                    // An unknown key scans for the first unclaimed member
-                    // the value pattern accepts; the value matches in a
-                    // nested window scrutinized by the found member, and a
-                    // rejected candidate exits that window and loops back.
-                    // The accepted pair claims its key so later pairs and
-                    // the rest skip the member.
+                    // A rejected candidate retries from the advanced cursor; accepted keys
+                    // join the claim array.
                     const loop = try self.emitClaimScan(src_reg, group.reg, key_reg, value_reg, try self.newReg(), step_region);
-                    // Match the candidate key before the value window so the
-                    // value may read the key's binds ({A: Id(A)}, {A: [A, B]}).
-                    // A leaf bind binds the key directly; a computed key (a
-                    // template or merge that binds, {"%(0 + N)": 1}) matches in
-                    // its own child window that retries on mismatch. A rejected
-                    // candidate's binds are overwritten when the loop advances,
-                    // and a failed arm never reads them.
+                    // Match keys before values so values may read key bindings. Rejected
+                    // candidates' bindings are overwritten before reuse.
                     switch (lowering.search) {
                         .scan_bind => |slot| _ = try self.push(.{ .match_bind = .{ .slot = slot, .src = key_reg } }, step_region),
                         .scan_match => try self.writeSubPattern(c.key, key_reg, .{ .retry = loop }, .bind, step_region),
@@ -2311,18 +2171,12 @@ const PatternScope = struct {
                     try self.ensurePlace(c.place, step_region);
                     const src_reg = placeReg(c.place);
                     switch (lowering.repeat) {
-                        // A known pattern: push its value, derive the
-                        // count from the place's value, and solve the
-                        // count factors against the derived count.
                         .value => |count| {
                             try self.emitEvaluablePartValue(c.pattern, step_region);
                             const count_reg = try self.newReg();
                             _ = try self.push(.{ .match_repeat_eval = .{ .op = .MatchRepeatValue, .src = src_reg, .dst = count_reg } }, step_region);
                             try self.emitRepeatCountSolve(count, c.count_factors.items, c.solvable_index, count_reg, step_region);
                         },
-                        // A codepoint range: scan the string, derive the
-                        // codepoint count, and test the count operand
-                        // against it.
                         .range => |shape| {
                             const rc = shape.limits;
                             const lower_desc = try self.rangeDescriptor(rc.lower, step_region);
@@ -2339,27 +2193,12 @@ const PatternScope = struct {
                             } }, step_region);
                             try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, count_reg, step_region);
                         },
-                        // A fixed-length array sub-pattern: derive the
-                        // chunk count from the length, test the count
-                        // operand, then match each chunk in a loop. Each
-                        // chunk is materialized and matched in its own
-                        // window like any array/object pattern; the first
-                        // iteration binds and later iterations compare
-                        // against those binds (the static form of the
-                        // plan's has_rebound_pattern re-lowering), enforcing
-                        // that every chunk is identical.
+                        // The first chunk binds locals; subsequent chunks compare against them.
                         .array => |shape| {
-                            // MatchRepeatInit measures arrays and objects
-                            // alike, so pin the container type first: an
-                            // array chunk must not count an object's members.
                             _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .array } }, step_region);
                             const repeat = try self.emitRepeatInit(src_reg, shape.len, step_region);
                             try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat.count, step_region);
 
-                            // A chunk with no constrained elements (all
-                            // placeholders, like Array.length's [_] * L)
-                            // needs no loop: the length check is the
-                            // whole match.
                             if (!shape.needs_loop) continue;
 
                             const chunk_reg = try self.newReg();
@@ -2386,53 +2225,27 @@ const PatternScope = struct {
                             self.compiler.patchJump(first_next);
                             self.compiler.patchJump(loop_next);
                         },
-                        // An all-placeholder object sub-pattern: derive the
-                        // chunk count from the object's member count (members
-                        // / chunk members) the way the array shape derives it
-                        // from length, then test the count operand. No
-                        // per-member loop — the placeholders accept every
-                        // member, so the divisibility check is the whole match.
                         .object => |shape| {
-                            // Pin the container type: MatchRepeatInit counts
-                            // an array's elements too, but an object chunk
-                            // must reject an array value.
                             _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .object } }, step_region);
                             const repeat = try self.emitRepeatInit(src_reg, shape.len, step_region);
                             try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat.count, step_region);
                         },
-                        // A constrained-pair object sub-pattern ({K: V},
-                        // {_: 1}, {_: 1, _: 2}): derive the group count as
-                        // members / pair_count, then claim pair_count fresh
-                        // members per group into a claim array. Group 0 binds
-                        // the pair's binders; later groups compare (the
-                        // rebound variant), so a binding or constant key
-                        // re-probing a claimed member fails a second group.
+                        // Claim disjoint member groups. The first group binds locals; subsequent
+                        // groups compare against them.
                         .object_search => |shape| {
                             _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .object } }, step_region);
                             const repeat = try self.emitRepeatInit(src_reg, shape.pair_len, step_region);
                             try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat.count, step_region);
 
-                            // The repeat pattern owns the whole object, so
-                            // the claim array seeds empty; the group loop
-                            // grows it to cover every member.
                             const empty_seed = try self.keyListConstant(&.{}, step_region);
                             const claim_regs = try self.newClaimRegs(try self.newReg());
                             _ = try self.push(.{ .match_claim_seed = .{ .dst = claim_regs.claim, .keys = empty_seed } }, step_region);
 
-                            // The exit bound is the whole member count; the
-                            // group loop claims pair_count members per group
-                            // and stops once the claim array reaches it.
                             const target_reg = try self.newReg();
                             try self.emitMemberCount(src_reg, target_reg, step_region);
 
-                            // The guard exits before the first group when the
-                            // object is empty (count 0); otherwise group 0
-                            // binds and the loop compares.
                             try self.emitObjectGroupLoop(c.pattern.sub, src_reg, claim_regs, target_reg, .bind, step_region);
                         },
-                        // A bare binder: push the known count (the product
-                        // of the scalar factors), solve the representative
-                        // chunk, and bind it.
                         .chunk => {
                             try self.writeRepeatCountProduct(c.count_factors.items, null, step_region);
                             const chunk_reg = try self.newReg();
@@ -2440,10 +2253,6 @@ const PatternScope = struct {
                             std.debug.assert(c.pattern == .bind or c.pattern == .placeholder);
                             try self.emitLeftoverPart(c.pattern, chunk_reg, step_region);
                         },
-                        // A bare binder with an unbound count: the pattern
-                        // greedily claims the whole scrutinee and the count,
-                        // with nothing left to claim, binds to 1 (the repeat's
-                        // identity). The match always succeeds.
                         .identity => {
                             switch (c.count_factors.items[0]) {
                                 .bind => |ls| {
@@ -2458,12 +2267,8 @@ const PatternScope = struct {
                         },
                     }
                 },
-                // An object merge's repeat part: claim count-many disjoint
-                // member groups into the claim array, then a members_rest
-                // takes the leftover. Two count shapes: exact (no rest)
-                // derives the count from the object's member surplus over
-                // the const-key seed; inexact (rest present) loads a known
-                // count product and claims exactly that many groups.
+                // Exact repeats derive their count from unclaimed members; repeats followed
+                // by a rest use a known count and leave the remaining members to the rest.
                 .claim_members => |c| {
                     try self.ensurePlace(c.place, step_region);
                     const src_reg = placeReg(c.place);
@@ -2473,8 +2278,6 @@ const PatternScope = struct {
                     const seed_keys = self.objectKeys(c.place);
 
                     if (shape.count) |count| {
-                        // Shape A/B: the group count is the member surplus
-                        // over the seed divided by the chunk's pairs.
                         const count_reg = try self.newReg();
                         _ = try self.push(.{ .match_claim_count = .{
                             .src = src_reg,
@@ -2483,17 +2286,10 @@ const PatternScope = struct {
                             .count_dst = count_reg,
                         } }, step_region);
                         try self.emitRepeatCountSolve(count, c.count_factors.items, c.solvable_index, count_reg, step_region);
-                        // Shape A: an all-placeholder chunk claims nothing
-                        // specific and has no rest, so divisibility is the
-                        // whole match — no group loop.
                         if (shape.all_placeholder) continue;
                     }
                     const group_claim = findClaimGroup(self.claim_groups, c.place).?.reg;
                     if (shape.count != null) {
-
-                        // Shape B: seed the const keys, then claim groups
-                        // until the array covers every member (coverage ==
-                        // seed + groups × pair_len by the divisibility check).
                         const seed_constant = try self.keyListConstant(seed_keys, step_region);
                         const claim_regs = try self.newClaimRegs(group_claim);
                         _ = try self.push(.{ .match_claim_seed = .{ .dst = claim_regs.claim, .keys = seed_constant } }, step_region);
@@ -2501,10 +2297,6 @@ const PatternScope = struct {
                         try self.emitMemberCount(src_reg, target_reg, step_region);
                         try self.emitObjectGroupLoop(chunk_set_id, src_reg, claim_regs, target_reg, .bind, step_region);
                     } else {
-                        // Shape C: the count is a known product; seed the
-                        // const keys, load the target claim size past them,
-                        // then claim exactly count-many groups. The
-                        // members_rest takes the remainder.
                         const seed_constant = try self.keyListConstant(seed_keys, step_region);
                         const claim_regs = try self.newClaimRegs(group_claim);
                         _ = try self.push(.{ .match_claim_seed = .{ .dst = claim_regs.claim, .keys = seed_constant } }, step_region);
@@ -2523,42 +2315,29 @@ const PatternScope = struct {
         }
     }
 
-    // Close the window opened at enter_idx. A fallible scope gets a shared
-    // fail block that routes per the scrutinee's fail disposition.
+    // Close the window and patch its width and shared failure target. A root
+    // mismatch yields failure; a nested mismatch retries or cascades to its parent.
     fn close(self: *PatternScope, scrutinee: StepScrutinee, enter_idx: Ir.Index, region: Region) Error!void {
         const compiler = self.compiler;
         compiler.ir().patchWindowWidth(enter_idx, self.width);
         if (!self.fallible) {
-            // Every step was deterministic; there is no failure path. Point
-            // the window's (unused) fail target at the exit to keep it in
-            // range, then close. Success falls through to the exit.
+            // Even an infallible window needs an in-bounds failure target.
             compiler.patchJump(enter_idx);
             try compiler.emitOp(.MatchWindowExit, region);
             return;
         }
         const okJump = try compiler.emitJump(.Jump, region);
-        // The window's shared fail block begins here; every semidet step
-        // inside jumped to it via the window's fail_ip.
         compiler.patchJump(enter_idx);
         switch (scrutinee) {
             .input => {
                 try compiler.emitOp(.MatchFail, region);
-                // Both success (okJump) and failure (fall-through from
-                // MatchFail) run the window exit.
                 compiler.patchJump(okJump);
                 try compiler.emitOp(.MatchWindowExit, region);
             },
             .sub => |s| {
-                // Failure closes this window then routes per the fail
-                // disposition; success closes it and falls through to the
-                // parent's continuation.
                 try compiler.emitOp(.MatchWindowExit, region);
                 switch (s.on_fail) {
-                    // A rejected search candidate loops back for the next
-                    // member.
                     .retry => |target| try compiler.emitJumpBack(.JumpBack, target, region),
-                    // A rejected chunk cascades to the enclosing window's
-                    // fail block, marking the parent fallible.
                     .parent => _ = try self.parent.?.push(.{ .none = .MatchRefail }, region),
                 }
                 compiler.patchJump(okJump);
@@ -2582,9 +2361,7 @@ const PatternScope = struct {
         return regs;
     }
 
-    // Compute the whole member count of the object in src_reg into dst as a
-    // float — a MatchClaimCount with a unit pair and no seed, which also fails
-    // the window when src is not an object. Feeds a MatchClaimDoneCount exit.
+    // Derive an object's member count using a unit-sized claim group with no seed.
     fn emitMemberCount(self: *PatternScope, src_reg: Reg, dst: Reg, region: Region) Error!void {
         _ = try self.push(.{ .match_claim_count = .{
             .src = src_reg,
@@ -2625,14 +2402,8 @@ const PatternScope = struct {
         _ = try self.push(.{ .match_claim_add = .{ .claim = claim, .key = key } }, region);
     }
 
-    // One group of a constrained-pair object repeat: match each search pair
-    // against a fresh unclaimed member of src, then claim it. A placeholder
-    // or first-group binding key scans (MatchClaimScan, retrying past
-    // value-rejected candidates via the advanced cursor); a rebound binding
-    // key reads its slot and probes directly (MatchClaimKey), failing when
-    // that member was already claimed by group 0. The value matches in a
-    // child window scrutinized by the found member; MatchClaimAdd then
-    // records the key so this and later groups skip it.
+    // Match and claim one disjoint group of object members. Fresh keys scan and
+    // retry rejected values; rebound keys probe directly and fail if already claimed.
     fn emitObjectRepeatGroup(
         self: *PatternScope,
         chunk_set_id: Ast.SetId,
@@ -2643,9 +2414,6 @@ const PatternScope = struct {
     ) Error!void {
         const chunk_set = &self.ast.constraint_sets.items[chunk_set_id];
         for (chunk_set.constraints.items) |constraint| switch (constraint.kind) {
-            // A const-key pair: probe the constant key directly, match its
-            // leaf value against the found member, and claim it. Re-probing
-            // the same key in a later group fails the exclusive claim.
             .has_key => |c| {
                 const key_sid = try self.compiler.vm.strings.insert(self.compiler.frontend.strings.get(c.sid));
                 try self.compiler.writeConstant(self.module_id, Elem.string(key_sid), region);
@@ -2655,7 +2423,6 @@ const PatternScope = struct {
             },
             .search_key => |c| {
                 const value_set = &self.ast.constraint_sets.items[c.value];
-                // repeatObjectSearchLen admits only binding or any keys.
                 const key_bind: ?u8 = switch (constraint.lowering.search) {
                     .scan_bind => |slot| slot,
                     .scan_any => null,
@@ -2663,15 +2430,12 @@ const PatternScope = struct {
                 };
 
                 if (bind_mode == .compare and key_bind != null) {
-                    // Rebound known key: read its slot and probe directly.
-                    // A member group 0 already claimed under this key fails.
                     try self.compiler.emitUnaryOp(.GetLocal, key_bind.?, region);
                     try self.emitClaimKey(src_reg, regs.claim, regs.key, regs.val, region);
                     if (value_set.constraints.items.len > 0) {
                         try self.writeSubPattern(c.value, regs.val, .parent, bind_mode, region);
                     }
                 } else {
-                    // Scan for the first unclaimed member the value accepts.
                     const loop = try self.emitClaimScan(src_reg, regs.claim, regs.key, regs.val, regs.cursor, region);
                     if (bind_mode == .bind and key_bind != null) {
                         _ = try self.push(.{ .match_bind = .{ .slot = key_bind.?, .src = regs.key } }, region);
@@ -2682,18 +2446,13 @@ const PatternScope = struct {
                 }
                 try self.emitClaimAdd(regs.claim, regs.key, region);
             },
-            // The chunk's structural gates (enforced by MatchType +
-            // MatchRepeatInit and the group loop's arity) and the const-key
-            // value constraints (matched by their has_key arm above).
             .is_type, .keys_exact => {},
             else => {},
         };
     }
 
-    // A const-key pair's leaf value: match the constraints on the projected
-    // member place (`key %0 sid`) against the claimed member in val_dst.
-    // Structural values are gated out by repeatObjectSearchLen, so only leaf
-    // kinds reach here.
+    // Match a constant-key pair's leaf constraints against its claimed member.
+    // Structural values are rejected during lowering.
     fn emitObjectRepeatConstValue(
         self: *PatternScope,
         chunk_set_id: Ast.SetId,
@@ -2703,8 +2462,6 @@ const PatternScope = struct {
         region: Region,
     ) Error!void {
         const chunk_set = &self.ast.constraint_sets.items[chunk_set_id];
-        // The projected member place for this key, if the pattern names one
-        // (a placeholder value projects nothing).
         var value_place: ?Ast.PlaceId = null;
         for (chunk_set.places.items, 0..) |def, i| switch (def) {
             .key => |k| if (k.src == 0 and k.sid == key_sid) {
@@ -2748,10 +2505,8 @@ const PatternScope = struct {
         return constant;
     }
 
-    // Test the derived repeat count in `reg` against the count operand:
-    // nothing for a placeholder, a bind or comparison for locals,
-    // constant equality, or a single-place count sub-set of leaf tests.
-    // repeatCountSetSupported admits exactly these sub-set shapes.
+    // Test a derived repeat count against a placeholder, binding, value, or
+    // single-place constraint set.
     fn emitRepeatCountSteps(
         self: *PatternScope,
         count: Ast.Part,
@@ -2785,7 +2540,6 @@ const PatternScope = struct {
         switch (kind) {
             .bind => |c| switch (bind_mode) {
                 .bind => _ = try self.push(.{ .match_bind = .{ .slot = c.slot, .src = reg } }, region),
-                // Compare against the value the first chunk bound.
                 .compare => _ = try self.push(.{ .match_cmp = .{
                     .reg = reg,
                     .kind = .slot,
@@ -2804,10 +2558,8 @@ const PatternScope = struct {
         }
     }
 
-    // Compile-time split of an eq_global pattern comparand. A plain value
-    // global compares directly (MatchCmp const). A zero-arity function
-    // global evaluates per match: emit its call, then a MatchEval that
-    // pops the result and compares it against the place register.
+    // Compare constant globals directly; invoke zero-arity function globals per match
+    // and compare their result.
     fn emitEqGlobalStep(self: *PatternScope, name: Frontend.PathTable.Id, reg: Reg, region: Region) Error!void {
         const compiler = self.compiler;
         const global = compiler.resolveGlobal(self.module_id, name) orelse {
@@ -2843,13 +2595,8 @@ const PatternScope = struct {
         } }, region);
     }
 
-    // Solve the count factors against the derived count in `reg`. A lone
-    // factor the single-Part emitter handles keeps its bytecode. Otherwise
-    // the factors form a product: the evaluable scalars divide the derived
-    // count (MatchDivideEval, one per pushed product, failing on an
-    // uneven division), and the single unbound factor binds the residual —
-    // or, with no unbound factor, the derived count must equal the product
-    // (MatchEval).
+    // Solve a repeat count by dividing out evaluable factors, then bind or test
+    // the residual. With no unbound factor, compare the count with the product.
     fn emitRepeatCountSolve(
         self: *PatternScope,
         count: Ast.RepeatCountLowering,
@@ -2922,9 +2669,7 @@ const PatternScope = struct {
         }
     }
 
-    // Push the product of the evaluable count factors, skipping the
-    // unbound solvable when one is given. Each factor evaluates to a
-    // number; RepeatValue multiplies the running product.
+    // Push the product of evaluable count factors, skipping the unbound factor.
     fn writeRepeatCountProduct(
         self: *PatternScope,
         factors: []const Ast.Part,
@@ -2940,19 +2685,13 @@ const PatternScope = struct {
         }
     }
 
-    // Emit the residual steps of a number or boolean merge rooted at
-    // `src_reg`: the leftover part claims `src_reg` minus the folded
-    // constants (MatchMergeNum/Bool into a residual register), then binds
-    // or compares.
-    // Shared by arm-level solve_merge and template number/boolean casts.
+    // Compute a number or boolean merge residual, then bind or compare its leftover.
+    // A proven numeric source permits the zero-sum identity shortcut.
     fn emitMergeSolve(
         self: *PatternScope,
         merge_step: Ast.MergeStep,
         parts: []const Ast.Part,
         src_reg: Reg,
-        // The source register is a proven number (a template MatchCast to
-        // number ran first). Enables the `0 + leftover` identity shortcut, which
-        // otherwise would skip the number-type check MatchMergeNum performs.
         src_is_number: bool,
         region: Region,
     ) Error!void {
@@ -2970,12 +2709,8 @@ const PatternScope = struct {
             const elem = try self.goalPatternConstElem(part.expr);
             sum += elem.asFloat();
         }
-        // `0 + leftover` (no negation) is the identity: the leftover equals
-        // the scrutinee. Bind or compare it directly instead of recomputing
-        // a float, so a NumberString keeps its exact text (json numbers like
-        // "123e65" round-trip). This mirrors the plan's value.merge(-0). A
-        // structural sub leftover keeps the MatchMergeNum step, whose number
-        // check the child window relies on.
+        // Preserve NumberString text for the numeric identity case, avoiding a
+        // float round-trip. Structural leftovers still need the number type check.
         if (src_is_number and sum == 0 and !step.negate and step.leftover != .sub) {
             try self.emitNumMergeLeftover(step, src_reg, region);
             return;
@@ -3017,12 +2752,8 @@ const PatternScope = struct {
         }
     }
 
-    // The residual of a number merge whose non-leftover parts include a
-    // runtime value (a bound read, global, or call): fold the constant
-    // parts and subtract them (MatchMergeNum, which also gates src as a
-    // number), then subtract each runtime part in turn (MatchSubtractEval)
-    // in one residual register, and bind or compare the leftover against
-    // it.
+    // Subtract constant and runtime parts from a numeric scrutinee, then match
+    // the leftover against the residual.
     fn emitNumMergeRuntime(
         self: *PatternScope,
         parts: []const Ast.Part,
@@ -3062,10 +2793,7 @@ const PatternScope = struct {
         try self.emitNumMergeLeftover(step, residual, region);
     }
 
-    // Consume a number merge's residual (already isolated in `reg`) with its
-    // leftover part: a bind writes the slot, a read compares against it, a
-    // placeholder discards it, and a structural sub matches it as the
-    // scrutinee of a child window (a nested repeat/range solve).
+    // Bind, compare, ignore, or structurally match a numeric merge residual.
     fn emitNumMergeLeftover(
         self: *PatternScope,
         step: Ast.NumMergeStep,
@@ -3084,21 +2812,9 @@ const PatternScope = struct {
         }
     }
 
-    // An untyped merge (`part + X`) whose type is only known at match time:
-    // evaluate the non-solvable parts and merge them into one value on the
-    // stack, then MatchMergeEval pops it and writes the type-dispatched
-    // residual into a residual register for the leftover to bind or compare.
-    //
-    // The solvable splits the known parts into a prefix (before it) and a
-    // suffix (after it). The prefix strips from the front (MatchMergeEval
-    // from .front) and the suffix from the end (from .back), chaining in
-    // the residual register; the leftover is whatever remains between them. Strings and
-    // arrays get a genuine two-sided carve; numbers, booleans, and objects
-    // merge order-independently, so the two strips just subtract both groups.
-    //
-    // With no solvable, every part evaluates: merge them all into one value
-    // and MatchEval compares it against the scrutinee — the merge holds only
-    // when the value equals the parts joined together.
+    // Evaluate known merge parts and strip their prefix and suffix from the
+    // scrutinee, leaving the residual for the solvable part. With no solvable part,
+    // compare the fully evaluated merge against the scrutinee.
     fn emitMergeEvalSolve(
         self: *PatternScope,
         parts: []const Ast.Part,
@@ -3111,9 +2827,7 @@ const PatternScope = struct {
             _ = try self.push(.{ .match_eval = .{ .reg = src_reg } }, region);
             return;
         };
-        // A merge has at least two parts, so at least one strip runs. The
-        // next strip reads from the scrutinee until the prefix strip has
-        // written the running residual.
+        // Use the scrutinee until the first strip initializes the residual.
         const residual = try self.newReg();
         var residual_src = src_reg;
         if (si > 0) {
@@ -3129,9 +2843,7 @@ const PatternScope = struct {
         try self.emitLeftoverPart(parts[si], residual_src, region);
     }
 
-    // Consume a residual in src_reg with the merge or repeat part left
-    // unbound: a bind binds it, a read compares it against the bound
-    // local, and a placeholder drops it.
+    // Bind, compare, or discard the residual of a merge or repeat.
     fn emitLeftoverPart(
         self: *PatternScope,
         part: Ast.Part,
@@ -3150,9 +2862,7 @@ const PatternScope = struct {
         }
     }
 
-    // Evaluate each part and merge them left-to-right into one value left on
-    // the value stack. The caller guarantees a non-empty slice of evaluable
-    // parts (a bound read, module global, or evaluable expression).
+    // Merge a non-empty slice of evaluable parts onto the value stack.
     fn emitMergedPartValues(
         self: *PatternScope,
         parts: []const Ast.Part,
@@ -3172,10 +2882,8 @@ const PatternScope = struct {
         return .{ .claim = claim, .key = try self.newReg(), .val = try self.newReg(), .cursor = try self.newReg() };
     }
 
-    // Claim member groups until the claim array reaches the size in
-    // target_reg: a guard exits before the first group when it already
-    // does, the first group runs in first_mode, and the loop's later groups
-    // compare against the first group's binds.
+    // Claim groups up to target_reg. The first group uses first_mode; subsequent
+    // groups compare against existing bindings. An already-reached target skips all groups.
     fn emitObjectGroupLoop(
         self: *PatternScope,
         chunk_set_id: Ast.SetId,
@@ -3196,13 +2904,8 @@ const PatternScope = struct {
         self.compiler.patchJump(loop_done);
     }
 
-    // An object merge solved on the shared claim array: each part claims
-    // members of src exclusively — a structural part via the repeat-group
-    // probe/scan/claim steps, an evaluated part whole via MatchClaimObject —
-    // and the single solvable part takes the unclaimed rest. With no
-    // solvable, the claims must instead cover every member. Overlapping
-    // keys across parts fail the exclusive claim, matching repeat-group
-    // semantics rather than merge's duplicate-key folding.
+    // Claim each object-merge part exclusively, then bind the unclaimed rest or
+    // require complete coverage. Overlapping keys fail instead of merging values.
     fn emitObjectMergeSolve(
         self: *PatternScope,
         parts: []const Ast.Part,
@@ -3212,18 +2915,13 @@ const PatternScope = struct {
         bind_mode: BindMode,
         region: Region,
     ) Error!void {
-        // The claim ops require an object scrutinee.
         _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .object } }, region);
-        // The parts claim their own keys, so the array seeds empty.
         const empty_seed = try self.keyListConstant(&.{}, region);
         const regs = try self.newClaimRegs(try self.newReg());
         _ = try self.push(.{ .match_claim_seed = .{ .dst = regs.claim, .keys = empty_seed } }, region);
 
         for (parts, roles) |part, role| {
             switch (role) {
-                // A repeat part claims count-many groups past the claims so
-                // far: MatchCountLoad targets the current length plus the
-                // known count, and the shape-C group loop claims up to it.
                 .repeat => |r| {
                     try self.writeRepeatCountProduct(r.count_factors, null, region);
                     const target_reg = try self.newReg();
@@ -3261,14 +2959,12 @@ const PatternScope = struct {
                         } }, region),
                     }
                 },
-                // A `_` rest absorbs the unclaimed members; no step.
                 .placeholder => {},
                 else => unreachable,
             }
         } else {
-            // No rest: the claims must cover every member. Claimed keys are
-            // distinct members of src, so reaching the member count means
-            // exact coverage; falling short fails the window.
+            // Distinct claimed keys give exact coverage when their count reaches
+            // the member count.
             const target_reg = try self.newReg();
             try self.emitMemberCount(src_reg, target_reg, region);
             const done = try self.push(.{ .match_claim_done = .{
@@ -3318,12 +3014,8 @@ const PatternScope = struct {
         return rest;
     }
 
-    // An array merge solved through the span-cursor scheduler, mirroring the
-    // string template cursor path (emitTemplateCursor). The before-parts
-    // chomp the front cursor forward in source order, the after-parts chomp
-    // the end cursor backward in reverse order, and the single solvable part
-    // takes the residual span [front..end). With no solvable, the fixed
-    // parts must cover the array exactly (front meets end).
+    // Match array parts from both ends, leaving the span between the cursors for
+    // the solvable part. With no solvable part, require complete coverage.
     fn emitArrayMergeSolve(
         self: *PatternScope,
         parts: []const Ast.Part,
@@ -3332,8 +3024,6 @@ const PatternScope = struct {
         reg: Reg,
         region: Region,
     ) Error!void {
-        // The merge asserts its place is an array (the plan checks isDynType
-        // before slicing); MatchSpanInit then reads the element count.
         _ = try self.push(.{ .match_type = .{ .reg = reg, .class = .array } }, region);
         const cursors = try self.spanInit(reg, region);
 
@@ -3353,7 +3043,6 @@ const PatternScope = struct {
                     const rest = try self.spanRest(cursors, reg, region);
                     _ = try self.push(.{ .match_bind = .{ .slot = ls.slot, .src = rest } }, region);
                 },
-                // A `_` rest absorbs the gap between the cursors; no step.
                 .placeholder => {},
                 else => unreachable,
             }
@@ -3366,11 +3055,8 @@ const PatternScope = struct {
         }
     }
 
-    // One non-solvable array-merge part. From the back selects the end
-    // cursor (chomp backward) over the front cursor (chomp forward). A runtime
-    // array value is compared element-wise at the cursor by MatchSpanVal; a
-    // fixed-length structural part slices a MatchSpanChunk at the cursor and
-    // matches it in a child window (the empty base slices nothing).
+    // Match a non-solvable array part at the selected cursor, bounded by the opposite
+    // cursor. Structural chunks are sliced and matched in a child window.
     fn emitArrayMergeSegment(
         self: *PatternScope,
         part: Ast.Part,
@@ -3407,8 +3093,8 @@ const PatternScope = struct {
         }
     }
 
-    // Path A: the static prefix/suffix/slice layout — literals around
-    // exactly one bind/placeholder within the 255-byte cap. No cursors.
+    // Emit literal prefix/suffix checks and a slice for one bind or placeholder.
+    // Literal lengths must fit in a byte.
     fn emitTemplateStatic(
         self: *PatternScope,
         segments: []const Ast.Segment,
@@ -3458,24 +3144,14 @@ const PatternScope = struct {
     }
 
     const CompiledTemplateSegment = union(enum) {
-        // A run of literal bytes (adjacent literals and folded constants),
-        // already interned as a string constant.
         lit: u16,
-        // An evaluated value segment: a bound read or a call.
         value: Ast.Part,
-        // A character-range segment.
         char_range: Ast.RangeLimits,
-        // The one solvable.
         solvable: Ast.TemplateSolvable,
     };
 
-    // Path B: cursor-register chomping, for templates and string-typed
-    // merges. Constants fold into adjacent literal runs (interned
-    // eagerly); `front`/`end` cursors bound each segment; before-segments
-    // chomp the front forward, after-segments the end backward (reverse
-    // order), and the gap between them is the solvable's raw substring (or
-    // the whole coverage check when there is no solvable). Parity with
-    // matchStringTemplate.
+    // Normalize template or string-merge segments, folding adjacent literals, then
+    // match them with front/end cursors.
     fn emitTemplateCursor(
         self: *PatternScope,
         segs: []const Ast.TemplateSeg,
@@ -3527,10 +3203,7 @@ const PatternScope = struct {
         reg: Reg,
         region: Region,
     ) Error!void {
-        // Whole-string template: the solvable is the only segment, so front
-        // is 0 and end is the byte length by construction. The cursors and
-        // the rest substring are pure overhead — the source value is the
-        // rest — so skip MatchSpanInit/MatchSpanRest and act on reg directly.
+        // A lone solvable uses the source directly, avoiding cursors and a substring.
         if (solvable_index != null and solvable_index.? == 0 and compiled_segments.len == 1) {
             switch (compiled_segments[0].solvable) {
                 .raw => |part| try self.emitLeftoverPart(part, reg, region),
@@ -3544,12 +3217,10 @@ const PatternScope = struct {
 
         const before_end = solvable_index orelse compiled_segments.len;
 
-        // Before-segments: chomp the front cursor forward, in source order.
         for (compiled_segments[0..before_end]) |seg| {
             try self.emitTemplateSegment(seg, reg, cursors, .front, region);
         }
 
-        // After-segments: chomp the end cursor backward, in reverse order.
         if (solvable_index) |si| {
             var i = compiled_segments.len;
             while (i > si + 1) {
@@ -3563,22 +3234,15 @@ const PatternScope = struct {
                         const rest = try self.spanRest(cursors, reg, region);
                         _ = try self.push(.{ .match_bind = .{ .slot = ls.slot, .src = rest } }, region);
                     },
-                    // A placeholder absorbs the gap between the cursors; no
-                    // step needed.
                     .placeholder => {},
                     else => unreachable,
                 },
-                // A merge or structural cast solvable: take the raw
-                // substring, cast it in place, and run the residual (a
-                // merge residual, or a child window for a structural cast)
-                // against it.
                 else => |cast| {
                     const rest = try self.spanRest(cursors, reg, region);
                     try self.emitTemplateSubCast(cast, rest, rest, region);
                 },
             }
         } else {
-            // No solvable: the fixed segments must cover the whole string.
             _ = try self.push(.{ .match_cmp = .{
                 .reg = cursors.front,
                 .kind = .reg,
@@ -3587,10 +3251,7 @@ const PatternScope = struct {
         }
     }
 
-    // A template solvable sub-pattern cast: a number/boolean merge casts
-    // to its resolved type and runs the merge residual (emitTemplateCast);
-    // a structural array/object cast parses JSON and matches the parsed
-    // container in a child window (emitTemplateStructuralCast).
+    // Cast a template substring, then match its merge or structural sub-pattern.
     fn emitTemplateSubCast(
         self: *PatternScope,
         cast: Ast.TemplateSolvable,
@@ -3607,11 +3268,7 @@ const PatternScope = struct {
         }
     }
 
-    // A repeat template segment: the span (cast_src) is already the string
-    // the repeat matches — the source value for a lone segment, or the
-    // materialized residual substring (MatchSpanRest) between the fixed
-    // cursors — so run the repeat's steps against it in a child window with
-    // no cast.
+    // Match a repeat against its template substring without casting.
     fn emitTemplateRepeat(
         self: *PatternScope,
         set_id: Ast.SetId,
@@ -3621,10 +3278,8 @@ const PatternScope = struct {
         try self.writeSubPattern(set_id, cast_src, .parent, .bind, region);
     }
 
-    // Cast a numeric-range solvable's byte range (cast_src) to a number
-    // into cast_dst, then range-test it. cast_src == cast_dst is the
-    // in-place form used after MatchSpanRest; the whole-string path casts
-    // the source value directly. A non-numeric byte range fails the cast.
+    // Cast a template substring to a number and range-test it. Source and destination
+    // may be the same register.
     fn emitTemplateRangeCast(
         self: *PatternScope,
         limits: Ast.RangeLimits,
@@ -3640,12 +3295,8 @@ const PatternScope = struct {
         try self.emitInRangeStep(cast_dst, limits.lower, limits.upper, region);
     }
 
-    // Parse the solvable's byte range (cast_src) as JSON into cast_dst,
-    // then match the parsed container against the sub-pattern in a child
-    // window scrutinized by cast_dst. A parse failure or a rejected match
-    // fails the whole template (a forward jump to the arm's fail tail).
-    // cast_src == cast_dst is the in-place form used after MatchSpanRest;
-    // the whole-string path casts the source value directly.
+    // Parse a template substring as JSON and match it in a child window. A parse or
+    // match failure fails the template. Source and destination may share a register.
     fn emitTemplateStructuralCast(
         self: *PatternScope,
         set_id: Ast.SetId,
@@ -3661,10 +3312,8 @@ const PatternScope = struct {
         try self.writeSubPattern(set_id, cast_dst, .parent, .bind, region);
     }
 
-    // Cast a merge solvable's byte range (cast_src) to its resolved type
-    // into cast_dst, then run the merge residual against cast_dst.
-    // cast_src == cast_dst is the in-place form used after MatchSpanRest;
-    // the whole-string path casts the source value directly.
+    // Cast a template substring to the merge's type and solve its residual. Source
+    // and destination may share a register.
     fn emitTemplateCast(
         self: *PatternScope,
         set_id: Ast.SetId,
@@ -3739,21 +3388,14 @@ const PatternScope = struct {
                     .opp = opp,
                     .from = from,
                 } }, region);
-                // A codepoint range compares the decoded character directly;
-                // numeric ranges take the whole-substring cast path
-                // (emitTemplateRangeCast), not this per-codepoint one.
                 try self.emitInRangeStep(char, limits.lower, limits.upper, region);
             },
             .solvable => unreachable,
         }
     }
 
-    // A range test rooted at a register, decomposed into per-bound steps.
-    // First the range-value type gate (MatchType range_value: number or single
-    // codepoint) that MatchInRange applied up front — emitted every time,
-    // since a comparison bound can't carry it (compareRangeBound
-    // short-circuits to true on a ValueVar value, which the gate rejects).
-    // Then each bound as its own step, in source order.
+    // Gate the scrutinee as a number or single codepoint, then test each range bound
+    // in source order. The gate is required even when both bounds are open.
     fn emitInRangeStep(
         self: *PatternScope,
         reg: Reg,
@@ -3774,10 +3416,7 @@ const PatternScope = struct {
         try self.emitRangeBound(upper, reg, .upper, region);
     }
 
-    // A range end whose value is fixed at compile time: a constant-folding
-    // expr or a non-function global that folds to a valid range bound.
-    // Binders, reads, function globals, open ends, and invalid bounds are
-    // not compile-time constants and return null.
+    // Return a compile-time range bound, or null for open, runtime, or invalid bounds.
     fn constLimitElem(self: *PatternScope, limit: Ast.Limit) Error!?Elem {
         const elem = switch (limit) {
             .expr => |id| if (self.ast.constPatternNode(id)) try self.goalPatternConstElem(id) else return null,
@@ -3791,11 +3430,8 @@ const PatternScope = struct {
         return if (elem.isRangeBound(self.compiler.vm.*)) elem else null;
     }
 
-    // Emit one end of a range as its own step(s), mirroring matchRangeLimit.
-    // An open (none) bound emits nothing; a bind bound binds the value; a
-    // const/read bound emits MatchBound; an evaluable bound (expr, or a
-    // zero-arity function global) evaluates then MatchRangeBound. A
-    // non-function global becomes a constant MatchBound.
+    // Emit a range bound as a binding, constant/slot comparison, or evaluated
+    // comparison. Open bounds emit nothing.
     fn emitRangeBound(
         self: *PatternScope,
         limit: Ast.Limit,
@@ -3822,7 +3458,6 @@ const PatternScope = struct {
                     try self.emitMatchBound(reg, side, .const_elem, constant, region);
                 }
             },
-            // Rejected by rangeLimitsSupported.
             .local, .solve => unreachable,
             .expr => |id| {
                 if (self.ast.constPatternNode(id)) {
@@ -3861,13 +3496,9 @@ const PatternScope = struct {
         _ = try self.push(.{ .match_range_bound = .{ .reg = reg, .side = side } }, region);
     }
 
-    // Match a negated inner against its place. An evaluable inner mirrors
-    // the plan's negated-eval path: evaluate the pattern, negate the
-    // result (NegateNumber errors on a non-number, like the interpreter),
-    // then compare against the scrutinee. A structural inner negates the
-    // scrutinee in place — an odd count flips the sign (negate),
-    // an even count is the identity but still number-gates via a zero
-    // constant — then binds or matches the inner against the negated value.
+    // Match a negated pattern. Evaluable patterns negate their result; structural
+    // patterns negate the scrutinee before matching. Even negation counts still
+    // require a numeric value.
     fn emitNegatedStep(
         self: *PatternScope,
         count: u32,
@@ -3901,10 +3532,8 @@ const PatternScope = struct {
         }
     }
 
-    // Push an evaluable part's value onto the stack: a bound local, a
-    // global (invoking a zero-arity function like the plan's const_fn), or
-    // an expression goal (a constant or a call). Shared by negation and
-    // template value holes.
+    // Push a bound local, global value, or expression for a match step. Zero-arity
+    // function globals are invoked.
     fn emitEvaluablePartValue(
         self: *PatternScope,
         part: Ast.Part,
@@ -3951,10 +3580,6 @@ const PatternScope = struct {
             },
             .members_rest => |r| {
                 try self.ensurePlace(r.src, region);
-                // A claim array on the place — an object-merge repeat's, or
-                // a search group's (seeded with the const keys, grown by the
-                // pairs) — holds every claimed key; the rest is src minus
-                // that array.
                 const claim = findClaimGroup(self.claim_groups, r.src) orelse
                     findClaimGroup(self.search_groups, r.src);
                 if (claim) |group| {
@@ -3966,8 +3591,6 @@ const PatternScope = struct {
                     self.materialized[place] = true;
                     return;
                 }
-                // No claims beyond the const-key pairs: subtract the
-                // key-list constant directly, no claim array involved.
                 const constant = try self.keyListConstant(self.objectKeys(r.src), region);
                 _ = try self.push(.{ .match_object_rest = .{ .dst = placeReg(place), .src = placeReg(r.src), .keys = constant } }, region);
             },

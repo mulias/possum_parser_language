@@ -276,13 +276,10 @@ pub const Scanner = struct {
     }
 
     pub fn scanNumber(self: *Scanner) Token {
-        // Consume negative sign
         if (self.offset == 0 and self.peek() == '-') self.advance();
 
-        // Integer part
         while (isDigit(self.peek())) self.advance();
 
-        // Look for a fractional/scientific part
         _ = self.scanDecimalPart();
         _ = self.scanScientificPart();
 
@@ -295,7 +292,6 @@ pub const Scanner = struct {
 
     fn scanDecimalPart(self: *Scanner) bool {
         if (self.peek() == '.' and isDigit(self.peekNext())) {
-            // Consume the "."
             self.advance();
 
             while (isDigit(self.peek())) self.advance();
@@ -309,20 +305,15 @@ pub const Scanner = struct {
     fn scanScientificPart(self: *Scanner) bool {
         if (self.peek() == 'e' or self.peek() == 'E') {
             if ((self.peekNext() == '-' or self.peekNext() == '+') and isDigit(self.peekN(2))) {
-                // Consume the "e"/"E" and "-"/"+"
                 self.advance();
                 self.advance();
-                // Exponent part
                 while (isDigit(self.peek())) self.advance();
                 return true;
             } else if (isDigit(self.peekNext())) {
-                // Consume the "e"/"E"
                 self.advance();
-                // Exponent part
                 while (isDigit(self.peek())) self.advance();
                 return true;
             } else {
-                // had an 'e'/'E' but no exponent part
                 return false;
             }
         } else {
@@ -409,7 +400,6 @@ pub const Scanner = struct {
                     self.line += 1;
                 },
                 '#' => {
-                    // A comment goes until the end of the line
                     while (self.peek() != '\n' and !self.isAtEnd()) {
                         self.advance();
                     }

@@ -354,8 +354,7 @@ pub const Elem = packed union {
         return @ptrFromInt(@as(usize, @intCast(self.bits & mask_payload)));
     }
 
-    // Refcount helpers that no-op for value-type Elems, which have no
-    // identity and are never mutated in place.
+    /// Retain a dynamic value's handle; value types require no reference counting.
     pub fn retain(self: Elem) void {
         if (self.isType(.Dyn)) self.asDyn().retain();
     }
@@ -479,7 +478,6 @@ pub const Elem = packed union {
     }
 
     pub fn isEql(self: Elem, other: Elem, vm: VM) bool {
-        // Handle numbers first
         if (self.isFloat()) {
             if (other.isFloat()) {
                 return self.asFloat() == other.asFloat();
@@ -492,7 +490,6 @@ pub const Elem = packed union {
             return f1.isEql(other, vm);
         }
 
-        // Handle non-numbers
         if (self.isStringy() and other.isStringy()) {
             return eqlStrings(self, other, vm);
         }
@@ -548,17 +545,13 @@ pub const Elem = packed union {
         return false;
     }
 
-    // A value matches a range when it is any number (integer range) or a
-    // single-codepoint string (codepoint range). Multi-codepoint strings
-    // and non-number, non-string values never match a range.
+    /// Whether a value is numeric or a single-codepoint string and can match a range.
     pub fn isRangeValue(elem: Elem, vm: VM) bool {
         if (elem.isNumber()) return true;
         return elem.toCodepoint(vm) != null;
     }
 
-    // A range bound must be a whole integer (integer range) or a single
-    // codepoint (codepoint range). Non-integer numbers and multi-codepoint
-    // strings are invalid bounds.
+    /// Whether a value is an integer or single codepoint suitable for a range bound.
     pub fn isRangeBound(elem: Elem, vm: VM) bool {
         if (elem.isNumber()) return elem.isInteger(vm.strings);
         return elem.toCodepoint(vm) != null;
@@ -568,18 +561,14 @@ pub const Elem = packed union {
         var buf: [4]u8 = undefined;
         const bytes = elem.shortStringBytes(&buf, vm) orelse return null;
         if (bytes.len == 0) return null;
-        // Only a string that is exactly one codepoint decodes: the byte
-        // count must match the first byte's sequence length, or utf8Decode
-        // asserts on a multi-codepoint slice.
+        // utf8Decode requires exactly one codepoint, not just a valid leading byte.
         const len = unicode.utf8ByteSequenceLength(bytes[0]) catch return null;
         if (len != bytes.len) return null;
         return unicode.utf8Decode(bytes) catch return null;
     }
 
-    // Bytes of a stringy elem when they fit in `buf`, without
-    // allocating: value strings and leaves are borrowed directly, rope
-    // segments are gathered into `buf`. Null when not stringy or when a
-    // rope is longer than the buffer.
+    // Borrow contiguous string bytes or gather rope bytes into buf without allocating.
+    // Return null for non-strings or ropes larger than buf.
     fn shortStringBytes(elem: Elem, buf: []u8, vm: VM) ?[]const u8 {
         if (!elem.isStringy()) return null;
         if (elem.isType(.Dyn)) {
@@ -695,15 +684,12 @@ pub const Elem = packed union {
         };
     }
 
-    // Merge two strings. Value strings and leaves are the leaves of the
-    // representation; merges build ropes instead of copying bytes
-    // wherever a copy can be avoided. Both operands must be rooted:
-    // every path below may allocate.
+    // Merge strings, reusing unique storage or building ropes to avoid copying.
+    // Both operands must be rooted because merging may allocate.
     fn mergeStrings(elemA: Elem, elemB: Elem, vm: *VM) !Elem {
         if (elemA.isEmptyString(vm.*)) return elemB;
         if (elemB.isEmptyString(vm.*)) return elemA;
 
-        // Adjacent input substrings stay a value type: zero-copy.
         if (elemA.isType(.InputSubstring) and elemB.isType(.InputSubstring)) {
             if (elemA.asInputSubstring().mergeContiguous(elemB.asInputSubstring())) |merged| {
                 return merged.elem();
@@ -720,8 +706,6 @@ pub const Elem = packed union {
             if (sa.dyn.isUnique()) {
                 vm.rc_stats.merge_in_place += 1;
                 switch (sa.repr) {
-                    // An owned buffer accumulates rhs bytes directly,
-                    // keeping left-fold accumulation contiguous.
                     .leaf => try appendStringBytes(sa, elemB, vm),
                     .rope => try ropeAppend(sa, elemB, vm),
                 }
@@ -729,8 +713,7 @@ pub const Elem = packed union {
             }
         } else if (elemB.isType(.Dyn)) {
             const sb = elemB.asDyn().asString();
-            // A consumable unique rope absorbs a prepended value
-            // segment: right-built strings stay linear.
+            // A unique rope can absorb a prepended segment without copying its bytes.
             if (sb.dyn.isUnique() and sb.repr == .rope) {
                 vm.rc_stats.merge_in_place += 1;
                 try sb.prependSegment(vm, elemA);
@@ -738,12 +721,8 @@ pub const Elem = packed union {
             }
         }
 
-        // No in-place path: build a fresh rope referencing both
-        // operands instead of copying their bytes. Shared ropes are
-        // flattened first so segments stay one level deep, and segment
-        // capacity is counted up front so filling the rope cannot
-        // allocate while it is unrooted. For the stats this is the
-        // not-in-place bucket: no existing Dyn was mutated.
+        // Reserve all segment capacity before constructing the unrooted rope;
+        // flatten shared ropes so segments remain one level deep.
         if (elemA.isType(.Dyn) or elemB.isType(.Dyn)) vm.rc_stats.merge_copy += 1;
         if (elemA.isType(.Dyn) and elemA.asDyn().asString().repr == .rope) {
             _ = try elemA.asDyn().asString().flatten(vm);
@@ -792,9 +771,8 @@ pub const Elem = packed union {
         try sa.appendSegment(vm, e);
     }
 
-    // Baseline for disabled fast paths: always copy both operands into
-    // a fresh leaf, exactly the pre-refcounting behavior. The exact
-    // pre-sizing means the fills never reallocate the unrooted leaf.
+    // Copy both strings into a fresh leaf when fast paths are disabled. Preallocate
+    // the full size so filling the unrooted leaf cannot trigger GC.
     fn copyStrings(elemA: Elem, elemB: Elem, vm: *VM) !Elem {
         const size = DynElem.String.segmentByteLen(elemA, vm.*) + DynElem.String.segmentByteLen(elemB, vm.*);
         const s = try DynElem.String.create(vm, size);
@@ -807,12 +785,10 @@ pub const Elem = packed union {
         if (elem.isConst(.Failure)) return Elem.failureConst;
         if (count.isConst(.Failure)) return Elem.failureConst;
 
-        // Multiply numbers
         if (elem.isNumber() and count.isNumber()) {
             // Preserve number strings if multiplying by identity
             if (count.isEql(numberFloat(1), vm.*)) return elem;
 
-            // Convert to floats if needed
             const floatElem = if (elem.isFloat())
                 elem
             else
@@ -826,7 +802,6 @@ pub const Elem = packed union {
             return numberFloat(floatElem.asFloat() * floatCount.asFloat());
         }
 
-        // For non-numbers the rhs must be a non-negative integer
         var repeat_count: i64 = 0;
         if (count.isFloat()) {
             const f = count.asFloat();
@@ -847,17 +822,10 @@ pub const Elem = packed union {
             return null;
         }
 
-        // Repeatedly merge the element with itself. When the count is 0 the
-        // result is Null.
-        //
-        // The extra handle on `elem` keeps it from ever looking unique:
-        // the first merge returns `elem` itself (null identity), and the
-        // in-place merge path must not consume the value being repeated.
+        // Keep elem shared so in-place merges cannot consume the repeated value.
         elem.retain();
         defer elem.release();
 
-        // Root the intermediate result: it lives only in this frame while
-        // the next iteration's merge allocates.
         const temp_dyns_start = vm.temp_dyns.items.len;
         defer vm.clearTempDyns(temp_dyns_start);
 
@@ -910,9 +878,8 @@ pub const Elem = packed union {
         }
     }
 
-    // Contiguous bytes of a stringy elem. Ropes are flattened in place
-    // (an allocation, hence *VM and the error), so the elem must be
-    // rooted.
+    /// Return contiguous string bytes, or null for non-strings. Ropes flatten in place
+    /// and may allocate; callers must keep elem rooted.
     pub fn stringBytes(elem: Elem, vm: *VM) !?[]const u8 {
         return switch (elem.getType()) {
             .String => vm.strings.get(elem.asString()),
@@ -1029,7 +996,6 @@ pub const Elem = packed union {
             .array => |a| {
                 const array = try Elem.DynElem.Array.create(vm, a.items.len);
 
-                // Prevent GC
                 try vm.pushTempDyn(&array.dyn);
                 defer vm.dropTempDyn();
 
@@ -1041,7 +1007,6 @@ pub const Elem = packed union {
             .object => |o| {
                 const obj = try Elem.DynElem.Object.create(vm, o.count());
 
-                // Prevent GC
                 try vm.pushTempDyn(&obj.dyn);
                 defer vm.dropTempDyn();
 
@@ -1056,11 +1021,8 @@ pub const Elem = packed union {
         };
     }
 
-    // Parse `bytes` as a JSON document into an Elem, or null when the
-    // bytes are not valid JSON. The returned dyn is fully built (fromJson
-    // roots its interior during construction); callers must root it before
-    // the next allocation. Shared by the plan interpreter's template cast
-    // and the inline MatchCast json step.
+    /// Parse JSON bytes, returning null for invalid input. Root the returned dynamic
+    /// value before any further allocation.
     pub fn parseJson(vm: *VM, bytes: []const u8) !?Elem {
         const parsed = json.parseFromSlice(
             json.Value,
@@ -1085,27 +1047,21 @@ pub const Elem = packed union {
         Closure,
     };
 
+    /// Heap value with an owning-handle count for uniqueness checks. New values start
+    /// with one creator handle. Counts may be conservatively high but must never be
+    /// low; only mark-sweep GC frees memory.
     pub const DynElem = struct {
         id: u64,
         dynType: DynType,
         next: ?*DynElem,
         isMarked: bool = false,
         nextGray: ?*DynElem = null,
-        // Number of owning handles to this value: operand-stack entries,
-        // frame local slots, container elements, closure captures, and
-        // module constant table entries. A uniqueness oracle for in-place
-        // mutation, not a collector: counts may drift high (stale-high is
-        // a copy, stale-low is a soundness bug), and only the mark-sweep
-        // GC frees memory. Born at 1: the creator's handle.
         ref_count: u32 = 1,
 
-        // Values shared by construction (module constants, the empty
-        // container singletons) are pinned at the saturating count and
-        // never look unique.
+        /// Saturated counts pin shared constants and singletons against mutation.
         pub const immortal_ref_count = std.math.maxInt(u32);
 
-        // A husk parked in a GC free list holds no handles and is
-        // referenced by no handle; live values are always at least 1.
+        /// Parked husks use count zero; live values have at least one owning handle.
         pub const parked_ref_count = 0;
 
         pub fn retain(self: *DynElem) void {
@@ -1140,10 +1096,7 @@ pub const Elem = packed union {
             }
         }
 
-        // Visit each child handle this value holds. The only place that
-        // enumerates which dyn types bear children: GC marking, refcount
-        // auditing, and child release all route through here so adding a
-        // child-bearing type is a single edit.
+        /// Visit every owned child handle for GC marking, reference auditing, and release.
         pub fn forEachChild(
             self: *DynElem,
             context: anytype,
@@ -1176,14 +1129,12 @@ pub const Elem = packed union {
             child.release();
         }
 
-        // Release every child handle a dead or consumed value holds.
+        /// Release every child handle a dead or consumed value holds.
         pub fn releaseChildren(self: *DynElem) void {
             self.forEachChild({}, releaseChildElem);
         }
 
-        // Release all children and empty the backing collection, leaving a
-        // husk ready to refill. Only Array and Object hold clearable child
-        // collections.
+        /// Release children and clear an array or object while retaining storage for reuse.
         pub fn clearChildren(self: *DynElem) void {
             self.releaseChildren();
             switch (self.dynType) {
@@ -1252,19 +1203,14 @@ pub const Elem = packed union {
             return @fieldParentPtr("dyn", self);
         }
 
+        /// A leaf owns contiguous bytes; a rope holds non-rope segments. Merging may
+        /// append segments, and the first contiguous-byte read flattens them to a leaf.
         pub const String = struct {
             dyn: DynElem,
             repr: Repr,
 
             pub const Repr = union(enum) {
-                // Owned contiguous bytes: the only form readers consume
-                // directly.
                 leaf: StringBuffer,
-                // Concatenation segments, in order: interned strings,
-                // input substrings, and leaf strings. Merges append
-                // segments instead of copying bytes; the first byte read
-                // flattens the rope into a leaf. Segments are never
-                // ropes, so readers walk one level.
                 rope: Rope,
             };
 
@@ -1282,7 +1228,6 @@ pub const Elem = packed union {
             pub fn create(vm: *VM, size: usize) !*String {
                 if (vm.gc.takeParkedLeaf(size)) |husk| return husk;
 
-                // Allocate buffer before string is added to GC
                 var buffer: StringBuffer = .{};
                 try buffer.allocate(vm.gc.allocator(), size);
 
@@ -1300,10 +1245,8 @@ pub const Elem = packed union {
             pub fn createRope(vm: *VM, capacity: usize) !*String {
                 if (vm.gc.takeParkedRope(capacity)) |husk| return husk;
 
-                // Allocate segments before the string is added to GC,
-                // with enough capacity that filling the rope allocates
-                // nothing: a collection during construction would sweep
-                // the unrooted string.
+                // Preallocate segments before registering the unrooted string with GC;
+                // filling the rope must not allocate.
                 var segments = ArrayList(Elem).empty;
                 try segments.ensureTotalCapacity(vm.gc.allocator(), capacity);
 
@@ -1326,16 +1269,13 @@ pub const Elem = packed union {
                 vm.gc.allocator().destroy(self);
             }
 
-            // Collapse a rope into its leaf and return the contiguous
-            // bytes. Content-idempotent, so safe on shared values: a
-            // cache fill, not a mutation.
+            /// Flatten a rope and return contiguous bytes. Content is unchanged, so this
+            /// cache fill is safe even when the string is shared.
             pub fn flatten(self: *String, vm: *VM) ![]const u8 {
                 switch (self.repr) {
                     .leaf => {},
                     .rope => |rope| {
-                        // Root self: building the leaf allocates, which
-                        // can run a collection, and some callers hold
-                        // the only handle off-stack (builtin args).
+                        // Allocation may collect; builtin arguments can hold self off-stack.
                         try vm.pushTempDyn(&self.dyn);
                         defer vm.dropTempDyn();
 
@@ -1375,10 +1315,7 @@ pub const Elem = packed union {
                 };
             }
 
-            // Append a value string or leaf as a segment, retaining the
-            // stored handle (mirrors Array.append). Adjacent input
-            // substrings collapse, keeping contiguous scans at one
-            // segment.
+            /// Append and retain a non-rope segment, coalescing adjacent input substrings.
             pub fn appendSegment(self: *String, vm: *VM, seg: Elem) !void {
                 const rope = &self.repr.rope;
                 const items = rope.segments.items;
@@ -1395,7 +1332,7 @@ pub const Elem = packed union {
                 rope.byte_len += segmentByteLen(seg, vm.*);
             }
 
-            // Prepend a segment; see appendSegment.
+            /// Prepend a segment; see appendSegment.
             pub fn prependSegment(self: *String, vm: *VM, seg: Elem) !void {
                 const rope = &self.repr.rope;
                 const items = rope.segments.items;
@@ -1412,12 +1349,8 @@ pub const Elem = packed union {
                 rope.byte_len += segmentByteLen(seg, vm.*);
             }
 
-            // Move `other`'s segments onto the end of self without
-            // retaining: the caller owns `other`'s only handle and is
-            // consuming it, so each segment's handle transfers. The husk
-            // is emptied so its stale handles can't be seen by the audit
-            // or a later walk. Capacity is reserved up front so no
-            // allocation can observe a segment in both ropes mid-move.
+            /// Consume a uniquely owned rope by transferring its segments into self. Reserve
+            /// capacity before moving handles so GC cannot observe them in both ropes.
             pub fn spliceRope(self: *String, vm: *VM, other: *String) !void {
                 std.debug.assert(other.dyn.isUnique());
                 const rope = &self.repr.rope;
@@ -1458,15 +1391,13 @@ pub const Elem = packed union {
                 };
             }
 
-            // Contiguous bytes of a leaf. Readers that may see a rope go
-            // through Elem.stringBytes, which flattens first.
+            /// Borrow leaf bytes. Use Elem.stringBytes for values that may be ropes.
             pub fn bytes(self: *String) []const u8 {
                 return self.repr.leaf.str();
             }
 
-            // Contiguous bytes without mutating: leaves are borrowed,
-            // ropes are concatenated into `allocator` memory. For
-            // readers that cannot flatten (no *VM).
+            /// Borrow leaf bytes or copy rope bytes into allocator-owned memory without
+            /// changing the representation.
             pub fn bytesAlloc(self: *String, vm: VM, allocator: std.mem.Allocator) ![]const u8 {
                 switch (self.repr) {
                     .leaf => |buffer| return buffer.str(),
@@ -1498,7 +1429,6 @@ pub const Elem = packed union {
             pub fn create(vm: *VM, capacity: usize) !*Array {
                 if (vm.gc.takeParkedArray(capacity)) |array| return array;
 
-                // Allocate elems before array is added to GC
                 var elems = ArrayList(Elem).empty;
                 try elems.ensureTotalCapacity(vm.gc.allocator(), capacity);
 
@@ -1558,19 +1488,16 @@ pub const Elem = packed union {
                 try self.elems.appendSlice(vm.gc.allocator(), other.elems.items);
             }
 
-            // Move `other`'s children into self without retaining: the
-            // caller owns `other`'s only handle and is consuming it, so
-            // each child's handle transfers from `other` to self. The
-            // husk is emptied so its stale child handles can't be seen
-            // by the audit or a later walk.
+            /// Consume a uniquely owned array by transferring its children into self and
+            /// emptying its storage.
             pub fn concatSteal(self: *Array, vm: *VM, other: *Array) !void {
                 std.debug.assert(other.dyn.isUnique());
                 try self.elems.appendSlice(vm.gc.allocator(), other.elems.items);
                 other.elems.clearRetainingCapacity();
             }
 
-            // Steal `other`'s children when it is a consumable unique
-            // operand, otherwise copy them.
+            /// Steal `other`'s children when it is a consumable unique
+            /// operand, otherwise copy them.
             pub fn concatStealing(self: *Array, vm: *VM, other: *Array) !void {
                 if (vm.config.rc_fast_paths and other.dyn.isUnique()) {
                     try self.concatSteal(vm, other);
@@ -1597,7 +1524,6 @@ pub const Elem = packed union {
             pub fn create(vm: *VM, capacity: usize) !*Object {
                 if (vm.gc.takeParkedObject(capacity)) |object| return object;
 
-                // Allocate members before object is added to GC
                 var members: AutoArrayHashMap(StringTable.Id, Elem) = .{};
                 try members.ensureTotalCapacity(vm.gc.allocator(), capacity);
 
@@ -1669,10 +1595,8 @@ pub const Elem = packed union {
                 }
             }
 
-            // Move `other`'s values into self without retaining; see
-            // Array.concatSteal. Capacity is reserved up front so no
-            // allocation (and thus no GC audit) can observe a value in
-            // both containers mid-move.
+            /// Consume a uniquely owned object by transferring its values into self. Reserve
+            /// capacity before moving handles so GC cannot observe them in both objects.
             pub fn concatSteal(self: *Object, vm: *VM, other: *Object) !void {
                 std.debug.assert(other.dyn.isUnique());
                 try self.members.ensureUnusedCapacity(vm.gc.allocator(), other.members.count());
@@ -1685,8 +1609,8 @@ pub const Elem = packed union {
                 other.members.clearRetainingCapacity();
             }
 
-            // Steal `other`'s members when it is a consumable unique
-            // operand, otherwise copy them. See Array.concatStealing.
+            /// Steal `other`'s members when it is a consumable unique
+            /// operand, otherwise copy them. See Array.concatStealing.
             pub fn concatStealing(self: *Object, vm: *VM, other: *Object) !void {
                 if (vm.config.rc_fast_paths and other.dyn.isUnique()) {
                     try self.concatSteal(vm, other);
@@ -1883,10 +1807,8 @@ pub const Elem = packed union {
                 self.captures[index] = local;
             }
 
-            // Reset a consumed closure to its as-created all-null state so
-            // CaptureLocal can refill it. The function handle is kept: the
-            // husk still references its function, and releasing it here
-            // would double-release when the closure is swept.
+            /// Reset a consumed closure's captures for reuse, keeping its function handle.
+            /// The function is released when the closure is swept.
             pub fn clearCaptures(self: *Closure) void {
                 for (self.captures) |*maybe_capture| {
                     if (maybe_capture.*) |captured| captured.release();

@@ -1,10 +1,5 @@
-//! Default test runner for unit tests, vendored from zig 0.16.0's
-//! lib/compiler/test_runner.zig with one fix: the fuzz error path called
-//! std.debug.writeStackTrace with a *std.builtin.StackTrace, which no longer
-//! compiles (the two StackTrace types diverged in 0.16); it now calls
-//! std.debug.writeErrorReturnTrace. Without the fix, `zig build test --fuzz`
-//! fails to build. Delete this file and the test_runner wiring in build.zig
-//! once the upstream runner is fixed.
+//! Zig 0.16.0 test runner with a fuzz error-trace compatibility fix using
+//! std.debug.writeErrorReturnTrace.
 const builtin = @import("builtin");
 
 const std = @import("std");
@@ -138,7 +133,6 @@ fn mainServer(init: std.process.Init.Minimal) !void {
                 const test_fn = builtin.test_functions[index];
                 is_fuzz_test = false;
 
-                // let the build server know we're starting the test now
                 try server.serveStringMessage(.test_started, &.{});
 
                 const TestResults = std.zig.Server.Message.TestResults;

@@ -1,13 +1,8 @@
-//! Dead code detection for zig files, ported from TigerBeetle's src/tidy.zig
-//! by way of Roc's ci/tidy.zig.
+//! Dead code checks adapted from TigerBeetle's src/tidy.zig via Roc's ci/tidy.zig.
 //!
-//! Two checks:
-//! - Unused private declarations: a `fn` or `const` without `pub` whose name
-//!   appears exactly once in its file is dead. This is a one-sided heuristic:
-//!   there might be false negatives, but no false positives.
-//! - Dead files: a `.zig` file in src/ that is never referenced by an
-//!   `@import("...")` or a `b.path("...")` is invisible to the compiler and
-//!   can't be flagged as unused by it.
+//! Flags private declarations whose names occur only once and source files with no
+//! textual import or build reference. Unreachable import cycles and duplicate file
+//! names can hide unused files.
 
 const std = @import("std");
 const Ast = std.zig.Ast;
@@ -146,17 +141,14 @@ fn isPrivateDeclaration(tags: []const std.zig.Token.Tag, token_index: usize) boo
         if (!declaration_keyword) {
             switch (context_tag) {
                 .keyword_fn, .keyword_const => declaration_keyword = true,
-                // Not a declaration.
                 else => return false,
             }
         } else {
             switch (context_tag) {
                 .keyword_inline, .keyword_extern, .string_literal => {},
-                // Public declaration can be used in a different file.
                 .keyword_pub, .keyword_export => return false,
                 // []const u8, or *const u8, or align(...), not a declaration.
                 .r_bracket, .r_paren, .asterisk => return false,
-                // Non public declaration, never used.
                 else => return true,
             }
         }

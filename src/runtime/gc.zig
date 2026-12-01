@@ -4,6 +4,9 @@ const Allocator = std.mem.Allocator;
 const VM = @import("vm.zig").VM;
 const Elem = @import("elem.zig").Elem;
 
+/// Mark-sweep collection with pools for consumed values. Parked husks retain
+/// capacity and use nextGray as a free-list link. Collection clears pool heads
+/// before marking, so unused husks are swept.
 pub const GC = struct {
     vm: *VM,
     parent_allocator: Allocator,
@@ -11,13 +14,6 @@ pub const GC = struct {
     nextGC: usize,
     nextDyn: ?*Elem.DynElem,
     nextGray: ?*Elem.DynElem,
-    // Heads of the parked-husk free lists: fully consumed values whose
-    // header and payload capacity are ready to reuse. Parked husks hold
-    // no handles, keep ref_count at parked_ref_count, stay linked in
-    // the dyn list, and thread the free list through nextGray, which is
-    // only otherwise used mid-collection. Collection clears the heads
-    // before marking, so parked husks sweep as ordinary garbage: every
-    // collection is also the pool trim.
     parked: ParkedLists,
     mode: Mode,
     print_gc: bool,
@@ -104,10 +100,8 @@ pub const GC = struct {
         return &ptr.dyn;
     }
 
-    // Park a fully consumed value's husk for reuse. The caller owns the
-    // value's only handle and is dropping it: children are released and
-    // collections emptied here, so the husk holds no handles while parked.
-    // Closures keep their function handle; see Closure.clearCaptures.
+    /// Consume and park a uniquely owned value for storage reuse, releasing children
+    /// and emptying collections. Closures retain their function handle.
     pub fn park(self: *GC, dyn: *Elem.DynElem) void {
         std.debug.assert(dyn.ref_count == 1);
         const key = poolKey(dyn).?;
@@ -128,12 +122,8 @@ pub const GC = struct {
         self.vm.rc_stats.husks_parked += 1;
     }
 
-    // Release a consumed value's handle; when it was the only one and the
-    // type is poolable, park the husk instead of leaving it for the next
-    // collection. Only sound where the handle is the value's last touch:
-    // parking empties the husk in place. Gated with the other
-    // uniqueness-trusting paths so a refcount bug can be bisected with
-    // one flag.
+    /// Release a consumed value, parking it when unique, poolable, and fast paths are
+    /// enabled. The caller must never read the value afterward.
     pub fn reclaim(self: *GC, dyn: *Elem.DynElem) void {
         if (self.vm.config.rc_fast_paths and dyn.ref_count == 1 and poolKey(dyn) != null) {
             return self.park(dyn);
@@ -141,12 +131,9 @@ pub const GC = struct {
         dyn.release();
     }
 
-    // The take side checks only the head of the free list: a miss leaves
-    // the husk parked for the next collection to trim. Takes allocate
-    // nothing, so an unparked husk is safe to fill while unrooted exactly
-    // as far as a freshly created one is: callers must not allocate
-    // through gc.allocator() past the reserved capacity until the value
-    // is rooted.
+    /// Take the head parked array if its capacity suffices. Does not allocate. Root
+    /// the result before allocating beyond its reserved capacity. Other parked-value
+    /// accessors follow the same rule.
     pub fn takeParkedArray(self: *GC, capacity: usize) ?*Elem.DynElem.Array {
         const head = self.parked.get(.array) orelse return null;
         const array = head.asArray();
@@ -265,8 +252,7 @@ pub const GC = struct {
         }
     }
 
-    // Force a collection regardless of mode, for the post-run memory
-    // report: afterward the dyn chain holds only reachable values.
+    /// Force collection so the dynamic-value chain contains only reachable values.
     pub fn collect(self: *GC) void {
         self.collectGarbage();
     }
@@ -294,14 +280,9 @@ pub const GC = struct {
         }
     }
 
-    // Recount the owning handles the refcount scheme tracks (value-stack
-    // entries and frame locals, container children, closure captures and
-    // functions) and assert no value's true handle count exceeds its
-    // ref_count. Undercounts license in-place mutation of shared values;
-    // this turns them into an assertion failure at the next collection.
-    // Overcounts are expected: decrements are deferred or skipped, and
-    // handles held only by Zig temporaries or the constant table are not
-    // recounted here.
+    // Assert that tracked stack, frame, and child handles do not exceed reference
+    // counts. Overcounts are conservative; undercounts can allow mutation of shared
+    // values. Temporary and constant-table handles are excluded from the recount.
     fn auditRefCounts(self: *GC) void {
         var counts = std.AutoHashMap(*Elem.DynElem, u32).init(self.parent_allocator);
         defer counts.deinit();
@@ -385,7 +366,6 @@ pub const GC = struct {
             self.markElem(value);
         }
 
-        // Match scratch registers hold live handles like the value stack.
         for (self.vm.match_regs.items) |value| {
             self.markElem(value);
         }
@@ -429,10 +409,8 @@ pub const GC = struct {
     }
 
     fn sweep(self: *GC) void {
-        // A dead holder's child handles die with it. Releasing them before
-        // any destruction (children may themselves be dead and about to be
-        // freed) restores precision for the survivors: a value whose only
-        // extra holder was garbage becomes unique again.
+        // Release dead holders' children before destroying any values, since children
+        // may also be dead. Surviving values can then become unique again.
         var unmarked = self.nextDyn;
         while (unmarked) |d| : (unmarked = d.next) {
             if (!d.isMarked) d.releaseChildren();

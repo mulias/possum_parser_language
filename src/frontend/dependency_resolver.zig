@@ -1,3 +1,8 @@
+//! Resolve locals, captures, and module exports. Later dumps shadow earlier ones;
+//! private dumps are visible locally but never re-exported. Aliases expose qualified
+//! public exports. Reused lookup buffers require non-reentrant resolution; export
+//! cycle detection keys on both module and name because aliases can rewrite names.
+
 const std = @import("std");
 const ArenaAllocator = std.heap.ArenaAllocator;
 const ArrayList = std.ArrayListUnmanaged;
@@ -13,37 +18,22 @@ const Region = @import("../region.zig").Region;
 arena: *ArenaAllocator,
 paths: *PathTable,
 strings: *StringTable,
-// Per-module ordered unqualified dumps: every export of a dumped module is
-// visible bare. Implicit stdlib/builtins edges are just early entries, so a
-// later dump shadows an earlier one. A private dump ('_!', and every
-// implicit dump) is visible only to the dumping module, not re-exported.
 dumps: HashMap(Module.Id, ArrayList(Dump)) = .{},
-// Per-module qualified imports: names starting with the alias resolve in the
-// target module's public exports.
 aliases: HashMap(Module.Id, ArrayList(Alias)) = .{},
 graph: DependencyGraph = .{},
 diagnostics: ArrayList(Diagnostic) = .empty,
-// Scratch space reused by every resolveScopedName call. The function runs to
-// completion before the next identifier is resolved and never re-enters
-// itself, so a single buffer is safe and avoids a per-identifier allocation.
 scoped_name_chain: ArrayList(*DependencyGraph.Node) = .empty,
-// Scratch space reused by every findDeclaration call, same reasoning. Keyed
-// on (module, name), not module alone: alias rewriting can legitimately
-// revisit a module looking for a different name.
 visited_exports: ArrayList(DependencyGraph.NodeKey) = .empty,
 
 pub const Resolver = @This();
 
-// Mutually-recursive selector aliases can grow a name on every rewrite and
-// never converge; such a chain can't ground out in a declaration, so cutting
-// it off resolves the name to nothing.
+// Bound alias rewrites because recursive selectors can grow names indefinitely.
 const max_alias_rewrites = 64;
 
-// The canonicalizer's name for a module's main parser (its bare parser
-// expression). User-written @-names are rejected, so the name is unambiguous.
+// Reserved internal name for a module's bare parser expression.
 const main_parser_name = "@main";
 
-// Whether a name binds a parser (lowercase) or a value (uppercase).
+/// Whether a name binds a parser (lowercase) or a value (uppercase).
 pub const Kind = enum { parser, value };
 
 pub const Dump = struct {
@@ -51,14 +41,12 @@ pub const Dump = struct {
     private: bool,
 };
 
+/// A qualified import. Alias case selects parser or value exports; a null selector
+/// mounts the module root.
 pub const Alias = struct {
     alias: PathTable.Id,
-    // The alias's case selects which kind of exports the namespace holds, so
-    // first-character kind classification stays correct at every use site.
     kind: Kind,
     target_module: Module.Id,
-    // A member or namespace path inside the target module that the alias is
-    // mounted on; null mounts the module root.
     selector_prefix: ?PathTable.Id,
     region: Region,
 };
@@ -68,24 +56,13 @@ pub const Diagnostic = struct {
     region: Region,
     name: PathTable.Id,
     tag: Tag,
-    // The alias through which the name failed to resolve, for alias-aware
-    // messages.
     alias: ?PathTable.Id = null,
 
     pub const Tag = enum {
-        // A namespaced (dotted) value identifier that resolves to no
-        // declaration: it would otherwise become a local, and locals can't
-        // be namespaced.
         namespaced_local,
-        // An alias whose case does not match its selector's kind, e.g. a
-        // lowercase alias on a value selector. Members would misclassify at
-        // every use site.
         alias_kind_mismatch,
-        // A member whose kind does not match its alias's case.
         member_kind_mismatch,
-        // A member the aliased module does not export.
         no_such_member,
-        // A member that is private to the aliased module.
         private_member,
     };
 };
@@ -151,9 +128,8 @@ fn pathIsPrivate(self: *const Resolver, path: PathTable.Id) bool {
 pub fn resolve(self: *Resolver) !void {
     try self.checkAliasSelectorKinds();
 
-    // Declarations are resolved first so that their locals are known, then
-    // anonymous functions from the outside in, so that each can find the
-    // locals and closure captures of its parent chain.
+    // Resolve declarations before lambdas, then lambdas from outside in so
+    // parent locals and captures are available.
     var iter = self.graph.nodes.iterator();
     while (iter.next()) |entry| {
         const key = entry.key_ptr.*;
@@ -202,9 +178,7 @@ pub fn resolve(self: *Resolver) !void {
     }
 }
 
-// An alias must match its selector's kind: the alias's case decides how
-// members are classified at use sites, so a lowercase alias on a value
-// selector would misclassify every use.
+// Check that alias case matches selector kind, which controls member resolution.
 fn checkAliasSelectorKinds(self: *Resolver) !void {
     var iter = self.aliases.iterator();
     while (iter.next()) |entry| {
@@ -252,7 +226,6 @@ fn resolveDeclaration(
     const decl_node = &node.declaration;
     const decl = decl_node.decl;
     for (decl.params.items) |param_name| {
-        // Goal build rejects namespaced params, so each is a single segment.
         try decl_node.locals.append(allocator, self.paths.single(param_name).?);
     }
     try self.walkGoal(key, node, decl_node.module_ast, decl.body);
@@ -267,9 +240,7 @@ fn resolveAnonymousFunction(
     try self.walkGoal(key, node, anon.module_ast, anon.body);
 }
 
-// At runtime `SetClosureCaptures` copies closure capture slot N into local
-// slot N, so captured names must occupy the anonymous function's first local
-// slots, in capture order.
+// Order captures first, matching the slots filled by SetClosureCaptures.
 fn orderCapturedLocals(self: *Resolver, node: *DependencyGraph.Node) !void {
     const allocator = self.arena.allocator();
     const anon = &node.anonymous_function;
@@ -300,10 +271,8 @@ fn orderCapturedLocals(self: *Resolver, node: *DependencyGraph.Node) !void {
     anon.locals = ordered;
 }
 
-// Walk a goal node, resolving eval-position identifiers and recording a
-// dependency on each lambda it references. Lambdas are graph nodes in their
-// own right, resolved separately, so the walk stops at them. Match nodes
-// route through their lowered constraints.
+// Resolve identifiers and lambda dependencies in a goal subtree. Lambda bodies
+// are resolved separately through their own graph nodes.
 fn walkGoal(
     self: *Resolver,
     key: DependencyGraph.NodeKey,
@@ -370,10 +339,8 @@ fn walkGoal(
     }
 }
 
-// Discover a pattern's dependency edges and bound locals before it is
-// lowered: bare identifiers resolve as value identifiers (an unresolved
-// one binds a local), function-call leaves are already goal nodes, and
-// structure recurses. A placeholder binds nothing.
+// Discover dependencies and locals in an unlowered pattern. Unresolved bare
+// value identifiers bind locals; call leaves are resolved as goals.
 fn walkPattern(
     self: *Resolver,
     key: DependencyGraph.NodeKey,
@@ -430,10 +397,8 @@ fn addCapture(self: *Resolver, anon: *DependencyGraph.AnonymousFunctionNode, cap
     try anon.closure_captures.append(self.arena.allocator(), capture);
 }
 
-// Resolve a name against the node's locals and the locals of its parent
-// chain. A name found in the parent chain is recorded as a closure capture on
-// every anonymous function between the local's owner and this node, so that
-// each closure captures the value from its immediate parent's frame.
+// Resolve a local through the parent chain, recording a capture on every
+// intervening lambda so each closure reads its immediate parent's frame.
 fn resolveScopedName(
     self: *Resolver,
     key: DependencyGraph.NodeKey,
@@ -515,23 +480,9 @@ fn addDependency(self: *Resolver, node: *DependencyGraph.Node, edge: DependencyG
     try deps.append(self.arena.allocator(), edge);
 }
 
-// Find the declaration or precompiled function an identifier refers to, first
-// in its own module, then through its alias table, then in the modules it
-// dumps. Anonymous function names (`@main`, `@fn0`, ...) are internal and
-// can't be referenced by identifier. A module sees its own private
-// (underscored) declarations and aliases but only the public exports of its
-// dumps.
-//
-// When two dumps export the same name, the later import shadows the earlier
-// one, so dumps are searched in reverse insertion order. The search recurses
-// into transitive public dumps (a '!' import is re-exported, a '_!' import is
-// not), so callers only need to record each module's direct dumps rather than
-// a flattened closure. Dump graphs may be cyclic; the visited list keeps the
-// recursion finite.
+// A resolved declaration or an alias-specific failure.
 const Resolution = union(enum) {
     found: DependencyGraph.NodeKey,
-    // An alias claimed the name but couldn't resolve it; carries the
-    // specific failure for diagnostics.
     alias_failure: AliasFailure,
     none,
 };
@@ -562,8 +513,7 @@ fn findDeclaration(self: *Resolver, module_id: Module.Id, name: PathTable.Id) er
     return .none;
 }
 
-// A module's own view (.all) searches every dump; the cross-module view
-// (.public_only) skips private dumps, which are not re-exported.
+// A module sees all its dumps; importers see only public re-exports.
 const DumpVisibility = enum { all, public_only };
 
 fn findExportedInDumps(self: *Resolver, module_id: Module.Id, name: PathTable.Id, rewrite_depth: usize, visibility: DumpVisibility) error{OutOfMemory}!?DependencyGraph.NodeKey {
@@ -614,22 +564,14 @@ const AliasFailure = struct {
 };
 
 const AliasLookup = union(enum) {
-    // No alias prefixes the name; the search continues into dumps.
     no_match,
-    // An alias claims the name's prefix but the member doesn't resolve. The
-    // alias still shadows the prefix, so the search stops rather than fall
-    // through to dumps. The failure is null when a bare alias names a root
-    // the target doesn't provide, which is not an error: the name simply
-    // resolves to nothing.
     unresolved: ?AliasFailure,
     resolved: DependencyGraph.NodeKey,
 };
 
-// Resolve a name whose prefix matches one of the module's aliases: splice
-// the alias's selector onto the remaining segments and look the rewritten
-// name up among the target module's public exports. The resolved node must
-// match the alias's kind — a lowercase alias exposes only parsers, an
-// uppercase alias only values.
+// Resolve an alias-prefixed name in the target module's public exports, applying
+// the selector prefix and enforcing the alias's parser/value kind. An unresolved
+// alias still shadows dumps. A bare alias without a root may resolve to nothing.
 fn resolveThroughAliases(
     self: *Resolver,
     module_id: Module.Id,
@@ -643,9 +585,7 @@ fn resolveThroughAliases(
     const remainder = self.paths.segments(name)[self.paths.segments(alias.alias).len..];
 
     if (remainder.len == 0 and alias.selector_prefix == null) {
-        // A bare alias names the target module's root: its main parser. The
-        // main parser is a parser, so only a lowercase alias binds it; an
-        // uppercase alias yields a namespace of values with no root.
+        // Only lowercase aliases expose the target's main parser as a root value.
         if (alias.kind != .parser) return .{ .unresolved = null };
 
         const root_key = DependencyGraph.NodeKey{
@@ -709,9 +649,6 @@ fn matchAlias(self: *const Resolver, module_id: Module.Id, name: PathTable.Id, i
 
 fn nodeKind(self: *const Resolver, key: DependencyGraph.NodeKey, node: *const DependencyGraph.Node) Kind {
     return switch (node.*) {
-        // A declaration's kind follows its name's case, the same convention
-        // goal build routes on. Precompiled builtins follow it too (`@fail`
-        // is a parser, `@Fail` a value).
         .declaration, .precompiled => self.nameKind(key.name),
         .anonymous_function => .parser,
     };

@@ -5,25 +5,18 @@ const ArrayList = std.ArrayListUnmanaged;
 const Module = @import("module.zig").Module;
 const VM = @import("vm.zig").VM;
 
-// Loads the modules that import declarations name. Disk paths and embedded
-// logical names are disjoint keyspaces with separate caches. A module is
-// cached before it is parsed, so import cycles rejoin the in-progress
-// module instead of recursing forever.
+/// Cache disk and embedded modules separately before parsing, so cyclic imports
+/// reuse in-progress modules. Disk cache keys, module names, sources, and base
+/// directories refer to loader-owned buffers; embedded cache keys are static.
 pub const ModuleLoader = struct {
     vm: *VM,
     allocator: Allocator,
-    // Normalized absolute path -> module. Keys live in owned_buffers.
     disk_cache: std.StringHashMapUnmanaged(Module.Id) = .{},
-    // Embedded logical name -> module. Keys are static strings.
     embedded_cache: std.StringHashMapUnmanaged(Module.Id) = .{},
-    // The absolute directory a file-backed module's relative imports
-    // resolve against. Values are slices of owned_buffers entries.
     module_dirs: std.AutoHashMapUnmanaged(Module.Id, []const u8) = .{},
-    // Allocations the loader owns: cache keys, module names, file sources.
     owned_buffers: ArrayList([]const u8) = .empty,
     cwd_cache: ?[]const u8 = null,
 
-    // The wasm build has no filesystem; only embedded modules load there.
     const has_disk = !builtin.target.cpu.arch.isWasm();
 
     pub const Error = error{
@@ -188,10 +181,8 @@ pub const ModuleLoader = struct {
         }
     }
 
-    // Seed the disk cache with an already-created module, so that imports
-    // naming the same file dedup against it and its relative imports
-    // resolve against its directory. The literal resolves against the
-    // current working directory; no file is read.
+    /// Register an existing file module without reading it. Resolve literal against
+    /// the working directory, cache the module, and record its import base directory.
     pub fn registerFileModule(self: *ModuleLoader, literal: []const u8, module_id: Module.Id) Error!void {
         if (comptime !has_disk) {
             return;
@@ -217,10 +208,8 @@ pub const ModuleLoader = struct {
         try self.owned_buffers.append(self.allocator, buffer);
     }
 
-    // Lexically normalize an import path: `~/` expands to the home
-    // directory, absolute paths stand alone, and relative paths join the
-    // importing module's directory (the working directory when the
-    // importer is not file-backed). No symlink resolution.
+    // Normalize an import path lexically, expanding ~/ and resolving relative paths
+    // against the importer's directory or working directory. Does not resolve symlinks.
     fn resolvePath(self: *ModuleLoader, literal: []const u8, importer: Module.Id) Error![]const u8 {
         if (std.mem.eql(u8, literal, "~") or std.mem.startsWith(u8, literal, "~/")) {
             const env_map = self.vm.config.environ_map orelse return Error.ModuleNotFound;
@@ -300,14 +289,12 @@ test "disk modules dedup by normalized path and resolve relative to the importer
     try std.testing.expect(a.newly_loaded);
     try std.testing.expectEqualStrings("x = \"x\"", a.module.source);
 
-    // A dotted respelling of the same file hits the cache.
     const a_dotted = try std.fs.path.join(test_allocator, &.{ tmp_path, "sub", ".", "..", "sub", "a.possum" });
     defer test_allocator.free(a_dotted);
     const a_again = try vm.loader.getOrLoadFile(a_dotted, 0);
     try std.testing.expect(!a_again.newly_loaded);
     try std.testing.expectEqual(a.module.id, a_again.module.id);
 
-    // A relative path from module `a` resolves in a's directory.
     const b = try vm.loader.getOrLoadFile("b.possum", a.module.id);
     try std.testing.expect(b.newly_loaded);
     try std.testing.expectEqualStrings("y = \"y\"", b.module.source);

@@ -17,9 +17,9 @@ pub const NodeKey = struct {
     name: PathTable.Id,
 };
 
-// A dependency edge records both the name as written at the use site and the
-// declaration it resolved to. The two differ when resolution rewrites the
-// name, e.g. a qualified import's alias prefix.
+/// A dependency edge records both the name as written at the use site and the
+/// declaration it resolved to. The two differ when resolution rewrites the
+/// name, e.g. a qualified import's alias prefix.
 pub const Edge = struct {
     ref: PathTable.Id,
     target: NodeKey,
@@ -58,9 +58,9 @@ pub const Node = union(enum) {
         return null;
     }
 
-    // Whether the declaration is private to its module: an underscored name
-    // is never visible through an import. Precompiled builtins are public;
-    // anonymous functions are unreachable by name regardless.
+    /// Whether the declaration is private to its module: an underscored name
+    /// is never visible through an import. Precompiled builtins are public;
+    /// anonymous functions are unreachable by name regardless.
     pub fn isPrivate(self: *const Node) bool {
         return switch (self.*) {
             .precompiled => false,
@@ -87,9 +87,7 @@ pub const Node = union(enum) {
 };
 
 pub const DeclarationNode = struct {
-    // The owning module's goal ast; bodies are node ids into it.
     module_ast: *const Ast,
-    // A stable pointer into module_ast.declarations.
     decl: *const Ast.Declaration,
     dependencies: ArrayList(Edge) = .empty,
     locals: ArrayList(StringTable.Id) = .empty,
@@ -123,11 +121,7 @@ pub fn addModule(self: *Graph, allocator: Allocator, module: Module, ast: *const
         );
     }
 
-    // Anonymous functions are added in creation order, with `main` — a
-    // regular anonymous function node with a null parent whose body is the
-    // module's bare parser expression — spliced in at the point it was
-    // finalized. Lambda goal nodes appear in the goals array in creation
-    // order already.
+    // Insert main among lambdas in source creation order.
     var created: u64 = 0;
     for (ast.goals.items) |rnode| {
         if (rnode.node != .lambda) continue;
@@ -176,9 +170,6 @@ fn addNode(self: *Graph, allocator: Allocator, module_id: Module.Id, name: PathT
     node.* = fields;
 
     const entry = try self.nodes.getOrPut(allocator, key);
-    // Goal build rejects duplicate declarations and user-written @-names,
-    // and generated anonymous function names are unique, so a key can never
-    // be added twice.
     std.debug.assert(!entry.found_existing);
     entry.value_ptr.* = node;
 }

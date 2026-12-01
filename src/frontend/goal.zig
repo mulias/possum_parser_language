@@ -1,3 +1,6 @@
+//! Build, fold, and decompose goal expressions and patterns. Scalar-global lookup
+//! is scoped to foldBody; decomposition re-folds without inlining.
+
 const std = @import("std");
 const ArenaAllocator = std.heap.ArenaAllocator;
 const Allocator = std.mem.Allocator;
@@ -18,25 +21,11 @@ module: Module,
 strings: *StringTable,
 paths: *PathTable,
 ast: Ast = .{},
-// Counters for generated names. They must run in lockstep with the
-// canonicalizer's during the dual-build window so goal lambda names and
-// import-alias references match the dependency graph the resolver builds
-// from can.
 anonymous_function_count: u64 = 0,
 import_alias_count: u64 = 0,
 current_parent_function_name: ?PathTable.Id = null,
-// Declaration and alias names already bound in this module, for the
-// duplicate-declaration check.
 declared_names: std.AutoHashMapUnmanaged(PathTable.Id, void) = .{},
-// The pipeline stage a print was requested at. At the created stage
-// (before lowering) matches and repeats print their pattern; at the
-// folded and bound stages they print the lowered constraints. Set at the
-// start of print.
 print_stage: Ast.Stage = .bound,
-// Set for the duration of a foldBody call: the frontend-supplied resolver
-// that answers "does this identifier name a constant scalar global?", for
-// inlining. Null outside folding, so the idempotent re-folds run during
-// lowering never inline.
 inline_resolver: ?InlineResolver = null,
 
 pub const Goal = @This();
@@ -44,11 +33,8 @@ pub const NodeId = Ast.NodeId;
 pub const SetId = Ast.SetId;
 pub const PlaceId = Ast.PlaceId;
 
-// GoalAstGap: a construct the goal ast cannot express yet.
-// PatternTooLarge: a place index, length, or key count exceeds what the
-// match-step byte encoding admits.
-// InvalidAst and the context/import/param variants: context violations
-// build rejects, each printed with a message before the error is raised.
+/// Build errors include invalid contexts and patterns too large for byte-sized
+/// match operands. User-facing errors are diagnosed before being returned.
 pub const Error = error{
     OutOfMemory,
     GoalAstGap,
@@ -93,7 +79,6 @@ fn convertRoot(self: *Goal, root: *ParsedAst.RNode) Error!void {
     self.current_parent_function_name = null;
 
     if (root.node == .Import and root.node.Import.selector == null) {
-        // An unqualified dump: the module's public exports bind bare.
         try self.ast.imports.append(self.alloc(), .{
             .path = importPath(root.node.Import.path),
             .target = .{ .dump = .{ .private = root.node.Import.private } },
@@ -139,9 +124,7 @@ fn convertRoot(self: *Goal, root: *ParsedAst.RNode) Error!void {
     }
 }
 
-// The declared name for a function head, synthesizing an identifier for
-// the reserved-word declarations `false`, `true`, and `null`, and
-// rejecting `@`-prefixed builtin names.
+// Read a declaration name, allowing false/true/null and rejecting builtin @-names.
 fn declName(self: *Goal, name_node: *ParsedAst.RNode, comptime invalid_message: []const u8) Error!ParsedAst.IdentifierNode {
     const name_ident: ParsedAst.IdentifierNode = switch (name_node.node) {
         .Identifier => |ident| if (ident.kind == .Underscore)
@@ -231,9 +214,7 @@ fn addParserDeclaration(
     });
 }
 
-// Validate one declaration parameter and append its interned name. A
-// parameter must be a bare, non-builtin, non-namespaced identifier, unique
-// within the parameter list.
+// Validate and intern a unique, bare, non-builtin declaration parameter.
 fn appendParam(self: *Goal, param: *ParsedAst.RNode, param_ids: *ArrayList(PathTable.Id)) Error!ParsedAst.IdentifierNode {
     if (param.node != .Identifier) {
         try self.printError(param.region, "Invalid function parameter", .{});
@@ -308,11 +289,7 @@ fn nextAnonymousFunctionName(self: *Goal) Error!PathTable.Id {
     return try self.paths.insert(self.strings, name_str);
 }
 
-// The synthesized private alias an import expression mounts on: the member
-// is mounted on a '_@'-prefixed alias and the expression becomes a bare
-// reference to it. The counter runs in lockstep with the canonicalizer so
-// the referencing ident matches the dependency graph, and the import is
-// recorded so the resolver mounts the alias.
+// Mount an inline import on a generated private alias and return its name.
 fn importExpressionAlias(self: *Goal, import: ParsedAst.ImportNode, kind: enum { parser, value }, region: Region) Error!PathTable.Id {
     if (import.private) {
         try self.printError(region, "'_!' is not an expression; an import expression is already private: '!...'", .{});
@@ -378,10 +355,7 @@ fn isParserArg(node: ParsedAst.Node) bool {
     };
 }
 
-// Operand position: the parser runs here. Bare identifiers and literal
-// parsers are invoked, so they lower to zero-arg calls; their value forms
-// appear only in argument, callee, and range-bound positions
-// (convertParserValue).
+// Convert a parser operand, invoking bare names and literals with zero-arg calls.
 fn convertParser(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
     const region = rnode.region;
     return switch (rnode.node) {
@@ -486,10 +460,8 @@ fn convertParser(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
     };
 }
 
-// The number_string fields for a parser-context number literal or its
-// negation: a NumberFloat prints to a string tagged negative when below
-// zero, a bare negation flips a non-negated literal, and a double
-// negation is rejected.
+// Convert a numeric parser literal to number-string fields. Single negation flips
+// its sign; double negation is rejected.
 fn parserNumberFields(self: *Goal, rnode: *ParsedAst.RNode) Error!Ast.NumberString {
     return switch (rnode.node) {
         .NumberFloat => |f| .{
@@ -531,10 +503,8 @@ fn convertParserCall(self: *Goal, func: ParsedAst.FunctionNode, region: Region) 
     } }, region);
 }
 
-// One argument to a parser function call. A simple parser elem (number,
-// string, bare identifier) passes as itself; a composite parser thunks
-// into an anonymous function; a value argument (label, array, object)
-// evaluates eagerly.
+// A converted call argument. Simple parsers pass directly, composite parsers
+// become lambdas, and value arguments evaluate eagerly.
 const ConvertedArg = struct { id: NodeId, is_value: bool };
 
 fn convertParserFunctionCallArg(self: *Goal, rnode: *ParsedAst.RNode) Error!ConvertedArg {
@@ -568,9 +538,7 @@ fn convertParserFunctionCallArg(self: *Goal, rnode: *ParsedAst.RNode) Error!Conv
     }
 }
 
-// Value position within a parser context: arguments, callees, range
-// bounds. Parsers are passed, never invoked. Identifiers pass the
-// function, literals pass the literal parser elem.
+// Convert a parser in value position: pass names and literals without invoking them.
 fn convertParserValue(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
     const region = rnode.region;
     return switch (rnode.node) {
@@ -629,11 +597,8 @@ fn convertParserAlt(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
     return self.addGoal(.{ .alt = arms }, rnode.region);
 }
 
-// Flattens `|` and `?:` chains into one ordered arm list. The guard/body
-// split is the commit point: guard failure tries the next arm, body
-// failure fails the whole alt. The final operand is always a body-only
-// arm; nested chains in final position splice, so no pass downstream sees
-// a right-nested alt.
+// Flatten ordered alternatives. Guard failure tries the next arm; body failure
+// fails the alternative. The final operand is a body-only arm.
 fn collectParserAltArms(
     self: *Goal,
     rnode: *ParsedAst.RNode,
@@ -666,9 +631,7 @@ fn collectParserAltArms(
     }
 }
 
-// A value argument to a parser function, or a `$`-labeled value. Bare
-// literals must be labeled to read as values; the canonicalizer reports
-// an unlabeled one first.
+// Convert an explicitly labeled value or a container argument.
 fn convertLabeledValue(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
     return switch (rnode.node) {
         .InfixNode,
@@ -706,9 +669,7 @@ fn convertLabeledValue(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
     };
 }
 
-// Value position: everything is eager, arguments included. A bare
-// identifier stays a value; a zero-arg value function is an alias for its
-// value, so no call is inserted.
+// Convert an eager value expression; bare identifiers remain values.
 fn convertValue(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
     const region = rnode.region;
     return switch (rnode.node) {
@@ -886,9 +847,7 @@ fn collectValueAltArms(
     }
 }
 
-// A pattern tree built from the parsed ast, folded before lowering.
-// Context violations are unreachable — the canonicalizer rejects them
-// first.
+// Build a pattern tree for folding and decomposition.
 fn convertPattern(self: *Goal, rnode: *ParsedAst.RNode) Error!*Pattern.RNode {
     const region = rnode.region;
     const node: Pattern.Node = switch (rnode.node) {
@@ -992,10 +951,7 @@ fn convertPattern(self: *Goal, rnode: *ParsedAst.RNode) Error!*Pattern.RNode {
     return Pattern.create(self.alloc(), node, region);
 }
 
-// A repeat count must be numeric at runtime, so its expression is
-// restricted to shapes that can produce a number: numbers, variables,
-// function calls, ranges of those (pattern counts only), and merges,
-// negations, and repeats of those.
+// Reject repeat counts whose expression shape cannot produce a number at runtime.
 fn validateRepeatCountPattern(self: *Goal, pattern: *Pattern.RNode) Error!void {
     switch (pattern.node) {
         .number_float, .number_string, .identifier, .function_call => {},
@@ -1016,8 +972,7 @@ fn validateRepeatCountPattern(self: *Goal, pattern: *Pattern.RNode) Error!void {
     }
 }
 
-// A value-context repeat count, checked on the parsed node. Value context
-// admits no range, so a range count falls through to the error.
+// Validate a value-context repeat count, which cannot be a range.
 fn validateRepeatCountValue(self: *Goal, rnode: *ParsedAst.RNode) Error!void {
     switch (rnode.node) {
         .NumberFloat, .NumberString, .Identifier, .Function => {},
@@ -1118,10 +1073,7 @@ fn allValueArgs(count: usize) u32 {
     return (@as(u32, 1) << @intCast(count)) - 1;
 }
 
-// Pattern decomposition: places + constraints.
-
-// Build stores the pattern; the fold folds it in place and the lowering
-// sweep decomposes it into places and arms.
+// Store a destructure pattern for folding and subsequent decomposition.
 fn convertDestructure(
     self: *Goal,
     scrutinee: NodeId,
@@ -1193,9 +1145,7 @@ fn pushConstraint(
     try constraints.append(self.alloc(), .{ .kind = kind, .region = region });
 }
 
-// Narrow a place index, length, or key count to the byte the match-step
-// ops encode it in, reporting a compile error when the pattern needs a
-// larger number.
+// Encode a pattern operand as a byte, diagnosing overflow.
 fn boundedByte(self: *Goal, value: usize, region: Region, comptime what: []const u8) Error!u8 {
     if (value > 255) {
         try self.printError(region, what ++ " ({d}) exceeds the maximum of 255", .{value});
@@ -1204,13 +1154,8 @@ fn boundedByte(self: *Goal, value: usize, region: Region, comptime what: []const
     return @intCast(value);
 }
 
-// Bottom-up constant folding of a pattern tree, run before lowering to
-// places and constraints. Constant merges, repeats, and negations fold
-// by interval/numeric arithmetic (Pattern.merge/repeat/negate);
-// negation distributes over a number merge (`-(X + 3)` is `-X + -3`) so
-// the merge's sole variable part stays solvable. Folding before lowering
-// keeps the constraint form free of the fold machinery it would
-// otherwise need on places and sub-sets.
+// Fold a pattern bottom-up before decomposition. Numeric negation distributes
+// over merges so their variable part remains solvable.
 fn foldPattern(self: *Goal, pattern: *Pattern.RNode) FoldError!*Pattern.RNode {
     switch (pattern.node) {
         .merge => |op| {
@@ -1225,11 +1170,8 @@ fn foldPattern(self: *Goal, pattern: *Pattern.RNode) FoldError!*Pattern.RNode {
         .repeat => |op| {
             const left = try self.foldPattern(op.left);
             const right = try self.foldPattern(op.right);
-            // Only constant-size results fold, matching the goal fold's
-            // deliberate exclusions: `2 * 3` is one number and a range
-            // scales by a constant count, but `"ab" * N`, `[A] * N`, and
-            // `2..3 * 2..3` (the discrete set {4,6,9}, not `4..9`) all
-            // stay unfolded to avoid materializing or mistyping.
+            // Fold only constant-size results. Range products such as
+            // 2..3 * 2..3 are discrete sets, not continuous ranges.
             if (try self.foldedPatternRepeat(left, right, pattern.region)) |folded| {
                 return folded;
             }
@@ -1282,9 +1224,6 @@ fn foldPattern(self: *Goal, pattern: *Pattern.RNode) FoldError!*Pattern.RNode {
             for (parts.items) |*p| p.* = try self.foldPattern(p.*);
             return pattern;
         },
-        // A bare identifier naming a constant scalar global inlines to the
-        // constant, so a surrounding merge/repeat/negation folds it. Frame
-        // locals and non-scalar globals resolve to null and stay identifiers.
         .identifier => |ident| {
             if (!self.isPlaceholder(ident.name)) {
                 if (self.inline_resolver) |resolver| {
@@ -1295,8 +1234,6 @@ fn foldPattern(self: *Goal, pattern: *Pattern.RNode) FoldError!*Pattern.RNode {
             }
             return pattern;
         },
-        // The leaf holds a goal expression; fold it so nested scalar
-        // globals inline there too.
         .function_call => |expr| {
             try self.foldNodeRec(expr);
             return pattern;
@@ -1305,11 +1242,8 @@ fn foldPattern(self: *Goal, pattern: *Pattern.RNode) FoldError!*Pattern.RNode {
     }
 }
 
-// Fold a pattern repeat whose result is constant-size: number * number,
-// null/true/false * non-negative integer (zero repetitions is null), and
-// a constant-number range scaled by a non-negative count (open bounds
-// stay open). Everything else — variable counts, `string * N`, `[A] * N`,
-// range * range — returns null and keeps the repeat node.
+// Fold numeric, boolean, null, and scaled numeric-range repeats with constant-size
+// results. Return null for variable counts or results requiring materialization.
 fn foldedPatternRepeat(
     self: *Goal,
     left: *Pattern.RNode,
@@ -1344,9 +1278,8 @@ fn foldedPatternRepeat(
                 .upper = new_upper,
             } }, region);
         },
-        // (P * a) * b = P * (a * b). A range inner count does not
-        // distribute ((P * 1..3) * 2 is P*2 | P*4 | P*6), so a non-number
-        // inner count stays nested.
+        // Numeric nested counts multiply; range counts must stay nested because
+        // (P * 1..3) * 2 is P*2 | P*4 | P*6.
         .repeat => |inner| {
             if (count == 1) return left;
             const inner_count = constPatternNumber(inner.right) orelse return null;
@@ -1355,7 +1288,6 @@ fn foldedPatternRepeat(
                 .right = try Pattern.create(self.alloc(), .{ .number_float = inner_count * count }, region),
             } }, region);
         },
-        // P * 1 = P for any other pattern.
         else => {
             if (count == 1) return left;
             return null;
@@ -1363,10 +1295,8 @@ fn foldedPatternRepeat(
     }
 }
 
-// Fold a flattened merge part list in place: adjacent constants fuse
-// (Pattern.merge), null identities drop, and adjacent placeholders
-// collapse (`_ + _` is one absorption). Mirrors what the constraint-level
-// foldMergeParts did, but on the pattern tree before lowering.
+// Fold adjacent merge constants, drop null identities, and collapse adjacent
+// placeholders in place.
 fn foldMergePartPatterns(self: *Goal, parts: *ArrayList(*Pattern.RNode)) FoldError!void {
     var write: usize = 0;
     for (parts.items) |part| {
@@ -1397,9 +1327,8 @@ fn constPatternNumber(pattern: *const Pattern.RNode) ?f64 {
     };
 }
 
-// The static merge type a pattern merge imposes: the first structurally
-// typed leaf, ignoring conflicts (they surface at lowering). Used only
-// to decide whether negation distributes.
+// Return the first structural merge type to decide whether negation distributes.
+// Conflicting types are diagnosed during lowering.
 fn mergeTypeOf(self: *Goal, pattern: *const Pattern.RNode) ?Ast.ValueType {
     return switch (pattern.node) {
         .merge => |op| self.mergeTypeOf(op.left) orelse self.mergeTypeOf(op.right),
@@ -1526,11 +1455,6 @@ fn lowerPattern(
                     return;
                 }
             }
-            // Fold adjacent constant parts and drop null identities on the
-            // flattened list (leading literals of a typed merge already
-            // fused in the array/string/object lowerings above; this is the
-            // solve_merge fallback). A merge that collapses to one part is
-            // that part's pattern.
             try self.foldMergePartPatterns(&part_patterns);
             if (part_patterns.items.len == 1) {
                 return self.lowerPattern(part_patterns.items[0], place, places, constraints);
@@ -1548,10 +1472,7 @@ fn lowerPattern(
             } }, region);
         },
         .repeat => {
-            // Flatten the `*` chain: repeat-of-repeat multiplies counts, so
-            // ((P * a) * b) and P * (a * b) both become pattern P with count
-            // factors [a, b]. Descend the pattern-nesting on the left; each
-            // right is a count factor, itself flattened if it is a product.
+            // Flatten nested repeats and count products into one factor list.
             var count_factors = ArrayList(Ast.Part).empty;
             var base = pattern;
             while (base.node == .repeat) {
@@ -1613,14 +1534,8 @@ fn collectMergePatterns(
     }
 }
 
-// Flatten an array merge with a static layout into constraints on the
-// merge's own place: array-pattern parts pin every offset, so their
-// elements land at elem/elem_back places and the at-most-one
-// unknown-length part takes the middle slice. The layout is
-// boundness-agnostic — a bound value at the slice place enforces the
-// total length implicitly — so at most one unknown-length part is the
-// only condition. Returns false to fall back to solve_merge (repeats,
-// negations, and second unknown-length parts keep the runtime solve).
+// Decompose a fixed-layout array merge into element and slice constraints. At most
+// one part may have unknown length; return false when runtime solving is required.
 fn lowerArrayMerge(
     self: *Goal,
     parts: []const *Pattern.RNode,
@@ -1721,12 +1636,8 @@ fn article(ty: Ast.ValueType) []const u8 {
     };
 }
 
-// The merge type a part imposes structurally, or null when only its
-// match-time value can type it (locals, placeholders, calls) or when it
-// is the merge identity (null). Ranges type as number: constant number
-// ranges fold by interval arithmetic, and a surviving range part in a
-// merge is invalid for every type. Negation only ever produces numbers,
-// so a negated part types as number whether its operand is bound or not.
+// Return a part's structural merge type, or null for identities and runtime-typed
+// parts. Ranges and negations impose the number type.
 fn mergePartStaticType(pattern: *const Pattern.RNode) ?Ast.ValueType {
     return switch (pattern.node) {
         .array => .array,
@@ -1740,13 +1651,8 @@ fn mergePartStaticType(pattern: *const Pattern.RNode) ?Ast.ValueType {
     };
 }
 
-// Flatten a string merge with a static byte layout: literal parts pin
-// the byte offsets, so leading literals become a prefix test, trailing
-// literals a suffix test, and the at-most-one unknown-length part takes
-// the byte slice between them. All-literal merges are left to constant
-// folding, and templates never reach here — a bound template
-// interpolation stringifies its value before comparing, which only the
-// backend (post-classification) can decide.
+// Decompose literal string parts into prefix/suffix tests around one unknown slice.
+// Templates require runtime stringification and use a separate lowering path.
 fn lowerStringMerge(
     self: *Goal,
     parts: []const *Pattern.RNode,
@@ -1817,12 +1723,8 @@ fn lowerStringMerge(
     return true;
 }
 
-// Flatten an object merge whose object parts have only constant string
-// keys: every pair lands as a has_key test plus key place on the merge's
-// own place, exactly like a plain object pattern, except the member
-// count is only exact when there is no slack part — the slack takes the
-// unclaimed members at a members_rest place. Duplicate keys across
-// parts and computed keys keep the runtime solve.
+// Decompose object-merge parts into key constraints and an optional rest.
+// Overlapping keys and unsupported parts retain runtime solving.
 fn lowerObjectMerge(
     self: *Goal,
     parts: []const *Pattern.RNode,
@@ -1848,9 +1750,7 @@ fn lowerObjectMerge(
                         try seen_keys.append(self.alloc(), key_str);
                         key_count += 1;
                     },
-                    // A variable or computed key is a search pair: it claims
-                    // one member the const keys didn't. It counts toward the
-                    // member minimum but can't be deduped statically.
+                    // Computed keys count toward the minimum but cannot be deduplicated statically.
                     else => {
                         has_search_pair = true;
                         key_count += 1;
@@ -1862,10 +1762,7 @@ fn lowerObjectMerge(
                 if (slack != null) return false;
                 slack = i;
             },
-            // A repeat part claims count-many disjoint member groups. Only
-            // one is allowed, its base must be an object chunk, and it does
-            // not coexist with a search pair in v1 (the claim array unifies
-            // the const-key seed and the repeat's claims, not a third source).
+            // Only one object-repeat part is supported; it cannot coexist with search pairs.
             .repeat => {
                 if (has_repeat) return false;
                 var base = part;
@@ -1882,9 +1779,7 @@ fn lowerObjectMerge(
         .place = place,
         .ty = .object,
     } }, region);
-    // A repeat part makes the member count dynamic, so no keys_exact even
-    // without a rest: exactness comes from the claim_members divisibility
-    // and coverage. keys_min still pins the const-key minimum.
+    // Repeat exactness comes from divisibility and claim coverage, not keys_exact.
     if (slack == null and !has_repeat) {
         try self.pushConstraint(constraints, .{ .keys_exact = .{
             .place = place,
@@ -1980,10 +1875,7 @@ fn concatLiterals(self: *Goal, parts: []const *Pattern.RNode) Error![]const u8 {
     return bytes;
 }
 
-// Flatten a repeat count expression into its multiplied factors: a
-// product `a * b` contributes both a and b (recursively), anything else
-// is one factor. Lets a compound count like `2 * N` join the factor list
-// the same way a nested `(P * 2) * N` chain does.
+// Append multiplied count factors recursively, treating other expressions as one factor.
 fn appendCountFactors(self: *Goal, count: *Pattern.RNode, factors: *ArrayList(Ast.Part)) Error!void {
     switch (count.node) {
         .repeat => |product| {
@@ -2004,8 +1896,6 @@ fn patternPart(self: *Goal, pattern: *Pattern.RNode) Error!Ast.Part {
             .expr = try self.patternLiteralGoal(pattern),
         },
         .function_call => |expr| .{ .expr = expr },
-        // Structural: array, object, merge, repeat, range, template,
-        // negation. The set is rooted at the part's portion of the value.
         else => .{ .sub = try self.patternSet(pattern) },
     };
 }
@@ -2021,10 +1911,8 @@ fn patternLimit(self: *Goal, bound: ?*Pattern.RNode) Error!Ast.Limit {
     };
 }
 
-// The loop cap implied by a repeat count pattern, when one is
-// recognizable at creation: an exact count, a bare local, an upper range
-// limit, or an evaluable expression. Unrecognized shapes impose no cap;
-// binding analysis clears caps whose reads are unbound.
+// Derive a loop cap from an exact count, local, upper bound, or evaluable expression.
+// Binding analysis clears caps with unbound reads.
 fn repeatCap(self: *Goal, pattern: *Pattern.RNode) Error!Ast.Limit {
     return switch (pattern.node) {
         .number_string, .number_float => .{
@@ -2079,16 +1967,8 @@ fn patternExprGoal(self: *Goal, pattern: *Pattern.RNode) Error!NodeId {
     };
 }
 
-// Goal→goal constant folding: constant merges, multiplications, and
-// negations fold bottom-up on the goals array, and each match/repeat's
-// pattern folds in place. Decomposition (decomposePatterns) runs afterward, so no
-// constraint-level folding is needed. Nodes rewrite in place; ids stay
-// stable.
-// Fold one graph node's body subtree, inlining scalar globals through
-// `resolver`. The frontend drives this per node so each fold sees the
-// owning node's dependency edges. foldPattern reads inline_resolver for
-// the same inlining; it is scoped to this call and restored on return so
-// the resolver-free re-folds during lowering never inline.
+/// Fold one graph node's body in place, inlining scalar globals through resolver.
+/// Node ids stay stable. Pattern decomposition must run afterward.
 pub fn foldBody(self: *Goal, body: NodeId, resolver: InlineResolver) FoldError!void {
     const prev = self.inline_resolver;
     self.inline_resolver = resolver;
@@ -2096,12 +1976,8 @@ pub fn foldBody(self: *Goal, body: NodeId, resolver: InlineResolver) FoldError!v
     try self.foldNodeRec(body);
 }
 
-// Post-order fold of a goal subtree: children fold first, then the
-// operator combines them. A scalar-global reference inlines in place, so
-// a parent merge/mult/neg/pattern sees the constant. foldPattern
-// allocates only pattern nodes and folding never appends goals, so the
-// goals array stays put and index-based mutation is stable. Lambda bodies
-// are separate graph nodes, folded when the frontend reaches them.
+// Fold children before their parent without appending goals. Lambda bodies are
+// separate graph nodes. The goals array stays stable throughout this walk.
 fn foldNodeRec(self: *Goal, id: NodeId) FoldError!void {
     switch (self.ast.goals.items[id].node) {
         .ident => |ident| {
@@ -2137,9 +2013,7 @@ fn foldNodeRec(self: *Goal, id: NodeId) FoldError!void {
             if (arm.guard) |g| try self.foldNodeRec(g);
             if (arm.body) |b| try self.foldNodeRec(b);
         },
-        // The callee names the function to invoke; it is never a foldable
-        // value, and inlining a scalar into it would turn a call-of-a-value
-        // error into malformed IR. Only the arguments fold.
+        // Callees must remain callable references, even when their globals are scalar.
         .call => |call| for (call.args) |arg| try self.foldNodeRec(arg),
         .array => |items| for (items.items) |item| try self.foldNodeRec(item),
         .object => |pairs| for (pairs.items) |pair| {
@@ -2150,9 +2024,6 @@ fn foldNodeRec(self: *Goal, id: NodeId) FoldError!void {
             if (range.lower) |l| try self.foldNodeRec(l);
             if (range.upper) |u| try self.foldNodeRec(u);
         },
-        // Fold the pattern but keep its original region: diagnostics
-        // point at the whole written pattern, not the narrower span a
-        // folded merge would carry.
         .match => |*match| {
             try self.foldNodeRec(match.scrutinee);
             match.pattern = try self.foldPatternKeepingRegion(match.pattern);
@@ -2166,9 +2037,8 @@ fn foldNodeRec(self: *Goal, id: NodeId) FoldError!void {
     }
 }
 
-// The constant scalar a (folded) declaration body evaluates to, or null
-// when the body is a function, a runtime value, or a structural literal.
-// Read by the frontend to resolve a scalar-global reference.
+/// Return a folded body's constant scalar, or null for functions, runtime values,
+/// and structural literals.
 pub fn scalarOfBody(self: *Goal, id: NodeId) ?ScalarValue {
     return switch (self.ast.goals.items[id].node) {
         .number_float => |f| .{ .number_float = f },
@@ -2181,9 +2051,7 @@ pub fn scalarOfBody(self: *Goal, id: NodeId) ?ScalarValue {
     };
 }
 
-// Fold a top-level pattern, preserving the source region it was written
-// with. A folded merge otherwise reports the span of its operands, which
-// drops surrounding parentheses from failure diagnostics.
+// Fold a pattern while preserving its full source region for diagnostics.
 fn foldPatternKeepingRegion(self: *Goal, pattern: *Pattern.RNode) FoldError!*Pattern.RNode {
     const region = pattern.region;
     const folded = try self.foldPattern(pattern);
@@ -2191,12 +2059,9 @@ fn foldPatternKeepingRegion(self: *Goal, pattern: *Pattern.RNode) FoldError!*Pat
     return folded;
 }
 
-// Decompose every match and repeat's folded pattern into places, arms,
-// caps, and count tests, then simplify. Runs after fold so patterns are
-// fully reduced. Lowering appends literal and expression goals, so only
-// the goals present before the sweep are visited, and each node is
-// lowered by value then written back by index — addGoal may reallocate
-// the goals list and invalidate a held pointer.
+/// Decompose folded patterns into constraints and simplify them. Run after folding.
+/// The sweep visits only existing goals and writes by index because lowering may
+/// append goals and invalidate pointers.
 pub fn decomposePatterns(self: *Goal) Error!void {
     const original_len = self.ast.goals.items.len;
     var i: usize = 0;
@@ -2219,11 +2084,7 @@ pub fn decomposePatterns(self: *Goal) Error!void {
     try self.simplifyPatterns();
 }
 
-// Post-folding pattern simplification: places no surviving constraint
-// reaches are pruned (a placeholder element interns its place at
-// creation but lowers to no constraints), then identity shells
-// collapse — an unconstrained single-arm match becomes its scrutinee,
-// an empty repeat count test drops.
+// Prune unused places and remove unconstrained matches and repeat count tests.
 fn simplifyPatterns(self: *Goal) FoldError!void {
     for (self.ast.constraint_sets.items) |*set| {
         var lists = [_][]Ast.Constraint{set.constraints.items};
@@ -2330,10 +2191,8 @@ fn remapPlaces(constraints: []Ast.Constraint, map: []const Ast.PlaceId) void {
 
 pub const FoldError = error{ OutOfMemory, InvalidCharacter };
 
-// A constant scalar a global reference folds to. Strings and number
-// digits are arena slices shared across modules, so a value extracted
-// from one module inlines safely into another. Structural values
-// (arrays, objects) are deliberately excluded.
+/// A foldable scalar. String and number-digit slices share an arena across modules,
+/// so they can be inlined across module boundaries.
 pub const ScalarValue = union(enum) {
     number_float: f64,
     number_string: Ast.NumberString,
@@ -2368,10 +2227,7 @@ pub const ScalarValue = union(enum) {
     }
 };
 
-// Supplied by the frontend for the duration of a foldBody call: it holds
-// the graph context a scalar-global lookup needs (the owning node's
-// dependency edges, alias terminals, cross-module goals) that Goal cannot
-// reach on its own.
+/// Graph-aware scalar lookup supplied by the frontend during foldBody.
 pub const InlineResolver = struct {
     ctx: *anyopaque,
     scalarFn: *const fn (ctx: *anyopaque, name: PathTable.Id) FoldError!?ScalarValue,

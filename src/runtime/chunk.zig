@@ -62,7 +62,6 @@ pub const Chunk = struct {
 
     pub fn writeJump(self: *Chunk, allocator: Allocator, op: OpCode, loc: Region) !usize {
         try self.writeOp(allocator, op, loc);
-        // Dummy operands that will be patched later
         try self.writeShort(allocator, 0xffff, loc);
         return self.nextByteIndex() - 2;
     }
@@ -97,7 +96,6 @@ pub const Chunk = struct {
             try writer.print("\n{d}:{s}\n", .{ module.id, name });
         }
 
-        // builtin module has no source to print
         if (module.source.len > 0) {
             try module.printSourceRange(self.source_region, writer);
             try writer.print("\n{s:=^40}\n", .{""});
@@ -112,7 +110,6 @@ pub const Chunk = struct {
     }
 
     pub fn disassembleInstruction(self: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
-        // print address
         try writer.print("{:0>4} ", .{offset});
 
         try writer.print("   | ", .{});

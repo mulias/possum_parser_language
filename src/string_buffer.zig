@@ -1,12 +1,10 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
-/// An appendable byte buffer: the owned-bytes storage behind leaf
-/// strings.
+/// An appendable byte buffer backing leaf strings. size counts used bytes;
+/// the allocated buffer length is capacity.
 pub const StringBuffer = struct {
-    /// The internal character buffer
     buffer: ?[]u8 = null,
-    /// The total size of the StringBuffer
     size: usize = 0,
 
     /// Deallocates the internal buffer
@@ -17,7 +15,7 @@ pub const StringBuffer = struct {
     /// Allocates space for the internal buffer
     pub fn allocate(self: *StringBuffer, gpa: Allocator, bytes: usize) !void {
         if (self.buffer) |buffer| {
-            if (bytes < self.size) self.size = bytes; // Clamp size to capacity
+            if (bytes < self.size) self.size = bytes;
             self.buffer = try gpa.realloc(buffer, bytes);
         } else {
             self.buffer = try gpa.alloc(u8, bytes);
@@ -49,7 +47,7 @@ pub const StringBuffer = struct {
         self.size = 0;
     }
 
-    /// Returns the StringBuffer as a string literal
+    /// Borrow the buffer's used bytes.
     pub fn str(self: StringBuffer) []const u8 {
         if (self.buffer) |buffer| return buffer[0..self.size];
         return "";

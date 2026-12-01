@@ -78,16 +78,15 @@ pub const Ast = struct {
         kind: enum { Parser, Value, Underscore },
     };
 
+    /// A disk-path or logical embedded-module import. Private (_!) imports are usable
+    /// within the importing module but are not re-exported.
     pub const ImportNode = struct {
         path: Path,
         selector: ?[]const u8,
-        // '_!': the import is usable in this module but not re-exported.
         private: bool,
 
         pub const Path = union(enum) {
-            // A disk path from a string literal.
             file: []const u8,
-            // A logical embedded-module name like "stdlib/json".
             stdlib: []const u8,
         };
     };

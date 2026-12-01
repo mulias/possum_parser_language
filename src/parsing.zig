@@ -37,8 +37,7 @@ pub fn isValidNumberString(bytes: []const u8) bool {
     if (!scanner.isAtEnd()) return false;
     if (token.tokenType != .Number) return false;
 
-    // scanNumber accepts a lone sign ("-") as a Number token; a real
-    // number needs at least one digit, else parseFloat later panics.
+    // A lone sign scans as a number but must not reach parseFloat.
     for (bytes) |b| if (b >= '0' and b <= '9') return true;
     return false;
 }
