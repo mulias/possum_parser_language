@@ -5,14 +5,6 @@ const Ast = @import("goal_ast.zig");
 const Paths = @import("path_table.zig").PathTable;
 const Region = @import("../region.zig").Region;
 
-// Compile-time check of parser function calls against the callee's declared
-// parameter kinds. A goal `call` records which arguments are values
-// (value_args) and a declaration which parameters are values (param_types);
-// a mismatch on a parser-invoked callee is the surface parser-vs-value
-// error. Value calls target value functions, whose params are all values
-// and so always match, so only calls with a parser-kind identifier callee
-// need checking.
-
 pub const Diagnostic = struct {
     region: Region,
     expected: Kind,
@@ -20,6 +12,9 @@ pub const Diagnostic = struct {
     pub const Kind = enum { parser, value };
 };
 
+/// Check parser calls against declared parameter kinds. value_args and param_types
+/// encode value positions as set bits. Value calls always have value parameters;
+/// only parser-kind identifier callees require this check.
 pub fn checkFunction(
     frontend: *Frontend,
     node: *Frontend.DependencyGraphNode,
@@ -32,8 +27,6 @@ pub fn checkFunction(
 
 const Checker = struct {
     frontend: *Frontend,
-    // The dependency-graph node whose body is being checked. Its locals and
-    // dependencies stand in for the compiler's per-function scope stack.
     node: *Frontend.DependencyGraphNode,
     ast: *const Ast,
 
@@ -76,8 +69,7 @@ const Checker = struct {
                 if (range.lower) |lower| if (try self.walk(lower)) |d| return d;
                 if (range.upper) |upper| return self.walk(upper);
             },
-            // The count pattern is not parser context; only the repeated
-            // body is walked, matching the surface check.
+            // Repeat counts and destructure patterns contain no parser-invoked calls.
             .repeat => |rep| return self.walk(rep.body),
             // A match comes from a destructure: only its scrutinee is parser
             // context. The pattern side holds no parser-invoked calls.
@@ -95,15 +87,11 @@ const Checker = struct {
             .ident => |ident| ident,
             else => return null,
         };
-        // Value calls always match their value callee's all-value params.
         if (ident.kind != .parser) return null;
         // A local callee shadows any global; its param kinds are only
         // runtime known and are asserted by the emitted bytecode.
         if (self.isLocal(ident.name)) return null;
         const decl = (try self.resolveFunction(ident.name)) orelse return null;
-        // An arity mismatch is its own error; kinds only compare
-        // positionally when the arity matches. Args past bit 31 are
-        // unrepresentable and rejected by the compiler.
         if (decl.params.items.len != call.args.len) return null;
 
         var i: usize = 0;
@@ -129,10 +117,8 @@ const Checker = struct {
         return false;
     }
 
-    // Resolve a callee name to the declaration it names, chasing
-    // parameterless bare-identifier aliases the way the backend
-    // denormalizes them. Precompiled builtins and unresolved names have no
-    // declaration to check against.
+    // Resolve a callee through parameterless aliases. Builtins and unresolved names
+    // have no declaration to check.
     fn resolveFunction(self: *Checker, name: Paths.Id) error{OutOfMemory}!?*const Ast.Declaration {
         var node = self.node;
         var ref = name;

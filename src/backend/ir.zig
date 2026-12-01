@@ -15,24 +15,19 @@ pub const MatchBoundSide = runtime.MatchBoundSide;
 const Region = @import("../region.zig").Region;
 const StringTable = runtime.StringTable;
 
-// Linear instruction list emitted by the compiler for a single function.
-// Jumps reference instruction indices. Byte offsets, jump distances, and
-// variable-length operand encodings are resolved when the instructions are
-// written to a Chunk.
+/// Linear instructions for one function. Jumps reference instruction indices;
+/// serialization resolves byte offsets and operand encodings. overflow_region and
+/// verify_failure identify failed jump encoding and verification, respectively.
 pub const Ir = struct {
     instructions: ArrayList(Insn) = .empty,
-    // Set when writeTo fails with ShortOverflow, so the caller can report
-    // where the oversized jump is.
     overflow_region: ?Region = null,
-    // Set when verify fails, so the caller can report which instruction
-    // failed.
     verify_failure: ?Index = null,
 
     pub const Index = u32;
 
     pub const unpatched_jump: Index = std.math.maxInt(Index);
 
-    // A match register, numbered from the base of the window it is in.
+    /// A match register, numbered from the base of the window it is in.
     pub const Reg = enum(u8) { _ };
 
     pub const Insn = struct {
@@ -40,6 +35,9 @@ pub const Ir = struct {
         region: Region,
     };
 
+    /// Typed instruction operands; runtime OpCode defines execution. Match registers
+    /// are relative to the current window, except parent_src. Fallible match steps
+    /// use their innermost window's shared failure target.
     pub const Operand = union(enum) {
         none: OpCode,
         byte: struct { op: OpCode, byte: u8 },
@@ -53,176 +51,45 @@ pub const Ir = struct {
         call_tail_function_constant: u24,
         jump: struct { op: OpCode, target: Index },
         jump_back: struct { op: OpCode, target: Index },
-        // Match step operands. Registers are match window registers.
-        // Semidet steps carry no fail target: on failure they jump to the
-        // innermost open window's shared fail block, recorded on
-        // MatchWindowEnter (w_enter).
-        // MatchScrutinee (dst): copy the value under test from the stack top
-        // into dst.
         match_scrutinee: struct { dst: Reg },
-        // MatchSubScrutinee (dst, parent_src): copy a register of the
-        // enclosing window into this window's dst.
         match_sub_scrutinee: struct { dst: Reg, parent_src: Reg },
-        // MatchIterInit (cursor): reset a member scan cursor.
         match_iter_init: struct { cursor: Reg },
-        // MatchBind (slot, src): copy src into a frame-local slot.
         match_bind: struct { slot: u8, src: Reg },
-        // MatchElem (dst, src, index, from): det projection of src's
-        // element at index, counted from either end.
         match_elem: struct { dst: Reg, src: Reg, index: u8, from: MatchEnd },
-        // MatchSlice (dst, src, front, back): det copy of src without its
-        // first `front` and last `back` elements or bytes.
         match_slice: struct { dst: Reg, src: Reg, front: u8, back: u8 },
-        // MatchType (reg, class): semidet type test.
         match_type: struct { reg: Reg, class: MatchTypeClass },
-        // MatchEval (reg): semidet — pop the evaluated value and compare it
-        // against reg.
         match_eval: struct { reg: Reg },
-        // MatchSubtractEval/MatchDivideEval (dst, src): semidet — pop an
-        // evaluated number and write src minus or divided by it into dst.
         match_residual_eval: struct { op: OpCode, dst: Reg, src: Reg },
-        // MatchMergeEval (dst, src, from): semidet — pop the merged known
-        // parts and write the residual of src without them, stripped from
-        // either end, into dst.
         match_merge_eval: struct { dst: Reg, src: Reg, from: MatchEnd },
-        // MatchRepeatValue/MatchRepeatChunk (src, dst): semidet — pop the
-        // evaluated repeat pattern (or count) and write the derived count
-        // (or representative chunk) of src into dst.
         match_repeat_eval: struct { op: OpCode, src: Reg, dst: Reg },
-        // MatchRangeBound (reg, side): semidet — pop the evaluated bound
-        // and test reg against it as one end of a range.
         match_range_bound: struct { reg: Reg, side: MatchBoundSide },
-        // MatchClaimSeed (dst, keys): det — a fresh claim array in dst
-        // holding the key-list constant's keys.
         match_claim_seed: struct { dst: Reg, keys: u16 },
-        // MatchClaimAdd (claim, key): det — append the key register to the
-        // claim array.
         match_claim_add: struct { claim: Reg, key: Reg },
-        // MatchClaimObject (claim, src): semidet — pop an evaluated object
-        // part and claim each of its members against src.
         match_claim_object: struct { claim: Reg, src: Reg },
-        // MatchWindowEnter (width, fail target): open a match register
-        // window sized to width; the target is the window's shared fail
-        // block, where every semidet step inside the window jumps on
-        // failure (§ per-window failure continuation).
         w_enter: struct { width: u8, target: Index },
-        // MatchCount (register, immediate count, mode): semidet size test.
-        // Counts array elements, object members, or string bytes and
-        // compares against the immediate.
         match_count: struct { reg: Reg, n: u8, mode: MatchCountMode },
-        // MatchCmp (register, comparand kind, arg): semidet equality test.
-        // kind selects the comparand — constant (arg = constant index),
-        // slot (arg = bound local slot), or reg (arg = another scratch
-        // register).
         match_cmp: struct { reg: Reg, kind: MatchCmpKind, arg: u16 },
-        // MatchCast (dst, src, target type): semidet parse of src's string
-        // bytes into dst as a number, boolean, or JSON document.
         match_cast: struct { dst: Reg, src: Reg, ty: MatchCastKind },
-        // MatchStrEnd (reg, from, literal): semidet — reg's string starts
-        // (front) or ends (back) with the literal constant.
         match_str_end: struct { reg: Reg, from: MatchEnd, literal: u16 },
-        // MatchKey (dst, src, key): semidet — project src's member under
-        // the key constant into dst.
         match_key: struct { dst: Reg, src: Reg, key: u16 },
-        // MatchMergeBool (dst, src, static): semidet — the residual of a
-        // boolean merge of src with the folded static constant, into dst.
         match_merge_bool: struct { dst: Reg, src: Reg, static: u16 },
-        // MatchObjectRest (dst, src, keys): det — a fresh object of src's
-        // members without the key-list constant's keys, into dst.
         match_object_rest: struct { dst: Reg, src: Reg, keys: u16 },
-        // MatchMergeNum (dst, src, folded-constant sum, negate): the
-        // residual of a number merge. negate flips src − sum to sum − src
-        // for a leftover under an odd negation count.
         match_merge_num: struct { dst: Reg, src: Reg, constant: u16, negate: bool },
-        // MatchClaimScan (key_dst, val_dst, src, cursor, claim): semidet
-        // member search. Scans src's members from the cursor for the first
-        // key not in the claim array register, projects its key and value,
-        // and advances the cursor. Fails to the window on exhaustion. The
-        // match's own claim happens later via MatchClaimAdd.
         match_claim_scan: struct { key_dst: Reg, val_dst: Reg, src: Reg, cursor: Reg, claim: Reg },
-        // MatchClaimKey (key_dst, val_dst, src, claim): semidet member
-        // probe by the popped known key (a string, runtime error otherwise).
-        // Fails to the window when the key is absent or already in the claim
-        // array; on success projects its key and value for the value window
-        // and a following MatchClaimAdd.
         match_claim_key: struct { key_dst: Reg, val_dst: Reg, src: Reg, claim: Reg },
-        // MatchClaimDoneCount (claim, src, target): object-repeat group-loop
-        // head. `src` names the count register holding the target claim size —
-        // the whole member count for an object repeat, or a count-derived size
-        // for an inexact object-merge repeat. Jumps to the done target once the
-        // claim array reaches that size (all groups claimed); otherwise falls
-        // through to match one more group. A success branch, not a failure.
         match_claim_done: struct { claim: Reg, src: Reg, target: Index },
-        // MatchClaimCount (src, pair_len, seed, count_dst): semidet object-
-        // merge repeat count. count_dst = (members(src) - seed) / pair_len,
-        // failing to the window when src is not an object, the seed exceeds
-        // the member count, or the remainder is nonzero.
         match_claim_count: struct { src: Reg, pair_len: u8, seed: u8, count_dst: Reg },
-        // MatchCountLoad (dst, pair_len, claim): semidet — pop the evaluated
-        // count product and write the target claim size (the claim array's
-        // current length + count * pair_len) into dst, failing on a negative
-        // or non-integer count. The array must already be seeded.
         match_count_load: struct { dst: Reg, pair_len: u8, claim: Reg },
-        // MatchClaimRest (dst, src, claim): det — a fresh object of src's
-        // members whose keys are not in the claim array, its creator handle
-        // into dst.
         match_claim_rest: struct { dst: Reg, src: Reg, claim: Reg },
-        // MatchBound (reg, side, kind, arg): semidet one-ended range test.
-        // An upper side tests value<=bound, a lower side bound<=value;
-        // kind is const_elem (arg a constant index) or read (arg a bound
-        // local slot). The range-value gate is carried by the comparison;
-        // bind/global/eval bounds are split at compile time into MatchBind
-        // / a constant / a call + MatchRangeBound, so none reach here.
         match_bound: struct { reg: Reg, side: MatchBoundSide, kind: RangeLimitKind, arg: u16 },
-        // MatchRepeatRange (src, count dst, lower kind+arg, upper
-        // kind+arg): semidet codepoint scan of src's string against the
-        // range bounds, writing the codepoint count into dst. Bound kinds
-        // are the non-evaluated range-bound subset (none/const/read).
         match_repeat_range: struct { op: OpCode, src: Reg, dst: Reg, lower_kind: RangeLimitKind, lower_arg: u16, upper_kind: RangeLimitKind, upper_arg: u16 },
-        // MatchRepeatInit (src, chunk element length, count dst, base):
-        // semidet array-repeat loop entry — array check and divisibility,
-        // count = len / L into count_dst, base primed to -L so the first
-        // MatchRepeatNext advances it to 0.
         match_repeat_init: struct { src: Reg, len: u8, count_dst: Reg, base: Reg },
-        // MatchRepeatNext (src, base, chunk element length, chunk_dst):
-        // loop head — advance base by L and jump to the done target when
-        // the array is exhausted; otherwise materialize the chunk slice
-        // src[base..base+L] into chunk_dst for the chunk sub-pattern.
         match_repeat_next: struct { src: Reg, base: Reg, len: u8, chunk_dst: Reg, target: Index },
-        // MatchSpanInit (src, front cursor, end cursor): det span-template
-        // loop entry — front = 0, end = src's byte length (string) or
-        // element count (array). src's type is fixed by the preceding
-        // MatchType.
         match_span_init: struct { src: Reg, front: Reg, end: Reg },
-        // MatchSpanRest (dst, src, front cursor, end cursor): det — the
-        // span [front..end) into dst: a string substring (InputSubstring
-        // range reuse else copy) or a fresh array slice, the solvable's raw
-        // range.
         match_span_rest: struct { dst: Reg, src: Reg, front: Reg, end: Reg },
-        // MatchSpanChunk (dst, src, cursor, opposite cursor, from,
-        // length): semidet — slice a fixed-length array chunk at the cursor
-        // (forward [cursor..cursor+len) from the front, else
-        // [cursor-len..cursor)), failing if it does not fit before the
-        // opposite cursor, materialize it as a fresh array into dst, and
-        // advance/retreat the cursor. A structural array-merge part; a
-        // child window matches dst.
         match_span_chunk: struct { dst: Reg, src: Reg, cursor: Reg, opp: Reg, from: MatchEnd, len: u8 },
-        // MatchStrLit (src, cursor, opposite cursor, from, literal
-        // constant): semidet — compare the constant's bytes at the cursor
-        // (forward [front..front+len) from the front, else [end-len..end)),
-        // failing if they don't fit before the opposite cursor or differ,
-        // then advance/retreat the cursor.
         match_str_lit: struct { src: Reg, cursor: Reg, opp: Reg, from: MatchEnd, constant: u16 },
-        // MatchSpanVal (src, cursor, opposite cursor, from): semidet —
-        // pop the evaluated segment value off the stack and compare/advance
-        // by its runtime length: a string chomp (stringified, like
-        // MatchStrLit) or an element-wise array compare at the cursor.
         match_span_val: struct { src: Reg, cursor: Reg, opp: Reg, from: MatchEnd },
-        // MatchStrChar (dst, src, cursor, opposite cursor, from): semidet —
-        // decode one codepoint at the cursor (forward lead-byte length;
-        // back continuation walk landing exactly), materialize it as a
-        // string into dst, and advance/retreat. The range test follows
-        // against dst.
         match_str_char: struct { dst: Reg, src: Reg, cursor: Reg, opp: Reg, from: MatchEnd },
     };
 
@@ -240,20 +107,17 @@ pub const Ir = struct {
         return index;
     }
 
-    // Rewrite the constant push at `index` to push a mutable copy. The
-    // compiler only knows a container constant will be mutated by inserts
-    // after the push is emitted.
+    /// Rewrite the constant push at `index` to push a mutable copy. The
+    /// compiler only knows a container constant will be mutated by inserts
+    /// after the push is emitted.
     pub fn patchConstantMutable(self: *Ir, index: Index) void {
         const insn = &self.instructions.items[index];
         const idx = insn.operand.get_constant;
         insn.operand = .{ .get_constant_mutable = idx };
     }
 
-    // Rewrite calls into their tail variants when the frame runs nothing
-    // after the callee returns: the call's fallthrough, following
-    // unconditional jumps, is End. The compiler emits every call in its
-    // non-tail form and marks tail calls here, once the function's shape is
-    // final. Run after all jumps are patched.
+    /// Mark calls whose continuation reaches End through unconditional jumps as tail
+    /// calls. Run after all jump targets are patched.
     pub fn markTailCalls(self: *Ir) void {
         const insns = self.instructions.items;
         for (insns, 0..) |*insn, i| {
@@ -293,7 +157,7 @@ pub const Ir = struct {
         return false;
     }
 
-    // Point the jump at `index` to the next instruction to be emitted.
+    /// Point the jump at `index` to the next instruction to be emitted.
     pub fn patchJumpTarget(self: *Ir, index: Index) void {
         const insn = &self.instructions.items[index];
         const target = switch (insn.operand) {
@@ -307,8 +171,8 @@ pub const Ir = struct {
         target.* = self.nextIndex();
     }
 
-    // Set the width of the MatchWindowEnter at `index`, known only once
-    // every step in the window has taken its registers.
+    /// Set the width of the MatchWindowEnter at `index`, known only once
+    /// every step in the window has taken its registers.
     pub fn patchWindowWidth(self: *Ir, index: Index, width: u8) void {
         self.instructions.items[index].operand.w_enter.width = width;
     }
@@ -762,14 +626,9 @@ pub const Ir = struct {
         MissingEnd,
     };
 
-    // Check that the instruction list is well formed before serializing it:
-    // every instruction is reachable, jumps are patched and land in bounds,
-    // no op pops more than the stack holds, stack depth agrees wherever two
-    // paths join, local slot reads stay inside the frame, match registers
-    // stay inside their window, and no path falls off the end of the
-    // function. `entry_depth` is the number of stack values in the frame at
-    // entry: the function itself plus its arguments. On failure
-    // `verify_failure` holds the offending instruction index.
+    /// Verify reachability, jump targets, stack depth, local slots, and match-register
+    /// windows before serialization. entry_depth includes the function and arguments.
+    /// On failure, verify_failure identifies the offending instruction.
     pub fn verify(self: *Ir, allocator: Allocator, entry_depth: u32) (Allocator.Error || VerifyError)!void {
         const insns = self.instructions.items;
 
@@ -842,10 +701,8 @@ pub const Ir = struct {
         }
     }
 
-    // Every match register operand must be below the width of the window it
-    // names. A forward walk tracks open windows the way matchFailTargets
-    // does: a window opens at its MatchWindowEnter and closes at its fail
-    // block.
+    // Check register operands against their window widths, tracking each window
+    // from its entry to its failure block.
     fn verifyRegisters(self: *Ir, allocator: Allocator) (Allocator.Error || VerifyError)!void {
         const Window = struct { fail: Index, width: u8 };
         var windows = ArrayList(Window).empty;
@@ -897,10 +754,8 @@ pub const Ir = struct {
         };
     }
 
-    // The match registers an instruction names in its own window.
-    // MatchSubScrutinee's parent_src names a register of the enclosing
-    // window instead, so it is not listed. A register-kind MatchCmp's arg
-    // must fit in a byte (regArgFits).
+    /// Return operands naming registers in the instruction's own window. Parent-window
+    /// registers are excluded. Register-kind MatchCmp arguments must fit in a byte.
     pub fn regOperands(operand: Operand) RegOperands {
         return switch (operand) {
             .none,
@@ -1053,10 +908,8 @@ pub const Ir = struct {
         };
     }
 
-    // The local slot an instruction overwrites without reading its previous
-    // value, if any. Match scratch registers live on the match register
-    // stack, not the frame, so only SetLocal and BindLocal target a frame
-    // slot here.
+    /// Return the frame-local slot overwritten without reading its previous value,
+    /// or null. Match scratch registers belong to a separate address space.
     pub fn localSlotDefOperand(op: OpCode, operand: Operand) ?u32 {
         return switch (op) {
             .BindLocal, .SetLocal => switch (operand) {
@@ -1067,12 +920,9 @@ pub const Ir = struct {
         };
     }
 
-    // For each instruction, the IR index of the fail block it jumps to on
-    // failure, or unpatched_jump for instructions that don't fail to a
-    // window. A forward walk tracks open windows: MatchWindowEnter pushes
-    // its fail target and it is popped once the walk reaches that fail
-    // block, so a window-failing op (and a MatchRefail cascading out of a
-    // just-closed child) resolves to the innermost still-open window.
+    /// Return each instruction's innermost window failure target, or unpatched_jump
+    /// when it cannot fail to a window. A just-closed child's MatchRefail targets
+    /// the still-open parent window.
     pub fn matchFailTargets(self: *const Ir, allocator: Allocator) Allocator.Error![]Index {
         const insns = self.instructions.items;
         const targets = try allocator.alloc(Index, insns.len);
@@ -1178,8 +1028,6 @@ test "jump distances are resolved from instruction indices" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    // Mirror of the `or` emission pattern:
-    //   SetInputMark; <left>; Or -> after; <right>; after:
     _ = try ir.push(allocator, .{ .none = .SetInputMark }, testRegion(0));
     const loop_start = ir.nextIndex();
     _ = try ir.push(allocator, .{ .get_constant = 0x1234 }, testRegion(1));
@@ -1193,13 +1041,6 @@ test "jump distances are resolved from instruction indices" {
     defer chunk.deinit(allocator);
     try ir.writeTo(allocator, &chunk);
 
-    // Byte layout:
-    //   0: SetInputMark
-    //   1: GetConstant2 (3 bytes)
-    //   4: Or +4 (target byte 11)
-    //   7: Merge
-    //   8: JumpBack -10 (target byte 1)
-    //  11: End
     try testing.expectEqualSlices(u8, &[_]u8{
         @intFromEnum(OpCode.SetInputMark),
         @intFromEnum(OpCode.GetConstant2),
@@ -1235,8 +1076,6 @@ test "markTailCalls rewrites local and constant call forms" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    // Conditional shape: each branch's call reaches End, the then-branch
-    // through an unconditional Jump.
     _ = try ir.push(allocator, .{ .none = .SetInputMark }, testRegion(0));
     _ = try ir.push(allocator, .{ .none = .ParseCodepoint }, testRegion(1));
     const cond = try ir.push(allocator, .{ .jump = .{ .op = .ConditionalThen, .target = Ir.unpatched_jump } }, testRegion(2));
@@ -1258,8 +1097,6 @@ test "markTailCalls leaves calls whose result the frame consumes" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    // A call followed by Merge, and a call followed by a conditional jump
-    // that targets End: both still run frame code after returning.
     _ = try ir.push(allocator, .{ .byte = .{ .op = .CallFunction, .byte = 0 } }, testRegion(0));
     _ = try ir.push(allocator, .{ .none = .Merge }, testRegion(1));
     _ = try ir.push(allocator, .{ .call_function_constant = 2 }, testRegion(2));
@@ -1279,8 +1116,6 @@ test "verify accepts a balanced function" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    // Mirror of the `or` emission pattern for a zero-arity function:
-    //   SetInputMark; <left>; Or -> after; <right>; after: End
     _ = try ir.push(allocator, .{ .none = .SetInputMark }, testRegion(0));
     _ = try ir.push(allocator, .{ .get_constant = 0 }, testRegion(1));
     const jump = try ir.push(allocator, .{ .jump = .{ .op = .Or, .target = Ir.unpatched_jump } }, testRegion(2));
@@ -1296,8 +1131,6 @@ test "verify accepts a loop with a balanced body" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    // Repeat shape: accumulator on the stack, then loop parsing and merging
-    // until the parser fails, dropping the failure on the way out.
     _ = try ir.push(allocator, .{ .byte = .{ .op = .GetLocal, .byte = 0 } }, testRegion(0));
     const loop_start = ir.nextIndex();
     _ = try ir.push(allocator, .{ .none = .ParseCodepoint }, testRegion(1));
@@ -1308,7 +1141,6 @@ test "verify accepts a loop with a balanced body" {
     _ = try ir.push(allocator, .{ .none = .Drop }, testRegion(5));
     _ = try ir.push(allocator, .{ .none = .End }, testRegion(6));
 
-    // Entry: function + one arg holding the accumulator.
     try ir.verify(allocator, 2);
 }
 
@@ -1329,7 +1161,6 @@ test "verify rejects join points with mismatched depths" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    // The fallthrough path pushes one more value than the jump path.
     _ = try ir.push(allocator, .{ .get_constant = 0 }, testRegion(0));
     const jump = try ir.push(allocator, .{ .jump = .{ .op = .JumpIfFailure, .target = Ir.unpatched_jump } }, testRegion(1));
     _ = try ir.push(allocator, .{ .get_constant = 1 }, testRegion(2));
@@ -1397,7 +1228,6 @@ test "verify rejects local slots outside the frame" {
     _ = try ir.push(allocator, .{ .byte = .{ .op = .GetLocal, .byte = 3 } }, testRegion(0));
     _ = try ir.push(allocator, .{ .none = .End }, testRegion(1));
 
-    // Frame holds the function plus two args: slots 0 and 1 only.
     try testing.expectError(Ir.VerifyError.LocalSlotOutOfRange, ir.verify(allocator, 3));
 }
 

@@ -4,7 +4,6 @@ const Region = @import("region.zig").Region;
 const highlight = @import("highlight.zig");
 const HighlightConfig = highlight.HighlightConfig;
 
-// Test helper to capture writer output
 var test_buffer: std.Io.Writer.Allocating = undefined;
 
 fn getTestWriter() *std.Io.Writer {
@@ -328,7 +327,6 @@ test "highlight line numbers width calculation" {
     initTestBuffer();
     defer deinitTestBuffer();
 
-    // Create source with many lines to test line number width
     var source_buffer = std.Io.Writer.Allocating.init(testing.allocator);
     defer source_buffer.deinit();
 
@@ -443,7 +441,6 @@ test "highlight region spanning more than 4 lines - should truncate" {
         \\line 6
         \\line 7
     ;
-    // Region spans from "line 2" to "line 6" (5 lines)
     const region = Region.new(7, 41); // "line 2\nline 3\nline 4\nline 5\nline 6"
 
     try highlight.highlightRegion(source, region, getTestWriter(), HighlightConfig{});
@@ -475,7 +472,6 @@ test "highlight region spanning exactly 4 lines - should not truncate" {
         \\line 5
         \\line 6
     ;
-    // Region spans from "line 2" to "line 5" (exactly 4 lines)
     const region = Region.new(7, 34); // "line 2\nline 3\nline 4\nline 5"
 
     try highlight.highlightRegion(source, region, getTestWriter(), HighlightConfig{});
@@ -512,7 +508,6 @@ test "highlight very long region - truncates to first and last line" {
         \\line 09
         \\line 10
     ;
-    // Region spans from "line 02" to "line 09" (8 lines)
     const region = Region.new(8, 71); // "line 02\n...line 09"
 
     try highlight.highlightRegion(source, region, getTestWriter(), HighlightConfig{});

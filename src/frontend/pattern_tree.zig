@@ -6,13 +6,8 @@ const PathTable = @import("path_table.zig").PathTable;
 // A goal ast NodeId, kept opaque here to avoid a goal_ast import cycle.
 const GoalNodeId = u32;
 
-// The pattern tree goal builds from the parsed ast and folds before
-// lowering to places and constraints. Structurally the surface pattern
-// language: merges, repeats, ranges, negations, arrays, objects,
-// templates, identifiers, calls, and literals. A function-call leaf is
-// value-converted at build to a goal node the resolver can walk; every
-// other leaf stays structural until lowering.
-
+/// Structural patterns built from the parsed AST, folded before decomposition into
+/// places and constraints. Call leaves refer to value-converted goal nodes.
 pub const Pattern = @This();
 
 pub const RNode = struct {
@@ -312,13 +307,11 @@ pub fn negate(allocator: Allocator, node: RNode, region: Region) !?RNode {
 
             if (range.lower) |lower| {
                 const neg = try negate(allocator, lower.*, lower.region) orelse return null;
-                // negating flips range, lower is now upper
                 neg_upper = try create(allocator, neg.node, neg.region);
             }
 
             if (range.upper) |upper| {
                 const neg = try negate(allocator, upper.*, upper.region) orelse return null;
-                // negating flips range, upper is now lower
                 neg_lower = try create(allocator, neg.node, neg.region);
             }
 

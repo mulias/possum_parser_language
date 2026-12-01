@@ -12,19 +12,11 @@ const Region = @import("region.zig").Region;
 const VM = @import("runtime.zig").VM;
 const writers = @import("testing.zig").writers;
 
-// Fuzz the ast -> format -> compile pipeline: build a random parsed ast with
-// placeholder regions, print it with the formatter, and compile the printed
-// source through the full frontend and backend. A random program may be
-// rejected with a reported compile error, but it must never crash, fail to
-// parse (the formatter's output is always valid source), or fail without
-// printing a diagnostic. UnsupportedPattern failures are the pattern-bytecode
-// gaps still to close; each finding's printed program is a candidate todo.t
-// case.
+// Fuzz AST generation, formatting, and compilation. Random programs may be rejected
+// with diagnostics but must parse and never crash or fail silently.
 //
-// Under `zig build test` this runs once with empty fuzz input (every Smith
-// choice takes its first weight's minimum) as a smoke test. Under
-// `zig build test --fuzz` the fuzzer drives the Smith choices with coverage
-// feedback.
+// zig build test runs an empty-input smoke case; --fuzz supplies coverage-guided
+// choices through Smith.
 
 test "format-compile" {
     try std.testing.fuzz({}, testOne, .{});
@@ -43,14 +35,11 @@ fn testOne(_: void, smith: *Smith) !void {
     formatter.format(&ast, &out.writer) catch return error.OutOfMemory;
     const source = out.written();
 
-    // In fuzz mode, persist the program before compiling so that a crash
-    // inside the compiler leaves it behind; a surviving iteration removes it.
+    // Persist before compilation so compiler crashes leave a reproducer.
     if (builtin.fuzz) persist("inflight", source);
     defer if (builtin.fuzz) remove("inflight", source);
 
-    // The VM's error writer is captured: the frontend and backend print a
-    // diagnostic before returning a user-facing compile error, so an error
-    // with no diagnostic is an internal failure.
+    // Capture diagnostics to distinguish reported rejections from internal failures.
     var err_out = std.Io.Writer.Allocating.init(std.testing.allocator);
     defer err_out.deinit();
     var vm_writers = writers;
@@ -65,26 +54,20 @@ fn testOne(_: void, smith: *Smith) !void {
 
     vm.compile("fuzz", source) catch |err| switch (err) {
         error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
-        // A pattern-bytecode gap: the finding this fuzzer exists to surface.
         error.UnsupportedPattern,
-        // The formatter printed source that failed to scan or parse.
         error.UnexpectedInput,
         error.CodepointTooLarge,
         error.Utf8CannotEncodeSurrogateHalf,
         error.InvalidEscapeSequence,
         => return reportFailure(err, source),
         else => if (err_out.written().len == 0) {
-            // No diagnostic was printed: an internal error, not a
-            // reported rejection of an invalid random program.
             return reportFailure(err, source);
         },
     };
 }
 
-// Print and persist the failing program. The message goes to stderr in a
-// single write so that parallel fuzz workers rarely interleave, but that is
-// best-effort: the file under fuzz-failures/ is the reliable artifact, and
-// each one is a possum program that reproduces the failure directly.
+// Print and persist a failing program. A single stderr write reduces interleaving;
+// the file in fuzz-failures/ is the reliable reproducer.
 fn reportFailure(err: anyerror, source: []const u8) anyerror {
     var msg_buf: [8192]u8 = undefined;
     const msg = std.fmt.bufPrint(&msg_buf, "\nfuzz: {t} compiling:\n{s}\n", .{ err, source }) catch
@@ -121,14 +104,8 @@ fn failureName(buf: []u8, prefix: []const u8, source: []const u8) ![]const u8 {
 
 const placeholder = Region.new(0, 0);
 
-// Grammar-directed generator over the parsed ast. Only parser-producible
-// shapes are emitted, so the formatted output must parse. Identifier and
-// literal pools are deliberately tiny so random programs collide into valid
-// bindings often enough to reach the pattern compiler.
-//
-// Generation follows the language's three shapes: parser expressions,
-// patterns, and constructed values. The shapes share leaves but admit
-// different operators.
+// Generate parser-producible ASTs for parser, pattern, and value contexts. Small
+// identifier and literal pools encourage bindings that reach pattern compilation.
 const Gen = struct {
     smith: *Smith,
     ast: *Ast,
@@ -149,7 +126,6 @@ const Gen = struct {
 
     const decl_names = [_][]const u8{ "p", "q", "r", "s" };
     const value_decl_names = [_][]const u8{ "V", "W" };
-    // Parser or value spelling per parameter slot.
     const param_names = [_][2][]const u8{ .{ "x", "X" }, .{ "y", "Y" } };
     const value_names = [_][]const u8{ "A", "B", "C", "X", "Y", "V", "W" };
     const string_pool = [_][]const u8{ "", "a", "b", "ab", "abc", " ", "0" };
@@ -197,7 +173,6 @@ const Gen = struct {
         try g.ast.pushRoot(try g.ast.createDeclareGlobal(head, body, placeholder));
     }
 
-    // A value function declaration; parameters are values.
     fn valueDeclaration(g: *Gen, name: []const u8) Error!void {
         const arity = g.smith.valueRangeAtMost(u8, 0, param_names.len);
         const ident = try g.identNode(name);
@@ -242,8 +217,8 @@ const Gen = struct {
         call,
     };
 
-    // The first weight is the empty-input default; destructure dominates so
-    // coverage reaches the pattern compiler.
+    // The first weight supplies the empty-input default; favor destructures
+    // to exercise pattern compilation.
     const expr_weights = [_]Weight{
         .value(ExprKind, .number, 3),
         .value(ExprKind, .ident, 5),
@@ -313,8 +288,6 @@ const Gen = struct {
         range,
     };
 
-    // Containers, templates, and merges dominate: those shapes feed
-    // writeMatchSteps and the remaining unsupported-pattern paths.
     const pat_weights = [_]Weight{
         .value(PatKind, .value_var, 8),
         .value(PatKind, .number, 3),
@@ -478,7 +451,6 @@ const Gen = struct {
 
     const KeyKind = enum { string, value_var, number };
 
-    // Value vars as keys exercise non-constant object keys (G4).
     const key_weights = [_]Weight{
         .value(KeyKind, .string, 5),
         .value(KeyKind, .value_var, 2),
@@ -594,10 +566,8 @@ const Gen = struct {
         };
     }
 
-    // A call to a declared function of the wanted kind (either kind in
-    // pattern position), with each argument generated per the parameter's
-    // kind so calls pass the call check. Falls back when nothing callable
-    // of that kind is declared.
+    // Generate a call with arguments matching parameter kinds. Fall back when no
+    // function of the requested kind is available.
     fn call(g: *Gen, depth: u8, want: ?DeclKind) Error!*RNode {
         var candidates: [decl_names.len + value_decl_names.len]Decl = undefined;
         var n: usize = 0;

@@ -4,38 +4,31 @@ const Chunk = @import("chunk.zig").Chunk;
 const VM = @import("vm.zig").VM;
 const Module = @import("module.zig").Module;
 
-// How a range bound resolves. `const_elem` carries a constant index;
-// `read` carries a local slot. A MatchBound step only ever carries
-// `const_elem`/`read` (bind and global bounds are split at
-// compile time into a MatchBind / a constant or call); MatchRepeatRange
-// carries `none`/`const_elem`/`read`. Evaluated bounds are handled by a
-// separate MatchRangeBound step and have no kind here.
+/// Range-bound encoding: constant index, local slot, or an open end. Evaluated
+/// bounds use MatchRangeBound; MatchBound accepts only constant or local bounds.
 pub const RangeLimitKind = enum(u8) {
     none,
     const_elem,
     read,
 };
 
-// The comparand a MatchCmp step tests its register against. `constant`
-// carries a module constant index; `slot` a bound frame-local slot; `reg`
-// another match scratch register in the same window.
+/// MatchCmp comparand encoding: a module constant, frame-local slot, or register
+/// in the same match window.
 pub const MatchCmpKind = enum(u8) {
     constant,
     slot,
     reg,
 };
 
-// The target type a MatchCast step parses its source register's string
-// bytes into: a number, a boolean, or a JSON document (array/object).
+/// Type parsed from a match register's string bytes by MatchCast.
 pub const MatchCastKind = enum(u8) {
     number,
     boolean,
     json,
 };
 
-// The value class a MatchType step tests its register for. `range_value`
-// is the range-value gate (a number or a single codepoint) that a
-// bound-less range needs; it is not a ValueType.
+/// MatchType classes. range_value accepts a number or one codepoint, including
+/// for ranges with no bounds.
 pub const MatchTypeClass = enum(u8) {
     array,
     object,
@@ -43,25 +36,28 @@ pub const MatchTypeClass = enum(u8) {
     range_value,
 };
 
-// How a MatchCount step compares a register's size to its immediate.
+/// How a MatchCount step compares a register's size to its immediate.
 pub const MatchCountMode = enum(u8) {
     equal,
     at_least,
 };
 
-// The end of a string or array a match step works from: an element
-// index, a prefix or suffix, a merge strip, or a cursor chomp.
+/// Which end of a string or array a match step reads or consumes.
 pub const MatchEnd = enum(u8) {
     front,
     back,
 };
 
-// Which end of a range a MatchBound or MatchRangeBound step tests.
+/// Which end of a range a MatchBound or MatchRangeBound step tests.
 pub const MatchBoundSide = enum(u8) {
     lower,
     upper,
 };
 
+/// Bytecode operations. Match steps use a separate, GC-rooted register stack in
+/// nested windows. Fallible steps jump to the innermost window's shared failure
+/// block; MatchRefail cascades after a child closes. Object claims are exclusive
+/// and track keys in an array shared by searches, repeats, and rests.
 pub const OpCode = enum(u8) {
     AssertFunctionArity,
     AssertParamTypes,
@@ -99,29 +95,8 @@ pub const OpCode = enum(u8) {
     JumpBack,
     JumpIfFailure,
     JumpIfZero,
-    // Match step ops: pattern constraints compiled inline. Registers are
-    // match window registers; semidet steps fail to the innermost window's
-    // shared fail block. MatchScrutinee copies the value under test (stack
-    // top) into its register; projections copy container children into
-    // registers; MatchBind copies a register into a local slot; MatchFail
-    // is the shared failure tail that swaps the value for the failure
-    // const and records the pattern mismatch.
     MatchBind,
     MatchCast,
-    // The claim set: an exclusive-claim search over object members backed
-    // by a dyn array in a match register, shared by search pairs, object
-    // repeats, and object-merge repeats. MatchClaimSeed starts the array
-    // from a const-key-list constant (possibly empty); MatchClaimScan finds
-    // the first member whose key is not yet in the array (advancing a
-    // per-pair cursor); MatchClaimKey probes a popped known key the same
-    // way; MatchClaimAdd appends a matched key; MatchClaimDoneCount exits the
-    // group loop once the array reaches a count register's target size (the
-    // whole member count for an object repeat, or a count-derived size for an
-    // inexact object-merge repeat); MatchClaimCount derives an object-merge
-    // repeat's group count from the seeded member count; MatchClaimObject
-    // claims a popped evaluated object part member-by-member against src;
-    // MatchClaimRest builds the fresh rest object of the members left
-    // unclaimed.
     MatchClaimAdd,
     MatchClaimCount,
     MatchClaimDoneCount,
@@ -132,9 +107,6 @@ pub const OpCode = enum(u8) {
     MatchClaimSeed,
     MatchCmp,
     MatchCount,
-    // Pop the evaluated repeat count product; write the target claim size
-    // (the claim array's current length + count * pair_len) into a match
-    // register for MatchClaimDoneCount.
     MatchCountLoad,
     MatchBound,
     MatchDivideEval,
@@ -146,18 +118,11 @@ pub const OpCode = enum(u8) {
     MatchMergeNum,
     MatchObjectRest,
     MatchRangeBound,
-    // Cascade a just-closed child window's failure outward: jump to the
-    // innermost still-open window's shared fail block. Emitted after a
-    // child MatchWindowExit on the fail path.
     MatchRefail,
     MatchRepeatChunk,
     MatchRepeatInit,
     MatchRepeatNext,
     MatchRepeatRange,
-    // Solve a range count factor in a count product: read the residual
-    // count, find the greedy (largest) repetition count in the range that
-    // divides it, and write the quotient (the trailing unbound factor's
-    // value) back for a following MatchBind.
     MatchRepeatRangeDivide,
     MatchRepeatValue,
     MatchScrutinee,
@@ -174,10 +139,6 @@ pub const OpCode = enum(u8) {
     MatchSubtractEval,
     MatchMergeEval,
     MatchType,
-    // Open a fresh match register window sized to the operand width
-    // (placeholders), saving the current base; close it, releasing its
-    // live handles and restoring the enclosing base. Window scratch lives
-    // on the VM match register stack, not the value stack.
     MatchWindowEnter,
     MatchWindowExit,
     Merge,
@@ -228,26 +189,15 @@ pub const OpCode = enum(u8) {
     PushTrue,
     ValidateRepeatPattern,
 
-    // How executing an op changes the VM value stack. `pops` counts the
-    // values an op requires on the stack, `pushes` the values it leaves;
-    // ops that only inspect the stack count the inspected values in both.
+    /// Value-stack effects used for IR verification. Inspected values count as both
+    /// popped and pushed. Calls consume the callee and arguments; even tail calls may
+    /// fall through when invoking builtins or literal parsers. Branches specify both
+    /// paths, with null fallthrough for unconditional jumps. NativeCode is opaque.
     pub const StackEffect = union(enum) {
-        // Same effect on every path.
         fixed: PopPush,
-        // Pops the callee plus its byte-operand argument count, pushes the
-        // call result. Tail calls included: when the callee is a builtin or
-        // a string parser the call returns and execution falls through.
         call,
-        // Ops with a jump operand. `fallthrough` is null when the jump is
-        // unconditional.
         branch: struct { fallthrough: ?PopPush, jump: PopPush },
-        // Ends the frame (End) or aborts with a runtime error (Crash).
-        // Requires one value on the stack; nothing after it on this path
-        // runs.
         terminal,
-        // Effect depends on an opaque handler (NativeCode), which is
-        // hand-written into builtin chunks and must never be emitted
-        // through the IR.
         unknown,
 
         pub const PopPush = struct { pops: u32, pushes: u32 };
@@ -259,10 +209,7 @@ pub const OpCode = enum(u8) {
             .ResetInput,
             .SetClosureCaptures,
             .SetInputMark,
-            // Window bookkeeping touches the match register stack only.
-            // MatchRefail jumps to the innermost window's fail block; its
-            // successor is that block, resolved by the window walk, not the
-            // value stack, so it moves no stack values.
+            // Window bookkeeping uses the separate match-register stack.
             .MatchWindowExit,
             .MatchRefail,
             => .{ .fixed = .{ .pops = 0, .pushes = 0 } },
@@ -331,8 +278,6 @@ pub const OpCode = enum(u8) {
             .SetLocal,
             => .{ .fixed = .{ .pops = 1, .pushes = 0 } },
 
-            // Register-to-register / register-to-slot moves and the det
-            // projections: no stack traffic.
             .MatchBind,
             .MatchClaimAdd,
             .MatchClaimRest,
@@ -346,20 +291,14 @@ pub const OpCode = enum(u8) {
             .MatchSubScrutinee,
             => .{ .fixed = .{ .pops = 0, .pushes = 0 } },
 
-            // Inspects the value under test on the stack top and copies it
-            // into a register.
             .MatchScrutinee => .{ .fixed = .{ .pops = 1, .pushes = 1 } },
 
-            // Copies the stack top into a frame slot, leaving it in place.
             .BindLocal => .{ .fixed = .{ .pops = 1, .pushes = 1 } },
 
-            // Pops the matched value and pushes the failure const.
             .MatchFail => .{ .fixed = .{ .pops = 1, .pushes = 1 } },
 
-            // Semidet steps: no stack traffic. Failure jumps to the
-            // innermost window's shared fail block (a MatchWindowEnter
-            // branch edge seeds that block's depth), so the step itself is
-            // modeled as a plain fixed op — its fail edge changes no depth.
+            // Fallible match steps preserve stack depth; MatchWindowEnter seeds
+            // their shared failure block for verification.
             .MatchBound,
             .MatchCast,
             .MatchClaimCount,
@@ -379,13 +318,7 @@ pub const OpCode = enum(u8) {
             .MatchType,
             => .{ .fixed = .{ .pops = 0, .pushes = 0 } },
 
-            // Semidet steps that pop the value the preceding expression
-            // evaluated before comparing (both paths pop, so a plain fixed
-            // pop): MatchEval (compares against the place), MatchRangeBound
-            // (a range end), MatchRepeatChunk/Value (the repeat operand),
-            // MatchSpanVal (a template segment), MatchSubtractEval (a merge
-            // residual part), MatchMergeEval (an untyped merge's evaluated
-            // parts), MatchClaimKey (the probed object key).
+            // Evaluated match operands are popped on both success and failure.
             .MatchEval,
             .MatchClaimKey,
             .MatchClaimObject,
@@ -399,15 +332,9 @@ pub const OpCode = enum(u8) {
             .MatchDivideEval,
             => .{ .fixed = .{ .pops = 1, .pushes = 0 } },
 
-            // Opens a window; the fail-target operand is a branch edge to
-            // the window's shared fail block (same depth as the fallthrough
-            // into the window body), seeding that block for the verifier.
+            // Seed the shared failure block at the same depth as the window body.
             .MatchWindowEnter,
-            // The loop-done exit is a genuine forward success branch.
             .MatchRepeatNext,
-            // The count-driven group loop exits forward once the claim array
-            // reaches its target size; a genuine success branch like
-            // MatchRepeatNext.
             .MatchClaimDoneCount,
             => .{ .branch = .{
                 .fallthrough = .{ .pops = 0, .pushes = 0 },
@@ -444,21 +371,16 @@ pub const OpCode = enum(u8) {
                 .jump = .{ .pops = 1, .pushes = 1 },
             } },
 
-            // Keeps the successful lhs and jumps, or drops the failure and
-            // falls through into the rhs.
             .Or => .{ .branch = .{
                 .fallthrough = .{ .pops = 1, .pushes = 0 },
                 .jump = .{ .pops = 1, .pushes = 1 },
             } },
 
-            // Drops the condition on both paths.
             .ConditionalThen => .{ .branch = .{
                 .fallthrough = .{ .pops = 1, .pushes = 0 },
                 .jump = .{ .pops = 1, .pushes = 0 },
             } },
 
-            // Drops the successful lhs and falls through into the rhs, or
-            // keeps the failure and jumps.
             .TakeRight => .{ .branch = .{
                 .fallthrough = .{ .pops = 1, .pushes = 0 },
                 .jump = .{ .pops = 1, .pushes = 1 },
@@ -472,30 +394,19 @@ pub const OpCode = enum(u8) {
         };
     }
 
-    // How executing an op changes reference counts, refining StackEffect's
-    // pop/push counts. `operands` covers the values StackEffect counts as
-    // popped; `result` covers the pushed value. Ops that also duplicate
-    // handles outside the operand stack (into frame slots, closure captures,
-    // or container children) note it in the dispatch: SetClosureCaptures,
-    // CaptureLocal, and container construction inside
-    // Merge/Insert/Repeat handlers.
+    /// Reference-count effects refine value-stack effects. Consumed operands transfer
+    /// or lose their handles; borrowed operands keep them; conditional consumption
+    /// applies only on fallthrough. Results may own a fresh, retained, or transferred
+    /// handle. fresh_or_transferred is resolved by pointer equality at runtime.
+    /// Frame, capture, container, and scratch-register handles are managed in dispatch.
     pub const RcEffect = struct {
         operands: Operands,
         result: Result,
 
         pub const Operands = enum {
-            // Nothing popped, or popped values never carry a Dyn handle.
             none,
-            // Popped handles leave the stack for good: moved into the
-            // result, moved into the frame, or destroyed. Decrement
-            // candidates, except when re-pushed as a `transferred` result.
             consumed,
-            // Values are only inspected: they stay on the stack (peeks) or
-            // are re-pushed unchanged (Swap). No handle count change.
             borrowed,
-            // Branch ops that pop only when falling through (Or drops the
-            // lhs failure, TakeRight drops the successful lhs) and leave
-            // the value in place when the jump is taken.
             consumed_on_fallthrough,
 
             pub fn canConsume(self: Operands) bool {
@@ -509,57 +420,37 @@ pub const OpCode = enum(u8) {
         };
 
         pub const Result = enum {
-            // No push, or the pushed value is never a Dyn handle.
             none,
-            // Pushes a newly allocated value; the pushed handle is the
-            // value's first reference. Born at ref_count 1.
             fresh,
-            // Pushes an additional handle to a value that keeps its
-            // existing handles (locals, constants, singletons). The push
-            // increments.
             derived,
-            // Re-pushes a handle the op consumed (TakeLeft's kept lhs,
-            // End's function result). No count change.
             transferred,
-            // The in-place fast paths re-push a consumed operand handle
-            // (transferred); the copy paths push a new allocation
-            // (fresh). Which one is decided at runtime, detected by
-            // pointer equality in releaseConsumed.
             fresh_or_transferred,
         };
     };
 
-    // Returns null for NativeCode, whose effect is opaque to the tables.
+    /// Returns null for NativeCode, whose effect is opaque to the tables.
     pub fn rcEffect(self: OpCode) ?RcEffect {
         return switch (self) {
-            // No stack traffic. SetClosureCaptures copies captures into
-            // frame slots: +1 per capture in the dispatch.
+            // SetClosureCaptures retains frame-local handles in dispatch.
             .PopInputMark,
             .ResetInput,
             .SetClosureCaptures,
             .SetInputMark,
-            // Window ops manage match-register handles directly (Enter
-            // fills placeholders without retain, Exit releases), never the
-            // value stack.
+            // Window entry/exit manages match-register handles directly.
             .MatchWindowEnter,
             .MatchWindowExit,
             .MatchRefail,
             => .{ .operands = .none, .result = .none },
 
-            // Push a second handle to a local slot's value.
             .CallFunctionLocal,
             .CallTailFunctionLocal,
             .GetLocal,
             => .{ .operands = .none, .result = .derived },
 
-            // Push a local slot's value at its last read: the slot's
-            // handle transfers to the stack (no increment) and the slot
-            // is nulled so End's frame release can't count it again.
+            // Last reads transfer the local handle to the stack and null its slot.
             .GetLocalMove,
             => .{ .operands = .none, .result = .transferred },
 
-            // Push a handle to a module constant (immortal) or a shared
-            // singleton container (immortal).
             .CallFunctionConstant,
             .CallFunctionConstant2,
             .CallFunctionConstant3,
@@ -573,17 +464,13 @@ pub const OpCode = enum(u8) {
             .PushEmptyObject,
             => .{ .operands = .none, .result = .derived },
 
-            // Push a mutable copy of a container constant, possibly in a
-            // reused husk; the pushed handle is the copy's first. With
-            // fast paths off, pushes the immortal constant itself, whose
-            // pinned count makes the classification moot.
+            // Mutable constants push a fresh copy. With fast paths disabled, the
+            // immortal original is safe to share despite this effect classification.
             .GetConstantMutable,
             .GetConstantMutable2,
             .GetConstantMutable3,
             => .{ .operands = .none, .result = .fresh },
 
-            // Parse results and pushed literals: value types or new Dyns
-            // whose pushed handle is their first reference.
             .ParseChar,
             .ParseCodepoint,
             .ParseCodepointRange,
@@ -612,8 +499,6 @@ pub const OpCode = enum(u8) {
             .PushUnderscoreVar,
             => .{ .operands = .none, .result = .fresh },
 
-            // Peeks: inspect and leave in place. CaptureLocal copies a
-            // local into a closure: +1 in the dispatch.
             .AssertFunctionArity,
             .AssertParamTypes,
             .AssertParamTypes4,
@@ -623,28 +508,16 @@ pub const OpCode = enum(u8) {
             .ValidateRepeatPattern,
             => .{ .operands = .borrowed, .result = .none },
 
-            // The popped handle moves into a frame slot; the slot's
-            // previous handle is released in the dispatch.
             .SetLocal => .{ .operands = .consumed, .result = .none },
 
-            // The peeked value is retained into a frame slot; the slot's
-            // previous handle is released in the dispatch.
             .BindLocal => .{ .operands = .borrowed, .result = .none },
 
-            // Match steps never pop handles: tests borrow, and the copy
-            // steps (MatchScrutinee, MatchElem, MatchKey,
-            // MatchBind) retain into their target slot and release the
-            // slot's previous handle in the dispatch. MatchSlice stores a
-            // fresh array's creator handle into its register the same
-            // way.
+            // Scratch copies retain into their destination; fresh projections
+            // transfer their creator handle. Previous register handles are released.
             .MatchBind,
             .MatchBound,
             .MatchCast,
-            // Creates a fresh claim array (MatchClaimSeed) or appends a
-            // matched key into it (MatchClaimAdd, retaining in the
-            // dispatch) or projects a member's key/value into registers
-            // (MatchClaimScan, retaining in the dispatch); the loop-done
-            // test moves nothing (MatchClaimDoneCount).
+            // Claim arrays and projected members own handles managed in dispatch.
             .MatchClaimAdd,
             .MatchClaimCount,
             .MatchClaimDoneCount,
@@ -675,55 +548,30 @@ pub const OpCode = enum(u8) {
             .MatchType,
             => .{ .operands = .borrowed, .result = .none },
 
-            // The matched value's handle dies; the failure const is not a
-            // Dyn.
             .MatchFail => .{ .operands = .consumed, .result = .none },
 
-            // Pops and releases the probed object key; the projected key
-            // and value are retained into their registers in the dispatch.
             .MatchClaimKey,
-            // Pops and releases the evaluated object part; the claimed keys
-            // are retained into the claim array in the dispatch.
             .MatchClaimObject,
-            // Pops and discards the evaluated expression result; the
-            // scrutinee below it stays untouched.
             .MatchEval,
-            // Pops and discards the evaluated range bound.
             .MatchRangeBound,
-            // Pop and release the evaluated repeat operand; the derived
-            // count or chunk is stored into the destination register in
-            // the dispatch (release previous, fresh chunks move their
-            // creator handle in).
+            // Release the repeat operand; transfer a fresh chunk into its register.
             .MatchRepeatChunk,
             .MatchRepeatValue,
-            // Pops and releases the evaluated segment value; the compare
-            // reads its bytes before releasing.
             .MatchSpanVal,
-            // Pops and releases the evaluated summed part; the numeric
-            // residual written into the destination is not a Dyn handle.
             .MatchSubtractEval,
-            // Pops and releases the evaluated merge parts; the residual
-            // (number, or a fresh string/array/object) moves into the
-            // destination register in the dispatch, releasing the previous.
+            // Release evaluated parts and transfer the residual into its register.
             .MatchMergeEval,
-            // Pops and releases the evaluated count factor; the numeric
-            // residual written into the destination is not a Dyn handle.
             .MatchDivideEval,
-            // Pops and releases the evaluated count product; the numeric
-            // target written into the destination is not a Dyn handle.
             .MatchCountLoad,
             => .{ .operands = .consumed, .result = .none },
 
-            // Pure reorder of two handles already on the stack.
             .Swap => .{ .operands = .borrowed, .result = .none },
 
-            // Args stay on the stack and become callee frame locals; the
-            // call result is pushed later by the callee's End.
+            // Arguments become callee locals; End transfers the result back.
             .CallFunction,
             .CallTailFunction,
             => .{ .operands = .borrowed, .result = .none },
 
-            // Number ops: operands and results are never Dyn handles.
             .Decrement,
             .Increment,
             .NegateNumber,
@@ -733,12 +581,8 @@ pub const OpCode = enum(u8) {
             .ParseUpperBoundedRange,
             => .{ .operands = .consumed, .result = .fresh },
 
-            // Pops the function elem, pushes a closure holding it,
-            // possibly in a reused husk; the pushed handle is the
-            // closure's first.
             .CreateClosure => .{ .operands = .consumed, .result = .fresh },
 
-            // The dropped handle dies.
             .Drop => .{ .operands = .consumed, .result = .none },
 
             // Operand handles move into the result (or die when the copy
@@ -750,39 +594,28 @@ pub const OpCode = enum(u8) {
             .RepeatValue,
             => .{ .operands = .consumed, .result = .fresh_or_transferred },
 
-            // Keeps lhs (re-pushed), drops rhs; or drops both on failure.
             .TakeLeft => .{ .operands = .consumed, .result = .transferred },
 
-            // Unconditional jumps: no stack traffic.
             .Jump,
             .JumpBack,
             => .{ .operands = .none, .result = .none },
 
-            // Or drops the lhs failure (never a Dyn) on fallthrough and
-            // keeps the successful lhs when jumping; TakeRight drops the
-            // successful lhs on fallthrough and keeps the failure when
-            // jumping.
             .Or,
             .TakeRight,
             => .{ .operands = .consumed_on_fallthrough, .result = .none },
 
-            // Drops the condition on both paths.
             .ConditionalThen => .{ .operands = .consumed, .result = .none },
 
             .Crash => .{ .operands = .consumed, .result = .none },
 
-            // Pops the whole frame: the result handle transfers to the
-            // caller's stack, every other truncated handle dies.
             .End => .{ .operands = .consumed, .result = .transferred },
 
             .NativeCode => null,
         };
     }
 
-    // Whether a match op jumps to the innermost open window's shared fail
-    // block when it fails: every semidet match op and MatchRefail.
-    // MatchRepeatNext is excluded — its branch operand is a success
-    // (loop-done) exit, not a failure.
+    /// Whether failure jumps to the innermost open window. Includes MatchRefail;
+    /// loop-completion success branches are excluded.
     pub fn failsToWindow(self: OpCode) bool {
         return switch (self) {
             .MatchType,

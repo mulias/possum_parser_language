@@ -10,9 +10,8 @@ const Module = runtime.Module;
 
 pub const GlobalMap = std.AutoHashMapUnmanaged(GlobalKey, Elem);
 
-// Resolve identifiers written in a function body against the current scope
-// and the global map. Holds only borrowed references, so the compiler can
-// build a fresh resolver per lookup with its live current scope.
+/// Resolve source identifiers using borrowed references to the current scope
+/// and global map.
 pub const NameResolver = struct {
     scope: *const DependencyGraphNode,
     global_map: *const GlobalMap,
@@ -24,13 +23,8 @@ pub const NameResolver = struct {
         return null;
     }
 
-    // Resolve an identifier in the body of the function currently being
-    // compiled. Names that refer to declarations in other modules are found
-    // through the function's dependency graph node, where the resolver
-    // recorded the target module. Anonymous functions are in the globals map
-    // but can't be invoked by name, so a direct hit hides them; a dependency
-    // edge is exempt, because the resolver only records one for a legitimate
-    // reference — an alias root edge targets another module's @main.
+    /// Resolve a source identifier through globals and dependency edges. Direct
+    /// anonymous-function names are hidden; legitimate alias edges may target @main.
     pub fn resolveGlobal(self: NameResolver, module_id: Module.Id, name: Paths.Id) ?Elem {
         if (self.findGlobal(module_id, name)) |elem| {
             return visibleGlobal(elem);

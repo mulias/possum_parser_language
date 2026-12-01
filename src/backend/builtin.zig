@@ -41,9 +41,8 @@ pub const functions = [_]BuiltinFunction{
     .{ .name = "@at", .create = createAt },
 };
 
-// Instantiate the builtin with the given name, or return null if no such
-// builtin exists. The name is interned into the VM string table here so that
-// only builtins that are actually created add strings to the table.
+/// Create a named builtin, or return null if it does not exist. Only instantiated
+/// builtins intern names in the VM string table.
 pub fn create(vm: *VM, module: *Module, name: []const u8) CreateError!?*Function {
     for (functions) |bf| {
         if (std.mem.eql(u8, bf.name, name)) {
@@ -713,7 +712,6 @@ fn floorNative(vm: *VM) VM.Error!void {
         return vm.pushFailure();
     }
 
-    // Null falls through unchanged.
     if (arg.isConst(.Null)) {
         return vm.push(arg);
     }
@@ -765,7 +763,6 @@ fn ceilingNative(vm: *VM) VM.Error!void {
         return vm.pushFailure();
     }
 
-    // Null falls through unchanged.
     if (arg.isConst(.Null)) {
         return vm.push(arg);
     }

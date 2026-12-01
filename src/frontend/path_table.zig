@@ -3,10 +3,8 @@ const Allocator = std.mem.Allocator;
 const ArrayList = std.ArrayListUnmanaged;
 const StringTable = @import("string_table.zig").FrontendStringTable;
 
-// Interns dotted names as segment sequences. Each distinct dotted name gets
-// one id, so `Id` equality is name equality, exactly like StringTable.Id for
-// strings. Each path also records the flat dotted string's sid, for display
-// and for crossing into the runtime string table.
+/// Intern dotted names as segment sequences. Equal ids represent equal names; each
+/// path also retains its flat string id for display and runtime interning.
 pub const PathTable = struct {
     allocator: Allocator,
     entries: ArrayList(Entry) = .empty,
@@ -51,9 +49,7 @@ pub const PathTable = struct {
         return id;
     }
 
-    // Intern a rewritten segment sequence, e.g. an alias prefix spliced onto
-    // a member path. Builds the flat dotted spelling so dedup stays keyed by
-    // the flat sid, exactly like insert.
+    /// Intern a segment sequence, deduplicating by its flat dotted spelling.
     pub fn insertSegments(self: *PathTable, strings: *StringTable, segs: []const StringTable.Id) !Id {
         std.debug.assert(segs.len > 0);
 
@@ -75,9 +71,8 @@ pub const PathTable = struct {
         return self.entry(id).segments;
     }
 
-    // The path's one segment, or null when the path is dotted. Locals and
-    // params are always single-segment, so this is the bridge between a
-    // use-site path and the segment lists that hold locals.
+    /// Return the sole segment, or null for a dotted path. Locals and parameters
+    /// use single-segment names.
     pub fn single(self: PathTable, id: Id) ?StringTable.Id {
         const segs = self.segments(id);
         return if (segs.len == 1) segs[0] else null;

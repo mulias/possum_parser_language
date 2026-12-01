@@ -8,15 +8,13 @@ const Region = @import("../region.zig").Region;
 const Strings = @import("string_table.zig").FrontendStringTable;
 const Paths = @import("path_table.zig").PathTable;
 
-// Where a local stands on the control paths reaching a program point:
-// bound on every path, on none, or only on some.
+/// A local's boundness across incoming control paths: none, all, or some.
 pub const State = enum { unbound, bound, split };
 
+/// A local's binding state. stale marks an out-of-scope value still held in the
+/// frame after a failed alternative or previous loop iteration; ignored when bound.
 pub const Slot = struct {
     state: State = .unbound,
-    // The frame slot may still physically hold a value from a binding that
-    // is out of scope: a failed alternative or an earlier loop iteration.
-    // Only meaningful while state is not .bound.
     stale: bool = false,
 };
 
@@ -34,23 +32,16 @@ pub const Diagnostic = struct {
     kind: Kind,
 
     pub const Kind = enum {
-        // No path reaching this point binds the local.
         unbound,
-        // Only bound by a failed alternative or an earlier loop iteration.
         out_of_scope,
-        // Bound on some paths but not others.
         split,
-        // A second unbound part in a single merge or string template.
         extra_unbound_part,
-        // A function callee or argument with no binding in scope and no
-        // binding occurrence anywhere in the pattern.
         unbound_function_var,
     };
 };
 
-// Mark slots that `after` may have bound or dirtied relative to `base`
-// as stale in `target`: the values may physically remain in the frame
-// while the bindings are out of scope.
+/// Mark slots changed by after relative to base as stale in target: their values
+/// may remain in the frame after their bindings leave scope.
 pub fn markStaleBinds(target: *Env, base: *const Env, after: *const Env) void {
     for (&target.slots, base.slots, after.slots) |*t, b, a| {
         if (a.stale or (b.state == .unbound and a.state != .unbound)) {
@@ -73,40 +64,10 @@ pub fn joinEnv(a: *const Env, b: *const Env) Env {
     return out;
 }
 
-// Binding analysis on the goal ast: the same forward walk and binding
-// rules as binding.zig, but instead of producing side tables for the can
-// compiler it rewrites the goal in place. Every neutral occurrence —
-// constraint `local`, `Part.local`, `Limit.local`, unresolved eval
-// `ident` — is classified as a binder, a bound read, or a global
-// reference; repeat caps whose reads are unbound are cleared; lambda
-// capture sets are computed as a free-variable byproduct of
-// classification and written onto the lambda nodes.
-//
-// Lambdas are analyzed inline at their creation site under a scope
-// stack, mirroring binding.zig's captureSite semantics: a name owned by
-// an enclosing scope is a capture on every lambda between the owner and
-// the reader, its boundness is judged in the owner's env as frozen at
-// the creation point, and an unbound capture reports at the chain's
-// outermost lambda.
-//
-// Constraint classification runs through a fixpoint scheduler
-// (scheduleConstraints): binder selection is an output of readiness, not
-// textual first sight, so `[[...A, ...B], [...B]]` schedules element 1's
-// bind of B before element 0's merge and becomes solvable. The
-// one-unbound-part rule (extra_unbound_part) is enforced here, judged
-// pre-classification like can-binding's checkOneUnboundPart, and each
-// solve_merge's solvable_index is filled. Constraint lists are reordered
-// in place to the schedule.
-//
-// Deliberate deviations from binding.zig:
-// - Constraints can-binding rejects but the fixpoint can order
-//   (delayed merges, evals after their binder) classify with the
-//   scheduled binder sites; visible only on programs can-binding
-//   rejects, until goal binding becomes the reporter.
-// - Value-context repeats get the same per-iteration binding scope as
-//   parser repeats (the goal node is context-free), and their count
-//   reads diagnose as unbound_function_var rather than unbound.
-
+/// Classify goal identifiers and pattern occurrences as bindings, reads, or globals.
+/// Schedule constraints by readiness, enforcing at most one unbound composite part.
+/// Clear caps with unbound reads and compute lambda captures at their creation sites.
+/// Lambda captures propagate through every intervening lexical scope.
 pub fn analyzeModule(
     frontend: *Frontend,
     module_id: Module.Id,
@@ -140,9 +101,7 @@ const Analyzer = struct {
     diagnostics: *ArrayList(Diagnostic),
     scopes: ArrayList(Scope) = .empty,
 
-    // One function frame on the lexical chain. `env` points at the env
-    // live in that scope's walk when it descended into a child lambda,
-    // so capture boundness is judged at the creation point.
+    // A lexical frame whose environment is frozen at the child lambda's creation site.
     const Scope = struct {
         node: *Frontend.DependencyGraphNode,
         env: *Env,
@@ -195,15 +154,12 @@ const Analyzer = struct {
         return null;
     }
 
-    // Whether a name in pattern position is a global reference. A global
-    // with the same name wins over a local, matching astToPattern.
+    // Whether a pattern name resolves to a global, which takes precedence over locals.
     fn patternGlobal(self: *Analyzer, name: Paths.Id) bool {
         return self.currentScope().node.dependencyNamed(name) != null;
     }
 
-    // The current frame's slot for a name in pattern position, without
-    // capture side effects: bindable-set collection and staleness
-    // collection resolve through this.
+    // Look up a pattern local without recording captures.
     fn patternSlot(self: *Analyzer, name: Paths.Id) ?u8 {
         if (self.isPlaceholder(name)) return null;
         if (self.patternGlobal(name)) return null;
@@ -211,9 +167,7 @@ const Analyzer = struct {
         return localSlot(self.currentScope().node, segment);
     }
 
-    // The current frame's slot for a segment, resolving captures: a name
-    // owned by an enclosing scope is recorded on every lambda between
-    // the owner and this scope and bound in each frame on the way in.
+    // Resolve a local, recording and binding captures through each intervening lambda.
     fn resolveLocal(self: *Analyzer, env: *Env, segment: Strings.Id) !?u8 {
         const slot = localSlot(self.currentScope().node, segment) orelse return null;
         if (self.captureOwner(segment)) |owner| {
@@ -222,10 +176,8 @@ const Analyzer = struct {
         return slot;
     }
 
-    // The outermost enclosing scope whose frame holds the segment; null
-    // when the segment is the current scope's own local. Enclosing
-    // scopes always win: the resolver never lets a lambda shadow a name
-    // visible in its parent chain.
+    // Return the outermost enclosing owner of a name, or null for a current-frame local.
+    // Enclosing names cannot be shadowed by lambdas.
     fn captureOwner(self: *Analyzer, segment: Strings.Id) ?usize {
         const last = self.scopes.items.len - 1;
         for (self.scopes.items[0..last], 0..) |scope, i| {
@@ -346,10 +298,8 @@ const Analyzer = struct {
         try self.analyzeGoal(&lambda_env, lambda.body);
     }
 
-    // Ordered committed choice. An arm's guard failure falls to the next
-    // arm, so later arms see earlier guards' bindings as out of scope; a
-    // body runs committed, so its bindings never leak to later arms. The
-    // result env is the join over every arm's exit.
+    // Analyze committed choice. Failed guards leave bindings out of scope for later
+    // arms; body bindings never leak to those arms. Join all arm exit environments.
     fn analyzeAlt(self: *Analyzer, env: *Env, arms: []const Ast.AltArm) !void {
         var acc = env.*;
         var joined: ?Env = null;
@@ -366,7 +316,6 @@ const Analyzer = struct {
         if (joined) |result| env.* = result;
     }
 
-    // Analyze the scrutinee and each arm's constraint bindings.
     fn analyzeMatch(self: *Analyzer, env: *Env, match: *Ast.Match) !void {
         try self.analyzeGoal(env, match.scrutinee);
 
@@ -382,9 +331,8 @@ const Analyzer = struct {
         if (joined) |result| env.* = result;
     }
 
-    // A repeat body binds fresh each iteration: the body is analyzed
-    // with its own bindings out of scope, and they stay out of scope
-    // after the loop. The cap is judged before the count test binds.
+    // Analyze a repeat with fresh per-iteration bindings, which remain out of scope
+    // after the loop. Check the cap before binding the count.
     fn analyzeRepeat(self: *Analyzer, env: *Env, repeat: *Ast.Repeat) !void {
         var binds = SlotSet.initEmpty();
         self.collectGoalBinds(repeat.body, &binds);
@@ -441,9 +389,8 @@ const Analyzer = struct {
         }
     }
 
-    // Whether every read in a cap expression is bound, silently: an
-    // unbound read is not an error here, it just clears the cap. Kept
-    // caps get their idents resolved on the way through.
+    // Resolve a cap expression if all reads are bound. Unbound reads silently clear
+    // the cap instead of producing a diagnostic.
     fn capExprBound(self: *Analyzer, env: *Env, id: Ast.NodeId) Allocator.Error!bool {
         const rnode = &self.ast.goals.items[id];
         switch (rnode.node) {
@@ -500,23 +447,10 @@ const Analyzer = struct {
         try self.scheduleConstraints(env, &bindable, constraints);
     }
 
-    // Worklist fixpoint over one constraint list: repeatedly classify the
-    // earliest pending constraint that is ready — it can solve for at
-    // most one unknown part, and no eval read of an unbound slot that
-    // another pending constraint could still bind. A constraint that
-    // cannot run yet waits; binding is monotone, so a ready constraint
-    // never becomes unready and the greedy pick is safe. When nothing is
-    // ready the earliest pending constraint is classified anyway, which
-    // reproduces the textual walk and its diagnostics for
-    // underdetermined sets (`[...A, ...B]`: extra_unbound_part) and
-    // cyclic sets (`[A + Inc(B), B + Inc(A)]`: accepted, a runtime
-    // error, matching can-binding; cycles become compile errors when
-    // goal binding becomes the reporter). The list is reordered in place
-    // to the schedule; for every constraint set the textual walk
-    // accepts, the earliest-ready tie-break reproduces source order
-    // exactly. Producers are only visible within one list: a read
-    // satisfiable only by an outer or sibling scope's constraint does
-    // not delay, which is never wrong, only conservative.
+    // Schedule the earliest ready constraint until no progress is possible. A ready
+    // constraint solves at most one unknown and waits for pending producers of its
+    // evaluated reads. On a stall, classify the earliest pending constraint to report
+    // underdetermined or cyclic bindings. Producers are visible only within this list.
     fn scheduleConstraints(
         self: *Analyzer,
         env: *Env,
@@ -599,11 +533,8 @@ const Analyzer = struct {
         return self.countSolvableParts(env, constraint) <= 1;
     }
 
-    // How many parts the constraint would have to solve for, judged
-    // against the current env the same way can-binding's
-    // checkOneUnboundPart judges parts before classifying them: an
-    // unbound bare local or a placeholder needs solving; evaluable
-    // expressions and structural sub-patterns never do.
+    // Count unbound locals and placeholders requiring a composite solve. Evaluable
+    // expressions and structural sub-patterns do not count.
     fn countSolvableParts(self: *Analyzer, env: *const Env, constraint: Ast.Constraint) u32 {
         var count: u32 = 0;
         switch (constraint.kind) {
@@ -640,10 +571,8 @@ const Analyzer = struct {
         };
     }
 
-    // The one-unbound-part rule, judged pre-classification like
-    // can-binding: the first solvable part is the one the solver will
-    // solve for; every further solvable part is a compile error. Returns
-    // the solvable index for solve_merge to record.
+    // Return the sole solvable merge-part index, diagnosing additional unbound parts
+    // before classification.
     fn checkSolvableParts(
         self: *Analyzer,
         env: *const Env,
@@ -676,11 +605,8 @@ const Analyzer = struct {
         return solvable;
     }
 
-    // The one-unbound-part rule over a repeat's count factors, judged
-    // after classification (a bind or placeholder is unbound; reads,
-    // globals, expressions, and structural sub-factors are not). The first
-    // unbound factor is the one the count solve binds; every further
-    // unbound factor is the same compile error solve_merge raises.
+    // Return the sole unbound count-factor index after classification, diagnosing
+    // additional binders or placeholders.
     fn repeatSolvableIndex(
         self: *Analyzer,
         factors: []const Ast.Part,
@@ -808,11 +734,6 @@ const Analyzer = struct {
                 for (repeat.count_factors.items) |*factor| {
                     try self.classifyPart(env, bindable, factor, region);
                 }
-                // The one-unbound rule over the count factors, judged after
-                // classification: the product of the evaluable factors
-                // divides the derived count and the single unbound factor
-                // binds the residual. A second unbound factor leaves the
-                // count underdetermined — the same error solve_merge raises.
                 repeat.solvable_index = try self.repeatSolvableIndex(repeat.count_factors.items, region);
             },
             .claim_members => |*claim| {
@@ -856,10 +777,8 @@ const Analyzer = struct {
 
     const Occurrence = union(enum) { bind: u8, read: u8 };
 
-    // A bare-variable pattern occurrence: null means a global reference
-    // (or a dotted name, which is never a local); otherwise the
-    // occurrence binds when unbound and compares when bound. A split
-    // variable is a compile error and rebinds to stop the cascade.
+    // Classify a bare pattern occurrence as a global, binding, or read. Split bindings
+    // are diagnosed and rebound to avoid cascading errors.
     fn classifyOccurrence(
         self: *Analyzer,
         env: *Env,
@@ -935,10 +854,8 @@ const Analyzer = struct {
         }
     }
 
-    // A compound range limit is a pattern position: its bare locals are
-    // occurrences that bind when unbound (the decided semantics solve
-    // the limit for them), while calls inside it stay evaluated. Returns
-    // whether any occurrence binds.
+    // Classify bare locals in compound limits as pattern occurrences, while evaluating
+    // nested calls. Return whether any occurrence binds.
     fn walkLimitExpr(
         self: *Analyzer,
         env: *Env,
@@ -980,10 +897,8 @@ const Analyzer = struct {
         }
     }
 
-    // Evaluated expressions inside patterns: call callees, call
-    // arguments, and range limits. Their variables are never solved for,
-    // so each must be bound already or have a binding occurrence
-    // elsewhere in the pattern.
+    // Check evaluated pattern expressions. Their reads require an existing binding
+    // or a binding occurrence elsewhere in the pattern.
     fn walkPatternExpr(
         self: *Analyzer,
         env: *Env,
@@ -1273,9 +1188,8 @@ const Analyzer = struct {
     }
 };
 
-// Debug-only post-conditions: no neutral occurrence survives the bound
-// stage on any reachable goal, and every lambda's computed capture set
-// matches the dependency graph's.
+/// Verify that reachable goals contain no unclassified occurrences and lambda
+/// captures agree with the dependency graph. Runs in debug builds.
 pub fn verifyModule(frontend: *Frontend, module_id: Module.Id, ast: *const Ast) void {
     if (!std.debug.runtime_safety) return;
     var verifier = Verifier{ .frontend = frontend, .module_id = module_id, .ast = ast };

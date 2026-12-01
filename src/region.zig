@@ -73,7 +73,6 @@ test "LineRelativeRegion.fromRegion basic functionality" {
         \\a test
     ;
 
-    // Test region at start of first line
     {
         const region = Region.new(0, 5); // "Hello"
         const result = LineRelativeRegion.fromRegion(region, input, null);
@@ -82,7 +81,6 @@ test "LineRelativeRegion.fromRegion basic functionality" {
         try testing.expectEqual(@as(usize, 5), result.relative_end);
     }
 
-    // Test region in second line
     {
         const region = Region.new(6, 11); // "world"
         const result = LineRelativeRegion.fromRegion(region, input, null);
@@ -91,7 +89,6 @@ test "LineRelativeRegion.fromRegion basic functionality" {
         try testing.expectEqual(@as(usize, 5), result.relative_end);
     }
 
-    // Test region spanning part of third line
     {
         const region = Region.new(12, 16); // "this"
         const result = LineRelativeRegion.fromRegion(region, input, null);
@@ -100,7 +97,6 @@ test "LineRelativeRegion.fromRegion basic functionality" {
         try testing.expectEqual(@as(usize, 4), result.relative_end);
     }
 
-    // Test region in middle of a line
     {
         const region = Region.new(17, 19); // "is"
         const result = LineRelativeRegion.fromRegion(region, input, null);
@@ -109,7 +105,6 @@ test "LineRelativeRegion.fromRegion basic functionality" {
         try testing.expectEqual(@as(usize, 7), result.relative_end);
     }
 
-    // Test region in last line
     {
         const region = Region.new(22, 26); // "test"
         const result = LineRelativeRegion.fromRegion(region, input, null);
@@ -128,14 +123,12 @@ test "LineRelativeRegion.fromRegion with optimization start parameter" {
         \\line five
     ;
 
-    // First, get a known region and its line relative region
     const known_region = Region.new(9, 13); // "line" from "line two"
     const known_relative = LineRelativeRegion.fromRegion(known_region, input, null);
     try testing.expectEqual(@as(usize, 2), known_relative.line);
     try testing.expectEqual(@as(usize, 0), known_relative.relative_start);
     try testing.expectEqual(@as(usize, 4), known_relative.relative_end);
 
-    // Now test with optimization - get a region that comes after the known one
     const later_region = Region.new(29, 33); // "line" from "line four"
     const start_opt = .{ known_region, known_relative };
     const result = LineRelativeRegion.fromRegion(later_region, input, start_opt);
@@ -144,7 +137,6 @@ test "LineRelativeRegion.fromRegion with optimization start parameter" {
     try testing.expectEqual(@as(usize, 0), result.relative_start);
     try testing.expectEqual(@as(usize, 4), result.relative_end);
 
-    // Verify the result matches what we'd get without optimization
     const result_no_opt = LineRelativeRegion.fromRegion(later_region, input, null);
     try testing.expectEqual(result_no_opt.line, result.line);
     try testing.expectEqual(result_no_opt.relative_start, result.relative_start);
@@ -152,7 +144,6 @@ test "LineRelativeRegion.fromRegion with optimization start parameter" {
 }
 
 test "LineRelativeRegion.fromRegion edge cases" {
-    // Test with input that has a newline at the end
     const input =
         \\a
         \\
@@ -160,7 +151,6 @@ test "LineRelativeRegion.fromRegion edge cases" {
         \\
     ;
 
-    // Test empty line
     {
         const region = Region.new(2, 2); // Empty region at position where line 3 starts
         const result = LineRelativeRegion.fromRegion(region, input, null);
@@ -169,7 +159,6 @@ test "LineRelativeRegion.fromRegion edge cases" {
         try testing.expectEqual(@as(usize, 0), result.relative_end);
     }
 
-    // Test region pointing to 'b'
     {
         const region = Region.new(3, 4); // 'b'
         const result = LineRelativeRegion.fromRegion(region, input, null);
@@ -178,7 +167,6 @@ test "LineRelativeRegion.fromRegion edge cases" {
         try testing.expectEqual(@as(usize, 1), result.relative_end);
     }
 
-    // Test single character input
     const single_input = "x";
     {
         const region = Region.new(0, 1);

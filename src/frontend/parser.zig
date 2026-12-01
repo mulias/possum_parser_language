@@ -83,36 +83,16 @@ pub const Parser = struct {
     fn parseWithPrecedence(self: *Parser, precedence: Precedence) Error!*Ast.RNode {
         if (self.printDebug) self.writers.debugPrint("parse with precedence {}\n", .{precedence});
 
-        // This node var is returned either as an ElemNode if there's no infix,
-        // or an OpNode if updated in the while loop.
         var node = try self.prefix(self.token.tokenType);
 
-        // Binding power of the operator to the left of `node`. If `node` is
-        // the very start of the code then the precedence is `.None` and
-        // binding power is 0.
         const leftOpBindingPower = precedence.bindingPower().right;
 
-        // Binding power of the operator to the right of `node`. If `node` is
-        // the very end of the code then the token referenced here will be
-        // `.Eof` which has precedence `.None` and binding power 0.
         var rightOpBindingPower = self.infixBindingPower(self.token.tokenType);
 
         if (self.printDebug) self.writers.debugPrint("Binding power {d} < {d}\n", .{ leftOpBindingPower, rightOpBindingPower });
 
-        // Iterate over tokens and build up a right-leaning AST, as long as the
-        // right binding power is greater then the left binding power. When
-        // called as `parseWithPrecedence(.None)` we know that all tokens will
-        // be consumed until another token with precedence `.None`/`.End` is
-        // found. This happens when the next token is not an infix operator.
-        //
-        // We also call `parseWithPrecedence` recursively inside of `infix`,
-        // always with a precedence higher than `.None`. While
-        // `parseWithPrecedence` produces right-leaning ASTs, recursive
-        // functions such as `infix` produce left-leaning ASTs.
-        //
-        // The result of this while-loop and recursive call combination is an
-        // AST where the root node has the lowest binding power, while nodes
-        // farther out in the AST have higher binding power.
+        // Parse operators by binding power, stopping at a non-infix token or an operator
+        // whose binding power belongs to the caller.
         while (leftOpBindingPower < rightOpBindingPower) {
             node = try self.infix(self.token.tokenType, node);
             rightOpBindingPower = self.infixBindingPower(self.token.tokenType);
@@ -121,9 +101,8 @@ pub const Parser = struct {
         return node;
     }
 
-    // The binding power of the next token as an infix operator. `(` and `..`
-    // are whitespace-sensitive: preceded by whitespace they are not a call or
-    // range infix, so the expression ends and they can start a new statement.
+    // Return infix binding power. Whitespace before ( or .. starts a separate
+    // expression instead of a call or range.
     fn infixBindingPower(self: *Parser, tokenType: TokenType) u4 {
         return switch (tokenType) {
             .LeftParen, .DotDot => if (self.tokenSkippedWhitespace)
@@ -298,21 +277,20 @@ pub const Parser = struct {
         switch (self.token.tokenType) {
             .StringContent => {
                 const body_token = self.token;
-                try self.advance(); // advance to StringEnd
+                try self.advance();
                 if (self.token.tokenType != .StringEnd) {
                     return self.errorAtToken("expected string ending quote");
                 }
                 const end_token = self.token;
                 self.scanner.setNormalMode();
-                try self.advance(); // advance past the StringEnd
+                try self.advance();
 
-                // Backtick strings are raw strings - no unescaping needed
                 return self.ast.create(.{ .String = body_token.lexeme }, start_token.region.merge(end_token.region));
             },
             .StringEnd => {
                 const end_token = self.token;
                 self.scanner.setNormalMode();
-                try self.advance(); // advance past the StringEnd
+                try self.advance();
 
                 return self.ast.create(.{ .String = "" }, start_token.region.merge(end_token.region));
             },
@@ -329,7 +307,6 @@ pub const Parser = struct {
         while (s.len > 0) {
             if (s[0] == '\\') {
                 if (s.len >= 8 and s[1] == 'u') {
-                    // unicode codepoint escape
                     if (parsing.parseCodepoint(s[2..8])) |c| {
                         const bytesWritten = try unicode.utf8Encode(c, buffer[bufferLen..]);
                         bufferLen += bytesWritten;
@@ -338,7 +315,6 @@ pub const Parser = struct {
                         return error.InvalidEscapeSequence;
                     }
                 } else if (s.len >= 2) {
-                    // ascii escape
                     const byte: u8 = switch (s[1]) {
                         '0' => 0,
                         'a' => 7,
@@ -357,11 +333,9 @@ pub const Parser = struct {
                     bufferLen += 1;
                     s = s[2..];
                 } else {
-                    // Invalid escape sequence (backslash at end of string or unrecognized sequence)
                     return error.InvalidEscapeSequence;
                 }
             } else {
-                // Otherwise copy the current byte and iterate.
                 buffer[bufferLen] = s[0];
                 bufferLen += 1;
                 s = s[1..];
@@ -392,16 +366,14 @@ pub const Parser = struct {
 
     fn grouping(self: *Parser) !*Ast.RNode {
         const start_region = self.token.region;
-        try self.advance(); // consume the '('
+        try self.advance();
         const expr = try self.expression();
         if (self.token.tokenType != .RightParen) {
             return self.errorAtToken("expected ')' after expression");
         }
         const end_region = self.token.region;
-        try self.advance(); // advance past the ')'
+        try self.advance();
 
-        // TODO: make a grouping ast node so that the expr region can just be
-        // the inner part
         const grouped_region = start_region.merge(end_region);
         expr.region = grouped_region;
         return expr;
@@ -409,7 +381,7 @@ pub const Parser = struct {
 
     fn negate(self: *Parser) !*Ast.RNode {
         const t = self.token;
-        try self.advance(); // consume the '-'
+        try self.advance();
 
         if (self.tokenSkippedWhitespace) {
             return self.errorAtPrevious("expected expression");
@@ -421,14 +393,14 @@ pub const Parser = struct {
 
     fn valueLabel(self: *Parser) !*Ast.RNode {
         const t = self.token;
-        try self.advance(); // consume the '$'
+        try self.advance();
         const inner = try self.parseWithPrecedence(.Prefix);
         return self.ast.create(.{ .ValueLabel = inner }, t.region);
     }
 
     fn importExpr(self: *Parser) Error!*Ast.RNode {
         const bang_token = self.token;
-        try self.advance(); // consume the '!'
+        try self.advance();
 
         if (self.tokenSkippedWhitespace) {
             return self.errorAtToken("expected import path immediately after '!'");
@@ -500,7 +472,7 @@ pub const Parser = struct {
         try self.advance();
 
         while (self.check(.Slash) and !self.tokenSkippedWhitespace) {
-            try self.advance(); // consume the '/'
+            try self.advance();
             if (self.tokenSkippedWhitespace) {
                 return self.errorAtToken("expected a path segment after '/'");
             }
@@ -558,7 +530,7 @@ pub const Parser = struct {
     }
 
     fn importSelector(self: *Parser) Error!struct { name: []const u8, region: Region } {
-        try self.advance(); // consume the '.'
+        try self.advance();
 
         if (self.tokenSkippedWhitespace) {
             return self.errorAtToken("expected a member name after '.'");
@@ -583,9 +555,7 @@ pub const Parser = struct {
         return .{ .name = token.lexeme, .region = token.region };
     }
 
-    // The scanner greedily consumes a trailing '.' into an identifier when
-    // the next character is not another '.', so member lexemes can carry
-    // empty segments that never resolve; reject them at parse time.
+    // Reject empty dotted-name segments, including trailing dots consumed by the scanner.
     fn validMemberName(lexeme: []const u8) bool {
         if (lexeme.len == 0) return false;
         var parts = std.mem.splitScalar(u8, lexeme, '.');
@@ -599,7 +569,7 @@ pub const Parser = struct {
         if (self.printDebug) self.writers.debugPrint("binary op {}\n", .{self.token.tokenType});
 
         const t = self.token;
-        try self.advance(); // advance past the operator token
+        try self.advance();
 
         const right = try self.parseWithPrecedence(operatorPrecedence(t.tokenType));
 
@@ -626,14 +596,14 @@ pub const Parser = struct {
     fn conditionalOp(self: *Parser, condition: *Ast.RNode) !*Ast.RNode {
         if (self.printDebug) self.writers.debugPrint("conditional {}\n", .{self.token.tokenType});
 
-        try self.advance(); // advance past the '?' token
+        try self.advance();
 
         const then_branch = try self.parseWithPrecedence(.Conditional);
 
         if (self.token.tokenType != .Colon) {
             return self.errorAtToken("expected ':' after '?' branch in conditional");
         }
-        try self.advance(); // advance past the ':'
+        try self.advance();
 
         const else_branch = try self.parseWithPrecedence(.Conditional);
 
@@ -646,10 +616,10 @@ pub const Parser = struct {
     }
 
     fn callOrDefineFunction(self: *Parser, function_ident: *Ast.RNode) !*Ast.RNode {
-        try self.advance(); // advance past the '('
+        try self.advance();
         if (self.check(.RightParen)) {
             const closing_paren_region = self.token.region;
-            try self.advance(); // advance past the ')'
+            try self.advance();
             const empty_args = ArrayList(*Ast.RNode).empty;
             return self.ast.createFunction(
                 function_ident,
@@ -662,7 +632,7 @@ pub const Parser = struct {
                 return self.errorAtToken("expected ',' or closing ')'");
             }
             const closing_paren_region = self.token.region;
-            try self.advance(); // advance past the ')'
+            try self.advance();
 
             return self.ast.createFunction(
                 function_ident,
@@ -688,7 +658,7 @@ pub const Parser = struct {
 
     fn upperBoundedRange(self: *Parser) !*Ast.RNode {
         const range_token = self.token;
-        try self.advance(); // consume the '..'
+        try self.advance();
         const upper_bound_node = try self.parseWithPrecedence(operatorPrecedence(range_token.tokenType));
 
         return self.ast.create(
@@ -699,7 +669,7 @@ pub const Parser = struct {
 
     fn fullOrLowerBoundedRange(self: *Parser, lower_bound_node: *Ast.RNode) !*Ast.RNode {
         const range_token = self.token;
-        try self.advance(); // advance past the '..' token
+        try self.advance();
 
         const lower_bounded_range_node: Ast.Node = .{ .Range = .{
             .lower = lower_bound_node,
@@ -707,7 +677,6 @@ pub const Parser = struct {
         } };
         const lower_bounded_range_region = lower_bound_node.region.merge(range_token.region);
 
-        // If there's whitespace then the range is done
         if (self.tokenSkippedWhitespace) {
             return self.ast.create(
                 lower_bounded_range_node,
@@ -748,36 +717,29 @@ pub const Parser = struct {
 
     fn array(self: *Parser) Error!*Ast.RNode {
         const region = self.token.region;
-        try self.advance(); // consume the '['
+        try self.advance();
 
         var elements = ArrayList(*Ast.RNode).empty;
 
-        // Initial spread: [...expr]
         if (try self.match(.DotDotDot)) {
             const empty_array = try self.ast.createArray(elements, region);
             return self.arraySpread(empty_array);
         }
 
-        // Empty array: []
         if (try self.match(.RightBracket)) {
             return self.ast.createArray(elements, region.merge(self.token.region));
         }
 
-        // First element
         const first_expr = try self.expression();
         try elements.append(self.ast.arena.allocator(), first_expr);
 
-        // Remaining elements
         while (try self.match(.Comma)) {
             if (try self.match(.DotDotDot)) {
-                // Middle/end spread
                 const array_so_far = try self.ast.createArray(elements, region);
                 return self.arraySpread(array_so_far);
             } else if (self.check(.RightBracket)) {
-                // Trailing comma before closing bracket
                 break;
             } else {
-                // Regular array element
                 const expr = try self.expression();
                 try elements.append(self.ast.arena.allocator(), expr);
             }
@@ -788,16 +750,14 @@ pub const Parser = struct {
 
     fn object(self: *Parser) Error!*Ast.RNode {
         const region = self.token.region;
-        try self.advance(); // consume the '{'
+        try self.advance();
 
-        // Initial spread: {...expr}
         if (try self.match(.DotDotDot)) {
             const empty_pairs = ArrayList(Ast.ObjectPair).empty;
             const empty_object = try self.ast.createObject(empty_pairs, region);
             return self.objectSpread(empty_object);
         }
 
-        // Empty object: {}
         if (try self.match(.RightBrace)) {
             const empty_pairs = ArrayList(Ast.ObjectPair).empty;
             const end_region = self.token.region;
@@ -806,33 +766,27 @@ pub const Parser = struct {
 
         var pairs = ArrayList(Ast.ObjectPair).empty;
 
-        // First member
         const first_pair = try self.objectPair();
         try pairs.append(self.ast.arena.allocator(), first_pair);
 
-        // Remaining members
         while (try self.match(.Comma)) {
             const comma_region = self.token.region;
-            // Check if there's a spread after the comma
             if (try self.match(.DotDotDot)) {
                 const obj_so_far = try self.ast.createObject(pairs, region.merge(comma_region));
                 return self.objectSpread(obj_so_far);
             } else if (self.check(.RightBrace)) {
-                // Trailing comma before closing brace
                 break;
             } else {
-                // Regular object pair
                 const pair = try self.objectPair();
                 try pairs.append(self.ast.arena.allocator(), pair);
             }
         }
 
-        // Pure object without spread, use Object AST node
         if (self.token.tokenType != .RightBrace) {
             return self.errorAtToken("expected closing '}'");
         }
         const end_region = self.token.region;
-        try self.advance(); // advance past the '}'
+        try self.advance();
         return self.ast.createObject(pairs, region.merge(end_region));
     }
 
@@ -841,15 +795,12 @@ pub const Parser = struct {
         var result = try self.ast.createInfix(.Merge, left_object, spread, left_object.region);
 
         if (try self.match(.Comma)) {
-            // Check if there's actually more content after the comma
             if (self.check(.RightBrace)) {
-                // Trailing comma - just close and return
                 const closing_brace = self.token;
-                try self.advance(); // advance past the '}'
+                try self.advance();
                 result.region = result.region.merge(closing_brace.region);
                 return result;
             } else {
-                // More content after comma - parse it without creating another object() call
                 const remaining = try self.parseObjectContinuation();
                 result = try self.ast.createInfix(.Merge, result, remaining, result.region.merge(remaining.region));
             }
@@ -858,7 +809,7 @@ pub const Parser = struct {
                 return self.errorAtToken("expected closing '}'");
             }
             const closing_brace = self.token;
-            try self.advance(); // advance past the '}'
+            try self.advance();
             result.region = result.region.merge(closing_brace.region);
         }
         return result;
@@ -869,10 +820,9 @@ pub const Parser = struct {
         var result = try self.ast.createInfix(.Merge, left_array, spread_expr, left_array.region);
 
         if (try self.match(.Comma)) {
-            // Check if there's actually more content after the comma
             if (self.check(.RightBracket)) {
                 const closing_bracket = self.token;
-                try self.advance(); // advance past the ']'
+                try self.advance();
                 result.region = result.region.merge(closing_bracket.region);
                 return result;
             } else {
@@ -884,31 +834,26 @@ pub const Parser = struct {
                 return self.errorAtToken("expected closing ']'");
             }
             const closing_bracket = self.token;
-            try self.advance(); // advance past the ']'
+            try self.advance();
             result.region = result.region.merge(closing_bracket.region);
         }
         return result;
     }
 
-    // Like array() but handles spreads differently - doesn't wrap them in Merge([], ...)
+    // Parse an array continuation without wrapping an initial spread in an empty-array merge.
     fn parseArrayContinuation(self: *Parser) !*Ast.RNode {
         const region = self.token.region;
 
-        // Check for immediate spread
         if (try self.match(.DotDotDot)) {
-            // Direct spread - return the spread expression, not Merge([], spread)
             const spread_expr = try self.expression();
 
             if (try self.match(.Comma)) {
-                // Check if there's actually more content after the comma
                 if (self.check(.RightBracket)) {
-                    // Trailing comma - just close and return
                     const closing_bracket = self.token;
-                    try self.advance(); // advance past the ']'
+                    try self.advance();
                     spread_expr.region = spread_expr.region.merge(closing_bracket.region);
                     return spread_expr;
                 } else {
-                    // More content after comma - parse it
                     const remaining = try self.parseArrayContinuation();
                     return try self.ast.createInfix(.Merge, spread_expr, remaining, spread_expr.region.merge(remaining.region));
                 }
@@ -917,23 +862,19 @@ pub const Parser = struct {
                     return self.errorAtToken("expected closing ']'");
                 }
                 const closing_bracket = self.token;
-                try self.advance(); // advance past the ']'
+                try self.advance();
                 spread_expr.region = spread_expr.region.merge(closing_bracket.region);
                 return spread_expr;
             }
         }
 
-        // Standard array parsing for non-spread elements
         var elements = ArrayList(*Ast.RNode).empty;
 
-        // Parse the first element
         const first_expr = try self.expression();
         try elements.append(self.ast.arena.allocator(), first_expr);
 
-        // Parse remaining elements
         while (try self.match(.Comma)) {
             if (try self.match(.DotDotDot)) {
-                // Handle spread: create array with elements so far, then merge with spread
                 const array_so_far = try self.ast.createArray(elements, region);
                 const spread_expr = try self.expression();
                 var result = try self.ast.createInfix(.Merge, array_so_far, spread_expr, array_so_far.region.merge(spread_expr.region));
@@ -948,13 +889,12 @@ pub const Parser = struct {
                         return self.errorAtToken("expected closing ']'");
                     }
                     const closing_bracket = self.token;
-                    try self.advance(); // advance past the ']'
+                    try self.advance();
                     result.region = result.region.merge(closing_bracket.region);
                 }
 
                 return result;
             } else if (self.check(.RightBracket)) {
-                // Trailing comma before closing bracket
                 break;
             } else {
                 const expr = try self.expression();
@@ -965,25 +905,20 @@ pub const Parser = struct {
         return self.finishArray(elements, region);
     }
 
-    // Like object() but handles spreads differently - doesn't wrap them in Merge({}, ...)
+    // Parse an object continuation without wrapping an initial spread in an empty-object merge.
     fn parseObjectContinuation(self: *Parser) !*Ast.RNode {
         const region = self.token.region;
 
-        // Check for immediate spread
         if (try self.match(.DotDotDot)) {
-            // Direct spread - return the spread expression, not Merge({}, spread)
             const spread_expr = try self.expression();
 
             if (try self.match(.Comma)) {
-                // Check if there's actually more content after the comma
                 if (self.check(.RightBrace)) {
-                    // Trailing comma - just close and return
                     const closing_brace = self.token;
-                    try self.advance(); // advance past the '}'
+                    try self.advance();
                     spread_expr.region = spread_expr.region.merge(closing_brace.region);
                     return spread_expr;
                 } else {
-                    // More content after comma - parse it
                     const remaining = try self.parseObjectContinuation();
                     return try self.ast.createInfix(.Merge, spread_expr, remaining, spread_expr.region.merge(remaining.region));
                 }
@@ -992,23 +927,19 @@ pub const Parser = struct {
                     return self.errorAtToken("expected closing '}'");
                 }
                 const closing_brace = self.token;
-                try self.advance(); // advance past the '}'
+                try self.advance();
                 spread_expr.region = spread_expr.region.merge(closing_brace.region);
                 return spread_expr;
             }
         }
 
-        // Standard object parsing for non-spread elements
         var pairs = ArrayList(Ast.ObjectPair).empty;
 
-        // Parse the first pair
         const first_pair = try self.objectPair();
         try pairs.append(self.ast.arena.allocator(), first_pair);
 
-        // Parse remaining pairs
         while (try self.match(.Comma)) {
             if (try self.match(.DotDotDot)) {
-                // Handle spread: create object with pairs so far, then merge with spread
                 const object_so_far = try self.ast.createObject(pairs, region);
                 const spread_expr = try self.expression();
                 var result = try self.ast.createInfix(.Merge, object_so_far, spread_expr, object_so_far.region.merge(spread_expr.region));
@@ -1023,13 +954,12 @@ pub const Parser = struct {
                         return self.errorAtToken("expected closing '}'");
                     }
                     const closing_brace = self.token;
-                    try self.advance(); // advance past the '}'
+                    try self.advance();
                     result.region = result.region.merge(closing_brace.region);
                 }
 
                 return result;
             } else if (self.check(.RightBrace)) {
-                // Trailing comma before closing brace
                 break;
             } else {
                 const pair = try self.objectPair();
@@ -1041,7 +971,7 @@ pub const Parser = struct {
             return self.errorAtToken("expected closing '}'");
         }
         const closing_brace = self.token;
-        try self.advance(); // advance past the '}'
+        try self.advance();
         return self.ast.createObject(pairs, region.merge(closing_brace.region));
     }
 
@@ -1050,7 +980,7 @@ pub const Parser = struct {
             return self.errorAtToken("expected closing ']'");
         }
         const end_region = self.token.region;
-        try self.advance(); // advance past the ']'
+        try self.advance();
         return self.ast.createArray(elements, start_region.merge(end_region));
     }
 
@@ -1060,7 +990,7 @@ pub const Parser = struct {
         if (self.token.tokenType != .Colon) {
             return self.errorAtToken("expected ':' after object member key");
         }
-        try self.advance(); // advance past the ':'
+        try self.advance();
 
         const val = try self.expression();
 

@@ -73,7 +73,6 @@ fn addDocImports(b: *Build, exe: *Build.Step.Compile) void {
         const input_file = b.fmt("docs/{s}.md", .{filename});
         const output_name = b.fmt("docs/{s}", .{filename});
 
-        // Convert from github flavored markdown to plain text
         const pandoc = b.addSystemCommand(&.{"pandoc"});
         pandoc.addArgs(&.{ "-f", "gfm", "-t", "plain" });
         pandoc.addFileArg(b.path(input_file));
@@ -143,7 +142,6 @@ fn testStep(b: *Build, target: anytype, optimize: anytype) void {
             .target = target,
             .optimize = optimize,
         }),
-        // TODO: Vendored default runner with a fuzz-mode compile fix
         .test_runner = .{ .path = b.path("src/test_runner.zig"), .mode = .server },
     });
 

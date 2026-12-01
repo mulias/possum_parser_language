@@ -30,6 +30,9 @@ const parsing = @import("../parsing.zig");
 
 const max_codepoint: u21 = 0x10FFFF;
 
+/// VM execution and diagnostic options. Disabling rc_fast_paths forces copying
+/// instead of uniqueness-based mutation. Disk imports require io; environ_map
+/// provides home-directory expansion. Both may be null without disk access.
 pub const Config = struct {
     printScanner: bool = false,
     printParser: bool = false,
@@ -42,18 +45,10 @@ pub const Config = struct {
     runVM: bool = true,
     includeStdlib: bool = true,
     gc_mode: GC.Mode = .GC,
-    // Uniqueness fast paths mutate unique values in place at Merge and
-    // Insert sites. Disabling forces the copy paths everywhere, so any
-    // behavioral diff can be bisected to refcounting in one run.
     rc_fast_paths: bool = true,
     print_memory_report: bool = false,
-    // Record call/return/destructure events for the --explain report.
     explain: bool = false,
-    // Required only for loading modules from disk (native CLI). Left null in
-    // contexts that never touch the filesystem (wasm, unit tests).
     io: ?std.Io = null,
-    // Used to expand `~/` in disk import paths. Left null when the filesystem
-    // is never touched (wasm, unit tests).
     environ_map: ?*const std.process.Environ.Map = null,
 
     pub fn setEnv(self: *Config, env: Env) void {
@@ -72,9 +67,7 @@ pub const Config = struct {
     }
 };
 
-// A materialized input position. The VM tracks only a byte offset while
-// parsing; line data is derived on demand by materializePos, so the hot
-// parse loops never scan for newlines.
+/// An input byte offset with line information materialized on demand.
 pub const Pos = struct {
     offset: usize = 0,
     line: usize = 1,
@@ -85,9 +78,8 @@ pub const Pos = struct {
     }
 };
 
-// Snapshot of the failure that reached farthest into the input. Plain ids
-// and values only — the record outlives backtracking and GC, so it must
-// not hold anything that can dangle.
+/// Farthest failure snapshot. Contains no borrowed values because it outlives
+/// backtracking and garbage collection.
 pub const FarthestFailure = struct {
     offset: usize,
     region: Region,
@@ -106,10 +98,8 @@ pub const FarthestFailure = struct {
     }
 };
 
-// Every distinct grammar site that failed at the farthest position. A
-// strict advance restarts the set at the new site; a tie appends. Fixed
-// capacity for the same reason FarthestFailure is plain values: recording
-// happens on the failure path and may not allocate.
+/// Distinct grammar sites at the farthest failure offset. Advancing resets the
+/// set; ties append. Fixed capacity avoids allocation on the failure path.
 pub const ExpectedSet = struct {
     entries: [capacity]Entry,
     len: u8,
@@ -193,13 +183,8 @@ fn printSourceExcerpt(source: []const u8, region: Region, writer: *Writer) !void
     if (clipped) try writer.print("…", .{});
 }
 
-// How often the uniqueness fast paths fired. Counted only at the decision
-// points: container merges with a Dyn lhs, string merges with a Dyn
-// operand on either side, and the Insert opcodes. Pure value-type merges
-// are not counted. A fresh rope referencing a shared Dyn operand counts
-// as a copy: no existing value was mutated, even though no bytes were
-// copied. The husk counters track the pools: parked at a consuming
-// release of a last handle, reused at a create served from a pool.
+/// Uniqueness and pool-reuse counters. Pure value merges are excluded. A fresh rope
+/// counts as a copy even when it references existing bytes without copying them.
 pub const RcStats = struct {
     merge_in_place: u64 = 0,
     merge_copy: u64 = 0,
@@ -209,32 +194,23 @@ pub const RcStats = struct {
     husks_reused: u64 = 0,
 };
 
+/// Execute bytecode with separate value and match-register stacks. Match windows
+/// save their parent base and failure target; frame unwind restores both. Trace
+/// events pair root destructures by window base. Position queries use a memoized
+/// line scan. A file-backed main seeds the loader's cache and import directory.
 pub const VM = struct {
     allocator: Allocator,
     gc: GC,
     strings: StringTable,
     modules: ArrayList(*Module),
     loader: ModuleLoader,
-    // Disk path of the target module's source when it came from a file.
-    // Seeds the loader so imports naming the same file dedup against the
-    // target module and its relative imports resolve against its
-    // directory; null (a string or stdin parser) resolves against the
-    // working directory.
     main_module_path: ?[]const u8,
     compiler: ?*const Compiler,
     stack: ArrayList(Elem),
     frames: ArrayList(CallFrame),
-    // Match register stack: transient pattern-match scratch (places,
-    // cursors, counters) for window-mode functions, held in nested LIFO
-    // windows separate from the value stack. current_window_base caches
-    // the base of the innermost open window; window_bases holds the saved
-    // bases of enclosing windows. GC-rooted like the value stack.
     match_regs: ArrayList(Elem),
     window_bases: ArrayList(usize),
     current_window_base: usize,
-    // Parallel to window_bases: the saved fail_ip of enclosing windows.
-    // current_window_fail is the innermost open window's shared fail block,
-    // where every semidet step and MatchRefail jumps on failure.
     window_fails: ArrayList(usize),
     current_window_fail: usize,
     cur_frame: *CallFrame,
@@ -246,10 +222,6 @@ pub const VM = struct {
     farthest: ?FarthestFailure,
     expected: ExpectedSet,
     explain_events: ArrayList(explain.Event),
-    // --explain only: the window base of each open root destructure, so the
-    // MatchWindowExit that closes a root (base == the base recorded at its
-    // MatchScrutinee) pairs with its destructure_begin. Nested root matches
-    // (the eval bridge) stack; child windows never match a recorded base.
     explain_open: ArrayList(usize),
     uniqueIdCount: u64,
     rc_stats: RcStats,
@@ -264,19 +236,14 @@ pub const VM = struct {
     singleton_one: Elem,
     singleton_two: Elem,
     singleton_three: Elem,
-    // Last materialized position; materializePos scans from here so
-    // repeated line queries are incremental. Valid for the current input.
-    // Cold: read only when line info is reported, never while parsing.
     pos_memo: Pos,
 
+    // A call frame saves match-stack depth and window state so return and error
+    // unwind preserve any open caller window.
     const CallFrame = struct {
         function: *Elem.DynElem.Function,
         ip: usize,
         elemsOffset: usize,
-        // match_regs.items.len and current_window_base captured at frame
-        // entry. End (and any error unwind) reclaims the registers above
-        // match_regs_base and restores current_window_base, so a callee
-        // that errors mid-match cannot corrupt a caller's open window.
         match_regs_base: usize,
         saved_window_base: usize,
         saved_window_fail: usize,
@@ -555,8 +522,6 @@ pub const VM = struct {
                 }
             },
             .CallFunction => {
-                // Postfix, function and args on stack.
-                // Create new stack frame and continue eval within new function.
                 const argCount = self.readByte();
                 try self.callFunction(self.peek(argCount), argCount, false);
             },
@@ -566,8 +531,6 @@ pub const VM = struct {
                 try self.callFunction(self.peek(0), 0, false);
             },
             .CallTailFunction => {
-                // Postfix, function and args on stack.
-                // Reuse stack frame and continue eval within new function.
                 const argCount = self.readByte();
                 try self.callFunction(self.peek(argCount), argCount, true);
             },
@@ -589,16 +552,12 @@ pub const VM = struct {
                 try self.callFunction(self.peek(0), 0, true);
             },
             .CaptureLocal => {
-                // Capture a local variable into a closure.
-                // Assumes top of stack is a Closure
-                // Fills the next available null slot
                 const fromSlot = self.readByte();
                 const elem = self.peek(0);
 
                 std.debug.assert(elem.isDynType(.Closure));
                 var closure = elem.asDyn().asClosure();
 
-                // Find first null slot
                 var toSlot: usize = 0;
                 while (toSlot < closure.captures.len) : (toSlot += 1) {
                     if (closure.captures[toSlot] == null) {
@@ -610,10 +569,6 @@ pub const VM = struct {
                 closure.capture(toSlot, self.getLocal(fromSlot));
             },
             .ConditionalThen => {
-                // The `?` part of `condition ? then : else`
-                // Infix, `condition` on stack.
-                // If `condition` succeeded then continue to `then` branch.
-                // If `condition` failed then jump to the start of `else` branch.
                 const offset = self.readShort();
                 const resetPos = self.popInputMark();
                 const condition = self.popConsumed(.ConditionalThen);
@@ -623,8 +578,6 @@ pub const VM = struct {
                 }
             },
             .CreateClosure => {
-                // Wraps a Function in a Closure with N capture slots.
-                // Takes the local count as operand.
                 const localCount = self.readByte();
                 try self.pushClosure(localCount);
             },
@@ -652,8 +605,6 @@ pub const VM = struct {
                 _ = self.popConsumed(.Drop);
             },
             .End => {
-                // End of function cleanup. Remove everything from the stack
-                // frame except the final function result.
                 const prevFrame = self.popFrame();
                 const result = self.pop();
 
@@ -661,20 +612,13 @@ pub const VM = struct {
                     try self.emitExplainRet(result.isFailure());
                 }
 
-                // Every truncated handle dies: the function elem, locals
-                // (already nulled where a move transferred them out), and
-                // any operand leftovers. The result handle transfers to
-                // the caller's stack.
+                // Transfer the result handle to the caller; all other frame handles die.
                 for (self.stack.items[prevFrame.elemsOffset..]) |item| {
                     self.reclaimElem(item);
                 }
 
                 try self.stack.resize(self.allocator, prevFrame.elemsOffset);
 
-                // Reclaim any match scratch the frame left open (defensive:
-                // a callee that errored mid-match) and restore the window
-                // state it was entered with, so the caller's open window is
-                // intact on return.
                 for (self.match_regs.items[prevFrame.match_regs_base..]) |reg| {
                     self.reclaimElem(reg);
                 }
@@ -685,11 +629,9 @@ pub const VM = struct {
                 try self.pushTransferred(.End, result);
             },
             .PushFail => {
-                // Push singleton failure value.
                 try self.pushFailure();
             },
             .PushFalse => {
-                // Push singleton false value.
                 try self.push(Elem.boolean(false));
             },
             .GetLocal => {
@@ -698,16 +640,12 @@ pub const VM = struct {
                 try self.pushDerived(.GetLocal, local);
             },
             .SetLocal => {
-                // The popped handle moves into the slot; the slot's previous
-                // handle dies.
                 const slot = self.readByte();
                 const previous = self.getLocal(slot);
                 self.setLocal(slot, self.pop());
                 previous.release();
             },
             .BindLocal => {
-                // A destructure whose whole pattern is one unbound variable:
-                // it cannot fail, so it opens no window.
                 const slot = self.readByte();
                 const value = self.peek(0);
                 const previous = self.getLocal(slot);
@@ -721,10 +659,7 @@ pub const VM = struct {
                 }
             },
             .GetLocalMove => {
-                // Emitted at the slot's last read on every path: the
-                // slot's handle transfers to the stack without an
-                // increment. The slot is nulled so End's frame release
-                // doesn't count the stale handle a second time.
+                // Transfer the last-read handle and null its slot to prevent double release.
                 const slot = self.readByte();
                 const local = try self.getBoundLocal(slot);
                 self.setLocal(slot, self.singleton_underscore_var);
@@ -866,19 +801,14 @@ pub const VM = struct {
                 const region = self.cur_frame.function.chunk.regions.items[self.cur_frame.ip];
                 const slot = self.readByte();
                 self.storeScratchDerived(slot, self.peek(0));
-                // MatchScrutinee opens a root destructure (child windows load
-                // via MatchSubScrutinee); trace it and record its window base
-                // so the matching MatchWindowExit closes it.
+                // Only root scrutinees begin trace events; remember their window base
+                // to pair the matching exit.
                 if (self.config.explain) {
                     try self.emitExplainDestructureBegin(region);
                     try self.explain_open.append(self.allocator, self.current_window_base);
                 }
             },
             .MatchSubScrutinee => {
-                // A nested sub-pattern's scrutinee: copy a register from
-                // the enclosing window into this window's slot. The source
-                // is addressed relative to the parent base saved when this
-                // window opened (window_bases' top).
                 const dst = self.readByte();
                 const src = self.readByte();
                 self.storeScratchDerived(dst, self.match_regs.items[self.window_bases.getLast() + src]);
@@ -896,11 +826,6 @@ pub const VM = struct {
                 if (!matches) self.cur_frame.ip = self.current_window_fail;
             },
             .MatchCount => {
-                // Count by runtime type — array elements, object members,
-                // or string bytes — and compare against the immediate
-                // (equal or at least). Any other type, or a failed
-                // comparison, fails to the window. The emitted is_type test
-                // usually pins the type first.
                 const slot = self.readByte();
                 const n = self.readByte();
                 const mode: MatchCountMode = @enumFromInt(self.readByte());
@@ -931,13 +856,7 @@ pub const VM = struct {
                 });
             },
             .MatchRepeatInit => {
-                // Array- or object-repeat loop entry: the value must be an
-                // array (elements) or object (members) whose length is a
-                // multiple of the chunk length. The chunk count goes into the
-                // count register for the count steps; the base register is
-                // primed to -L so the first MatchRepeatNext advances it to
-                // chunk 0 (arrays only — the object shape is all-placeholder
-                // and never loops).
+                // Prime base at -len so the first loop step advances to index 0.
                 const src = self.readByte();
                 const len: f64 = @floatFromInt(self.readByte());
                 const count_dst = self.readByte();
@@ -960,11 +879,6 @@ pub const VM = struct {
                 self.storeScratch(base, Elem.numberFloat(-len));
             },
             .MatchRepeatNext => {
-                // Loop head: advance the base by the chunk element length,
-                // exit to the done target once the array is exhausted, and
-                // otherwise materialize the chunk slice src[base..base+L]
-                // into chunk_dst for the chunk sub-pattern. The fresh
-                // array's creator handle moves into chunk_dst.
                 const src = self.readByte();
                 const base = self.readByte();
                 const len_byte = self.readByte();
@@ -983,10 +897,6 @@ pub const VM = struct {
                 self.storeScratch(chunk_dst, chunk_arr.dyn.elem());
             },
             .MatchSlice => {
-                // The middle of an array (fresh Array) or string
-                // (InputSubstring range when possible, else a copy); the
-                // emitted is_type test pins which. The new value's
-                // creator handle moves into the dst register.
                 const dst = self.readByte();
                 const src = self.readByte();
                 const front = self.readByte();
@@ -1003,10 +913,6 @@ pub const VM = struct {
                 self.storeScratch(dst, sliced);
             },
             .MatchObjectRest => {
-                // The src object minus the const keys named by the key-list
-                // constant (which the preceding MatchKey steps claimed).
-                // Fresh object; creator handle into dst. Search-claimed keys
-                // live in a claim array, subtracted by MatchClaimRest.
                 const dst = self.readByte();
                 const src = self.readByte();
                 const constant_idx = self.readShort();
@@ -1019,9 +925,6 @@ pub const VM = struct {
                 self.storeScratch(cursor, Elem.numberFloat(0));
             },
             .MatchStrEnd => {
-                // The string under test must start (front) or end (back)
-                // with the literal. Absorbs the former MatchStrPrefix and
-                // MatchStrSuffix via the direction byte.
                 const slot = self.readByte();
                 const from: MatchEnd = @enumFromInt(self.readByte());
                 const constant_idx = self.readShort();
@@ -1037,9 +940,6 @@ pub const VM = struct {
                 }
             },
             .MatchSpanInit => {
-                // Span-cursor loop entry: front = 0, end = the span length —
-                // byte length for a string, element count for an array. The
-                // preceding MatchType fixes src's type.
                 const src = self.readByte();
                 const front = self.readByte();
                 const end = self.readByte();
@@ -1052,10 +952,6 @@ pub const VM = struct {
                 self.storeScratchUsize(end, len);
             },
             .MatchStrLit => {
-                // Compare the literal at the cursor, bounded by the opposite
-                // cursor, then advance (front cursor, from the front) or
-                // retreat (end cursor, from the back) the cursor. A misfit or
-                // byte mismatch fails.
                 const src = self.readByte();
                 const cursor = self.readByte();
                 const opp = self.readByte();
@@ -1072,11 +968,6 @@ pub const VM = struct {
                 self.storeScratchUsize(cursor, new_cursor);
             },
             .MatchSpanVal => {
-                // The preceding expression left the segment value on the
-                // stack; compare it at the cursor by the span's runtime type:
-                // a string chomp of its stringified bytes (like MatchStrLit),
-                // or an element-wise array compare, advancing the cursor by
-                // the segment's length.
                 const src = self.readByte();
                 const cursor = self.readByte();
                 const opp = self.readByte();
@@ -1120,11 +1011,6 @@ pub const VM = struct {
                 if (new_cursor == null) self.cur_frame.ip = self.current_window_fail;
             },
             .MatchStrChar => {
-                // Decode one codepoint at the cursor — forward by lead-byte
-                // sequence length, backward by walking continuation bytes to
-                // a lead byte that lands exactly on the cursor — materialize
-                // it as a string into dst, and advance/retreat. Empty range
-                // or malformed UTF-8 fails. The range test follows.
                 const dst = self.readByte();
                 const src = self.readByte();
                 const cursor = self.readByte();
@@ -1145,10 +1031,6 @@ pub const VM = struct {
                 self.storeScratchUsize(cursor, span.next_cursor);
             },
             .MatchSpanRest => {
-                // The span [front..end) — the solvable's raw range — into
-                // dst: a fresh array slice when src is an array, else the
-                // string substring (an InputSubstring range when the source
-                // is one, else a fresh copy).
                 const dst = self.readByte();
                 const src = self.readByte();
                 const front = self.readByte();
@@ -1166,12 +1048,6 @@ pub const VM = struct {
                 self.storeScratch(dst, rest);
             },
             .MatchSpanChunk => {
-                // Slice a fixed-length array chunk at the cursor — forward
-                // [cur..cur+len) or backward [cur-len..cur) — failing if it
-                // does not fit before the opposite cursor, materialize it as
-                // a fresh array into dst, and advance/retreat the cursor. A
-                // child window matches the chunk against the structural
-                // array-merge part.
                 const dst = self.readByte();
                 const src = self.readByte();
                 const cursor = self.readByte();
@@ -1199,12 +1075,6 @@ pub const VM = struct {
                 self.storeScratchUsize(cursor, if (back) start else start + len);
             },
             .MatchCmp => {
-                // Compare the register against a comparand — a module
-                // constant, a bound frame local, or another scratch
-                // register — and fail to the window when they differ.
-                // Absorbs the former MatchConst (constant), MatchSlot
-                // (slot), MatchStrCovered (reg: cursors meeting), and the
-                // constant case of MatchGlobal.
                 const reg = self.readByte();
                 const kind = self.readByte();
                 const arg = self.readShort();
@@ -1217,13 +1087,6 @@ pub const VM = struct {
                 if (!value.isEql(other, self.*)) self.cur_frame.ip = self.current_window_fail;
             },
             .MatchCast => {
-                // Parse src's string bytes into dst as the target type — a
-                // number/boolean-merge template solvable, or a JSON
-                // document for a structural template solvable (whose parsed
-                // container a following child window matches). Empty or
-                // ill-typed bytes fail. src == dst is the in-place form
-                // used after MatchSpanRest; a whole-string template casts
-                // the source value directly.
                 const dst = self.readByte();
                 const src = self.readByte();
                 const ty: MatchCastKind = @enumFromInt(self.readByte());
@@ -1264,10 +1127,6 @@ pub const VM = struct {
                 self.cur_frame.ip = self.current_window_fail;
             },
             .MatchClaimAdd => {
-                // Claim a matched member: append its key (a string sid) to
-                // the claim array. Later searches in this and following
-                // groups skip it, giving both intra-group and cross-group
-                // exclusivity.
                 const claim = self.readByte();
                 const key = self.readByte();
                 const claims = self.getScratch(claim).asDyn().asArray();
@@ -1276,13 +1135,8 @@ pub const VM = struct {
                 try claims.elems.append(self.gc.allocator(), key_elem);
             },
             .MatchClaimScan => {
-                // Member search: scan src's members from the
-                // cursor for the first key not already in the claim array,
-                // project its key and value, and advance the cursor. On
-                // exhaustion take the window fail. The successful match is
-                // claimed later by MatchClaimAdd, after the value window; a
-                // value-rejected candidate stays unclaimed and the advanced
-                // cursor skips it on retry.
+                // Claim only after the value matches. Rejected candidates stay unclaimed;
+                // the advanced cursor skips them on retry.
                 const key_dst = self.readByte();
                 const val_dst = self.readByte();
                 const src = self.readByte();
@@ -1305,11 +1159,6 @@ pub const VM = struct {
                 }
             },
             .MatchClaimKey => {
-                // Member probe by the popped known key (a search pair's
-                // bound local or global, a repeat group's const key, or the
-                // rebound read of a binding key). Fails to the window when
-                // the key is absent or already claimed — a re-probe of a
-                // claimed key thus fails, mirroring the exclusive claim.
                 const key_dst = self.readByte();
                 const val_dst = self.readByte();
                 const src = self.readByte();
@@ -1339,10 +1188,6 @@ pub const VM = struct {
                 self.storeScratchDerived(val_dst, member.?);
             },
             .MatchClaimSeed => {
-                // Start a claim array from the const-key list constant so
-                // the searches skip those members and the rest excludes
-                // them; an empty list starts an empty array. The register
-                // holds the sole reference; frame unwind reclaims it.
                 const dst = self.readByte();
                 const constant_idx = self.readShort();
                 const keys = self.getConstant(constant_idx).asDyn().asArray().elems.items;
@@ -1350,13 +1195,7 @@ pub const VM = struct {
                 self.storeScratch(dst, claims.dyn.elem());
             },
             .MatchClaimObject => {
-                // Claim an evaluated object part against src: every member
-                // of the popped part must be an unclaimed member of src with
-                // an equal value; each verified key joins the claim array.
-                // Fails to the window on a non-object part, a missing or
-                // unequal member, or an already-claimed key (parts claim
-                // exclusively, like repeat groups). A failure's partial
-                // claims are dead: every re-entry reseeds the array.
+                // Partial claims need no rollback because re-entry reseeds the array.
                 const claim = self.readByte();
                 const src = self.readByte();
                 const part = self.pop();
@@ -1390,10 +1229,6 @@ pub const VM = struct {
                 part.release();
             },
             .MatchClaimCount => {
-                // Object-merge repeat count: the group count is the object's
-                // members past the seeded const keys divided by the chunk's
-                // pair count. Fails to the window when src is not an object,
-                // the seed exceeds the members, or the division is inexact.
                 const src = self.readByte();
                 const pair_len: usize = self.readByte();
                 const seed: usize = self.readByte();
@@ -1412,11 +1247,6 @@ pub const VM = struct {
                 self.storeScratchUsize(count_dst, count);
             },
             .MatchCountLoad => {
-                // Pop the evaluated count product and write the target claim
-                // size (the claim array's current length + count * pair_len)
-                // for MatchClaimDoneCount. The array reaches this size after
-                // `count` further groups claim pair_len members each. A
-                // non-integer or negative count fails.
                 const dst = self.readByte();
                 const pair_len: usize = self.readByte();
                 const claim = self.readByte();
@@ -1433,10 +1263,6 @@ pub const VM = struct {
                 self.storeScratchUsize(dst, target);
             },
             .MatchClaimDoneCount => {
-                // Count-driven group-loop head: exit once the claim array
-                // reaches the target size in the count register. Every group
-                // adds pair_len keys, so the array meets the target after the
-                // scheduled count of groups.
                 const claim = self.readByte();
                 const count_reg = self.readByte();
                 const offset = self.readShort();
@@ -1447,9 +1273,6 @@ pub const VM = struct {
                 }
             },
             .MatchClaimRest => {
-                // The object-merge rest: a fresh object of src's members
-                // whose keys the claim array does not hold. Creator handle
-                // into dst.
                 const dst = self.readByte();
                 const src = self.readByte();
                 const claim = self.readByte();
@@ -1458,10 +1281,6 @@ pub const VM = struct {
                 self.storeScratch(dst, rest.dyn.elem());
             },
             .MatchMergeNum => {
-                // The residual of a number merge: src minus the folded
-                // constant parts, into dst. The negate flag flips the sign
-                // for a leftover part under an odd negation count. Fails
-                // when src isn't a number.
                 const dst = self.readByte();
                 const src = self.readByte();
                 const constant_idx = self.readShort();
@@ -1475,11 +1294,6 @@ pub const VM = struct {
                 self.storeScratch(dst, Elem.numberFloat(residual));
             },
             .MatchSubtractEval => {
-                // The residual of a number merge with runtime-evaluated
-                // parts: the preceding expression left one summed part on
-                // the stack; subtract it from src into dst. Chained once
-                // per runtime part after MatchMergeNum folds the constants.
-                // Fails when src or the popped part isn't a number.
                 const dst = self.readByte();
                 const src = self.readByte();
                 const part = self.pop();
@@ -1498,13 +1312,6 @@ pub const VM = struct {
                 }
             },
             .MatchMergeEval => {
-                // The residual of an untyped merge: the preceding expression
-                // left the merged non-solvable parts on the stack; dispatch on
-                // their runtime type (the merge type) to compute X such that
-                // merge(part, X) == src, into dst. When back is 0 (`part + X`)
-                // the parts are a prefix of src; when 1 (`X + part`) a suffix
-                // stripped from the end (string/array; number/bool/object are
-                // order-independent). Fails on a type or prefix/suffix mismatch.
                 const dst = self.readByte();
                 const src = self.readByte();
                 const back = @as(MatchEnd, @enumFromInt(self.readByte())) == .back;
@@ -1522,13 +1329,6 @@ pub const VM = struct {
                 }
             },
             .MatchDivideEval => {
-                // The residual of a repeat count factored as a product: the
-                // preceding expression left one evaluable factor on the
-                // stack; divide src (the derived count) by it into dst.
-                // Chained once per scalar factor before the unbound factor
-                // binds the leftover. Fails when src or the popped factor
-                // isn't a number, when the factor is zero, or when the
-                // division is not exact.
                 const dst = self.readByte();
                 const src = self.readByte();
                 const factor = self.pop();
@@ -1551,11 +1351,6 @@ pub const VM = struct {
                 }
             },
             .MatchMergeBool => {
-                // Booleans merge by logical OR, so the residual of a merge
-                // is the scrutinee with the folded static truth claimed
-                // out: `scrutinee AND NOT static`, into dst. Fails when the
-                // scrutinee isn't a bool, or when the static part claims a
-                // truth the scrutinee lacks (static true, scrutinee false).
                 const dst = self.readByte();
                 const src = self.readByte();
                 const constant_idx = self.readShort();
@@ -1573,9 +1368,6 @@ pub const VM = struct {
                 self.storeScratch(dst, Elem.boolean(value_true and !static_true));
             },
             .MatchEval => {
-                // The preceding expression left its result on the stack;
-                // compare it against the place register. Roots a Dyn result
-                // while comparing.
                 const register = self.readByte();
                 const evaluated = self.pop();
                 var rooted = false;
@@ -1599,11 +1391,6 @@ pub const VM = struct {
                 previous.release();
             },
             .MatchBound => {
-                // One end of a range: compare the value register against a
-                // constant or bound-local bound. The range-value type gate
-                // is carried by this comparison (compareRangeBound rejects
-                // non-number, non-codepoint values); a bound-less range
-                // gets an explicit MatchType range_value gate instead.
                 const reg = self.readByte();
                 const side: MatchBoundSide = @enumFromInt(self.readByte());
                 const kind: RangeLimitKind = @enumFromInt(self.readByte());
@@ -1618,10 +1405,6 @@ pub const VM = struct {
                 if (!matched) self.cur_frame.ip = self.current_window_fail;
             },
             .MatchRangeBound => {
-                // The preceding expression left the evaluated bound on the
-                // stack; compare it against the value register as one end
-                // of the range. Roots a Dyn result while comparing, like
-                // MatchEval.
                 const slot = self.readByte();
                 const side: MatchBoundSide = @enumFromInt(self.readByte());
                 const evaluated = self.pop();
@@ -1637,11 +1420,6 @@ pub const VM = struct {
                 if (!matched) self.cur_frame.ip = self.current_window_fail;
             },
             .MatchRepeatValue => {
-                // The preceding expression left the repeat's pattern value
-                // on the stack; derive how many times it repeats to make
-                // src's value and write that count into the destination
-                // register for the count steps that follow. Chunk checks
-                // scan the value in place — nothing is materialized.
                 const src = self.readByte();
                 const count_dst = self.readByte();
                 const pattern_value = self.pop();
@@ -1661,13 +1439,6 @@ pub const VM = struct {
                 }
             },
             .MatchRepeatChunk => {
-                // The preceding expression left the repeat count on the
-                // stack; check src's value is one chunk repeated that many
-                // times and write the representative — string substring,
-                // fresh array, or number quotient — into the destination
-                // register for the pattern steps that follow. A count of 0
-                // matches the type's empty value, with the empty value as
-                // the representative.
                 const src = self.readByte();
                 const chunk_dst = self.readByte();
                 const count_elem = self.pop();
@@ -1740,12 +1511,6 @@ pub const VM = struct {
                 self.storeScratch(chunk_dst, chunk_elem);
             },
             .MatchRepeatRange => {
-                // Scan src's string codepoint by codepoint against the
-                // range bounds and write the codepoint count into the
-                // destination register for the count steps that follow.
-                // An invalid sequence or out-of-range codepoint fails to
-                // the window. Bounds are the non-evaluated range-bound
-                // subset (none/const/read).
                 const src = self.readByte();
                 const dst = self.readByte();
                 const lower_kind: RangeLimitKind = @enumFromInt(self.readByte());
@@ -1777,13 +1542,8 @@ pub const VM = struct {
                 }
             },
             .MatchRepeatRangeDivide => {
-                // Solve a range count factor in a count product: src holds
-                // the residual count T (the scalar factors already divided
-                // out). Find the greedy (largest) repetition count r in
-                // [lo, min(hi, T)] that divides T, and write the quotient
-                // N = T / r into dst for the following MatchBind. lo
-                // defaults to the implicit 0 and hi may be open (unbounded
-                // above). Fails the window when no such r exists.
+                // Choose the largest positive divisor in the range, then bind its quotient.
+                // A zero residual means zero outer repetitions.
                 const src = self.readByte();
                 const dst = self.readByte();
                 const lower_kind: RangeLimitKind = @enumFromInt(self.readByte());
@@ -1797,12 +1557,8 @@ pub const VM = struct {
                     const total: i64 = @intFromFloat(t_float);
                     const lo_bound = try self.repeatRangeCountBound(lower_kind, lower_arg);
                     const hi_bound = try self.repeatRangeCountBound(upper_kind, upper_arg);
-                    // A zero residual is zero outer repetitions (N = 0); the
-                    // inner unit is never instantiated.
                     if (total == 0) break :blk 0;
-                    // r must be a positive integer that divides T; N = T / r
-                    // is at least 1, so r is capped at T even when hi is
-                    // open or huge.
+                    // A positive divisor cannot exceed the total, even with an open upper bound.
                     var lo: i64 = if (lo_bound) |l| @intFromFloat(@ceil(l)) else 0;
                     if (lo < 1) lo = 1;
                     var hi: i64 = total;
@@ -1829,10 +1585,6 @@ pub const VM = struct {
                 try self.pushFailure();
             },
             .MatchWindowEnter => {
-                // Open a fresh window: save the enclosing base and fail_ip,
-                // record this window's shared fail block, then append
-                // `width` placeholders (singleton underscore var, no
-                // retain) for this match's places and scratch pool.
                 const width = self.readByte();
                 const fail_offset = self.readShort();
                 const fail_ip = self.cur_frame.ip + fail_offset;
@@ -1843,9 +1595,6 @@ pub const VM = struct {
                 try self.match_regs.appendNTimes(self.allocator, self.singleton_underscore_var, width);
             },
             .MatchWindowExit => {
-                // A root destructure closes when its own window (the base
-                // recorded at MatchScrutinee) closes; the match result on the
-                // value stack top gives the outcome.
                 if (self.config.explain and
                     self.explain_open.items.len > 0 and
                     self.explain_open.getLast() == self.current_window_base)
@@ -1853,8 +1602,6 @@ pub const VM = struct {
                     _ = self.explain_open.pop();
                     try self.emitExplainDestructureEnd(self.peek(0).isFailure());
                 }
-                // Close the innermost window: release its live handles, drop
-                // its registers, and restore the enclosing base and fail_ip.
                 for (self.match_regs.items[self.current_window_base..]) |reg| {
                     self.reclaimElem(reg);
                 }
@@ -1863,8 +1610,6 @@ pub const VM = struct {
                 self.current_window_fail = self.window_fails.pop().?;
             },
             .MatchRefail => {
-                // Cascade a just-closed child window's failure outward to
-                // the enclosing window's shared fail block.
                 self.cur_frame.ip = self.current_window_fail;
             },
             .GetConstant, .GetConstant2, .GetConstant3 => {
@@ -1898,7 +1643,6 @@ pub const VM = struct {
                 try self.push(b);
             },
             .ValidateRepeatPattern => {
-                // Validate that top of stack is a valid repeat count (non-negative integer)
                 const elem = self.peek(0);
 
                 var valid = false;
@@ -2001,13 +1745,9 @@ pub const VM = struct {
                 try self.push(negated);
             },
             .PushNull => {
-                // Push singleton null value.
                 try self.push(Elem.nullConst);
             },
             .Or => {
-                // Infix, lhs on stack.
-                // If lhs succeeded then jump to skip rhs ops.
-                // If lhs failed then pop, return to prev input position.
                 const offset = self.readShort();
                 const resetPos = self.popInputMark();
                 if (self.peekIsSuccess()) {
@@ -2128,8 +1868,6 @@ pub const VM = struct {
                 _ = self.popInputMark();
             },
             .RepeatValue => {
-                // Postfix, lhs and rhs on stack.
-                // Perform repeat operation (multiplication for numbers, or repeated merge for non-numbers)
                 const lhs = self.peek(1);
                 const rhs = self.peek(0);
 
@@ -2147,9 +1885,6 @@ pub const VM = struct {
                 self.inputOffset = resetPos;
             },
             .TakeLeft => {
-                // Postfix, lhs and rhs on stack.
-                // If rhs succeeded then discard rhs, keep lhs.
-                // If rhs failed then drop both and push failure.
                 if (self.peekIsSuccess()) {
                     _ = self.popConsumed(.TakeLeft);
                 } else {
@@ -2159,9 +1894,6 @@ pub const VM = struct {
                 }
             },
             .TakeRight => {
-                // Infix, lhs on stack.
-                // If lhs succeeded then pop, to be replaced with rhs.
-                // If lhs failed then keep it and jump to skip rhs ops.
                 const offset = self.readShort();
                 if (self.peekIsSuccess()) {
                     _ = self.popConsumed(.TakeRight);
@@ -2170,7 +1902,6 @@ pub const VM = struct {
                 }
             },
             .PushTrue => {
-                // Push singleton true value.
                 try self.push(Elem.boolean(true));
             },
             .PushString, .PushString2, .PushString3, .PushString4 => {
@@ -2231,9 +1962,7 @@ pub const VM = struct {
         }
     }
 
-    // Post-run memory report. Forces a collection first so the dyn chain
-    // holds only reachable values. In Debug builds the collection also runs
-    // the refcount audit.
+    /// Collect and report reachable memory. Debug builds also audit reference counts.
     pub fn writeMemoryReport(self: *VM, writer: *Writer) !void {
         self.gc.collect();
 
@@ -2332,9 +2061,6 @@ pub const VM = struct {
                                 try self.emitExplainCall(function, reuses_frame);
                             }
                             if (reuses_frame) {
-                                // Remove the elements belonging to the previous call
-                                // frame. This includes the function itself, its
-                                // arguments, and any added local variables.
                                 const frameStart = self.cur_frame.elemsOffset;
                                 const frameEnd = self.stack.items.len - function.arity - 1;
                                 const length = frameEnd - frameStart;
@@ -2478,9 +2204,7 @@ pub const VM = struct {
 
         var end = longestMatchEnd;
 
-        // Find the longest substring from the start of the input which
-        // parses as an integer, is greater than or equal to `low` and
-        // less than or equal to `high`, and is at least one char long.
+        // Choose the longest non-empty integer match within the inclusive bounds.
         while (end >= shortestMatchEnd and end > start) {
             const inputInt = std.fmt.parseInt(i64, self.input[start..end], 10) catch null;
 
@@ -2502,7 +2226,6 @@ pub const VM = struct {
 
         var end = shortestMatchEnd;
 
-        // The integer has no upper bound, so keep eating digits
         while (end < self.input.len and self.input[end] >= '0' and self.input[end] <= '9') {
             end += 1;
         }
@@ -2528,7 +2251,6 @@ pub const VM = struct {
 
             var end = shortestMatchEnd;
 
-            // The negative integer has no lower bound, so keep eating digits
             while (end < self.input.len and self.input[end] >= '0' and self.input[end] <= '9') {
                 end += 1;
             }
@@ -2567,10 +2289,8 @@ pub const VM = struct {
         return frame;
     }
 
-    // Refresh the cached current-frame pointer and code slice. Must be called
-    // after any mutation of self.frames (append/pop), since frame() and the
-    // operand readers read through the cache to avoid re-deriving the top
-    // frame and its chunk on every instruction.
+    // Refresh frame and code caches after any frames append or pop, which may
+    // invalidate the cached pointer.
     fn syncCurrentFrame(self: *VM) void {
         self.cur_frame = &self.frames.items[self.frames.items.len - 1];
         self.cur_code = self.cur_frame.function.chunk.code.items;
@@ -2592,16 +2312,12 @@ pub const VM = struct {
         return self.currentFunctionModule().getConstant(idx);
     }
 
-    // Push a mutable copy of a container constant that later Insert ops
-    // fill in. The copy lands in a pooled husk whenever the constant's
-    // previous incarnation was consumed and parked, so a loop body reuses
-    // one allocation.
+    // Push a mutable container constant copy, reusing parked storage when available.
     fn pushMutableConstant(self: *VM, idx: usize) !void {
         const constant = self.getConstant(idx);
 
         if (!self.config.rc_fast_paths) {
-            // Baseline: push the immortal constant and let the mutating
-            // op copy it, exactly as GetConstant behaves.
+            // Without fast paths, mutation will copy the immortal constant.
             return self.push(constant);
         }
 
@@ -2614,17 +2330,14 @@ pub const VM = struct {
         try self.push(copy.elem());
     }
 
-    // Pop the function on top of the stack and push a closure over it
-    // that later CaptureLocal ops fill in. Creation reuses a parked
-    // closure husk when the last closure from this site was consumed.
+    // Wrap the stack-top function in an empty closure for CaptureLocal to fill.
+    // Reuse parked closure storage when available.
     fn pushClosure(self: *VM, localCount: u8) !void {
         const elem = self.peek(0);
         std.debug.assert(elem.isDynType(.Function));
         const function = elem.asDyn().asFunction();
 
         const closure = try Elem.DynElem.Closure.create(self, function, localCount);
-        // The closure retained the function; the function's stack
-        // handle dies here.
         _ = self.popConsumed(.CreateClosure);
         try self.push(closure.dyn.elem());
     }
@@ -2634,8 +2347,6 @@ pub const VM = struct {
     }
 
     pub fn getLocal(self: *VM, slot: usize) Elem {
-        // The local slot is at the start of the frame + 1, since the first
-        // elem in the frame is the function getting called.
         return self.stack.items[self.cur_frame.elemsOffset + slot + 1];
     }
 
@@ -2652,14 +2363,11 @@ pub const VM = struct {
     }
 
     pub fn setLocal(self: *VM, slot: usize, elem: Elem) void {
-        // The local slot is at the start of the frame + 1, since the first
-        // elem in the frame is the function getting called.
         self.stack.items[self.cur_frame.elemsOffset + slot + 1] = elem;
     }
 
-    // Read/write a match scratch (place/register) slot in the innermost
-    // match window. Bound-variable operands never route here — they stay
-    // frame locals via get/setLocal.
+    /// Borrow a scratch value from the innermost match window. Frame-local bindings
+    /// use getLocal/setLocal instead.
     pub fn getScratch(self: *VM, slot: usize) Elem {
         return self.match_regs.items[self.current_window_base + slot];
     }
@@ -2668,9 +2376,8 @@ pub const VM = struct {
         self.match_regs.items[self.current_window_base + slot] = elem;
     }
 
-    // Store into a register, releasing the handle it held. storeScratch
-    // moves in a handle the caller owns (a fresh value or a number);
-    // storeScratchDerived adds a handle to a value that keeps its others.
+    // Replace a scratch register, releasing its old handle and transferring ownership
+    // of elem. storeScratchDerived instead retains a shared value.
     fn storeScratch(self: *VM, slot: usize, elem: Elem) void {
         const previous = self.getScratch(slot);
         self.setScratch(slot, elem);
@@ -2723,10 +2430,8 @@ pub const VM = struct {
         return str.dyn.elem();
     }
 
-    // Element-wise array analogue of matchStrChomp: compare the segment's
-    // elements against src at the cursor (forward from `cur`, or backward
-    // ending at `cur`), bounded by the opposite cursor, and return the
-    // advanced cursor or null on a misfit or element mismatch.
+    // Compare array elements at a cursor, bounded by the opposite cursor. Return the
+    // advanced cursor, or null on a mismatch or insufficient space.
     fn matchArrayChomp(vm: VM, src: []const Elem, cur: usize, opp: usize, back: bool, seg: []const Elem) ?usize {
         if (back) {
             if (cur < opp + seg.len) return null;
@@ -2742,10 +2447,8 @@ pub const VM = struct {
         return cur + seg.len;
     }
 
-    // Compare `literal` at the cursor within a string template and return
-    // the advanced cursor, or null when it doesn't fit before the opposite
-    // cursor or the bytes differ. Forward (back=false) chomps from `cur`
-    // toward higher indices; backward chomps toward lower indices.
+    // Compare literal bytes at a cursor, bounded by the opposite cursor. Return the
+    // advanced cursor, or null on a mismatch or insufficient space.
     fn matchStrChomp(bytes: []const u8, cur: usize, opp: usize, back: bool, literal: []const u8) ?usize {
         if (back) {
             if (cur < opp + literal.len) return null;
@@ -2759,11 +2462,8 @@ pub const VM = struct {
 
     const CharSpan = struct { start: usize, end: usize, next_cursor: usize };
 
-    // Locate one codepoint at the cursor. Forward: the lead byte at `cur`
-    // determines the sequence length, bounded by the opposite cursor.
-    // Backward: walk continuation bytes down from `cur` (the end) to a lead
-    // byte whose sequence lands exactly on `cur`, mirroring the plan
-    // interpreter's segmentStart. Malformed UTF-8 or an empty span is null.
+    // Locate one codepoint at the cursor, walking continuation bytes when moving
+    // backward. Return null for an empty span or malformed UTF-8.
     fn matchStrChar(bytes: []const u8, cur: usize, opp: usize, back: bool) ?CharSpan {
         if (back) {
             var start = cur;
@@ -2796,9 +2496,8 @@ pub const VM = struct {
             self.runtimeError("Repeat count range bound must be a number", .{});
     }
 
-    // A repeat range bound resolved to its codepoint: none is open, and
-    // const and read bounds must be strings (runtime error otherwise). A
-    // string that isn't a single codepoint imposes no limit.
+    // Resolve a repeat range bound to a codepoint. Non-strings error; open bounds
+    // and strings containing other than one codepoint impose no limit.
     fn repeatRangeCodepoint(self: *VM, kind: RangeLimitKind, arg: u16) !?u21 {
         const limit: Elem = switch (kind) {
             .none => return null,
@@ -2811,29 +2510,18 @@ pub const VM = struct {
         return self.runtimeError("Range bound must be a codepoint", .{});
     }
 
-    // The residual X of `part + X` (from_end false) or `X + part` (from_end
-    // true) such that merging them equals value, dispatched on part's runtime
-    // type (the merge type). For strings and arrays the side
-    // matters: the known part is a prefix (from_end false) or a suffix
-    // (from_end true), and X takes the other end. Numbers, booleans, and
-    // objects merge order-independently, so from_end does not change them.
-    // Null on a type mismatch or when part is not on the expected side of
-    // value. A fresh string/array/object is created under a temp-dyn root so
-    // an allocation mid-build cannot collect it.
+    // Solve part + X = value, or X + part = value when from_end is true. Strings
+    // and arrays strip from the selected end; other types ignore direction. Return
+    // null for type or content mismatches. Constructed residuals are rooted during build.
     fn mergeResidual(self: *VM, value: Elem, part: Elem, from_end: bool) !?Elem {
-        // A null part contributes nothing (the all-null untyped merge): the
-        // residual is the whole value.
         if (part.isConst(.Null)) {
             value.retain();
             return value;
         }
-        // Number: X = value - part.
         if (part.isNumber()) {
             if (!value.isNumber()) return null;
             return (try value.merge(try part.negateNumber(), self)).?;
         }
-        // Boolean (OR merge): a true part forces a true value and leaves the
-        // identity false; a false part leaves the whole value.
         if (part.isConst(.True) or part.isConst(.False)) {
             if (!value.isConst(.True) and !value.isConst(.False)) return null;
             if (part.isConst(.True)) {
@@ -2842,7 +2530,6 @@ pub const VM = struct {
             }
             return value;
         }
-        // String: part must be a prefix (or suffix); X is the other substring.
         if (try part.stringBytes(self)) |part_bytes| {
             const value_bytes = (try value.stringBytes(self)) orelse return null;
             if (part_bytes.len > value_bytes.len) return null;
@@ -2853,7 +2540,6 @@ pub const VM = struct {
             const rest_end: usize = if (from_end) split else value_bytes.len;
             return try self.substringOf(value, value_bytes, rest_start, rest_end);
         }
-        // Array: part's elements must be a prefix (or suffix); X is the rest.
         if (value.isDynType(.Array) and part.isDynType(.Array)) {
             const part_elems = part.asDyn().asArray().elems.items;
             const value_elems = value.asDyn().asArray().elems.items;
@@ -2867,8 +2553,6 @@ pub const VM = struct {
             const array = try Elem.DynElem.Array.copy(self, rest);
             return array.dyn.elem();
         }
-        // Object: every key of part must match in value; X is value minus
-        // those keys.
         if (value.isDynType(.Object) and part.isDynType(.Object)) {
             const part_object = part.asDyn().asObject();
             const value_object = value.asDyn().asObject();
@@ -2890,11 +2574,9 @@ pub const VM = struct {
         return null;
     }
 
-    // How many times pattern_value repeats (merges with itself) to make
-    // value, or null when it can't. Strings and arrays divide by the
-    // pattern's length and compare chunks in place; numbers divide (the
-    // count may be fractional or negative); objects and booleans only
-    // match themselves, with identity-element canonical counts.
+    // Return how many times pattern_value merges into value, or null on mismatch.
+    // Strings and arrays compare chunks in place; numeric counts may be fractional
+    // or negative. Idempotent values use canonical counts of zero or one.
     fn repeatValueCount(self: *VM, value: Elem, pattern_value: Elem) !?f64 {
         if (try pattern_value.stringBytes(self)) |pattern_str| {
             const value_str = (try value.stringBytes(self)) orelse return null;
@@ -2950,7 +2632,6 @@ pub const VM = struct {
         if (pattern_value.isType(.Const)) {
             const pattern_const = pattern_value.asConst();
             if (pattern_const == .True or pattern_const == .False) {
-                // true * N = true and false * N = false for any N >= 1
                 if (!value.isType(.Const)) return null;
                 const value_const = value.asConst();
                 if (value_const != .True and value_const != .False) return null;
@@ -3036,10 +2717,8 @@ pub const VM = struct {
             items[self.cur_frame.ip - 1];
     }
 
-    // Release a consumed operand's stack handle, unless the result is the
-    // same value: then the handle transferred into the result push. The
-    // op's effect table entry must admit consuming operands. A last
-    // handle parks the husk, so the operand must not be read afterward.
+    // Release a consumed operand unless its handle transferred to the result.
+    // The operand must not be read afterward because its storage may be parked.
     fn releaseConsumed(self: *VM, comptime op: OpCode, operand: Elem, result: Elem) void {
         comptime std.debug.assert(op.rcEffect().?.operands.canConsume());
         if (!operand.isType(.Dyn)) return;
@@ -3053,10 +2732,8 @@ pub const VM = struct {
         if (value.isType(.Dyn)) self.gc.reclaim(value.asDyn());
     }
 
-    // Pop an operand whose handle leaves the stack for good, released
-    // here. The op's effect table entry must admit consuming operands.
-    // Callers may only inspect the returned Elem's value-type bits: a
-    // last handle parked the husk.
+    // Pop and release a consumed operand. Only value-type bits may be inspected
+    // afterward; dynamic storage may already be parked.
     fn popConsumed(self: *VM, comptime op: OpCode) Elem {
         comptime std.debug.assert(op.rcEffect().?.operands.canConsume());
         const value = self.pop();
@@ -3064,24 +2741,20 @@ pub const VM = struct {
         return value;
     }
 
-    // Push an additional handle to a value that keeps its existing
-    // handles: increments, per the op's effect table entry.
+    // Push and retain a shared value, as permitted by the opcode's reference effect.
     fn pushDerived(self: *VM, comptime op: OpCode, elem: Elem) !void {
         comptime std.debug.assert(op.rcEffect().?.result == .derived);
         elem.retain();
         try self.push(elem);
     }
 
-    // Push a handle transferred from a frame slot or a consumed operand:
-    // no increment, per the op's effect table entry.
+    // Push a transferred handle without retaining it.
     fn pushTransferred(self: *VM, comptime op: OpCode, elem: Elem) !void {
         comptime std.debug.assert(op.rcEffect().?.result == .transferred);
         try self.push(elem);
     }
 
-    // Push a result that is either fresh or a consumed operand re-pushed
-    // by an in-place fast path; releaseConsumed told them apart by
-    // pointer equality.
+    // Push a fresh or transferred result without retaining it.
     fn pushFreshOrTransferred(self: *VM, comptime op: OpCode, elem: Elem) !void {
         comptime std.debug.assert(op.rcEffect().?.result == .fresh_or_transferred);
         try self.push(elem);
@@ -3112,15 +2785,9 @@ pub const VM = struct {
         }
     }
 
-    // Cold: runs only when a failure reaches the farthest position. On a
-    // strict advance the headline record and the expected set restart at
-    // this site; on a tie the site joins the expected set. An input tie
-    // keeps the first-recorded headline, but a pattern tie replaces it:
-    // the rejected value parsed all the way to the farthest position,
-    // which beats a speculative parse failure at the same offset. The
-    // grammar site is resolved the same way runtimeError resolves it — a
-    // builtin frame defers to its caller, never a deeper ancestry walk
-    // (under tail call elimination the walk lies).
+    // Record failures at the farthest input offset. Advancing resets the expected set;
+    // ties add sites. A pattern tie replaces the headline because its value parsed
+    // to that offset. Builtin failures use their caller's grammar site.
     noinline fn recordFarthestFailure(self: *VM, kind: FarthestFailure.Kind, value: ?Elem) void {
         const target_frame = if (self.cur_frame.function.isBuiltin())
             self.parentFrame() orelse self.cur_frame
@@ -3143,8 +2810,7 @@ pub const VM = struct {
                 .value_truncated = false,
             };
 
-            // Render the rejected value eagerly: the destructure op reclaims
-            // it right after this, so the record cannot hold the Elem itself.
+            // Snapshot before the destructure reclaims the rejected value.
             if (value) |v| {
                 var writer = Writer.fixed(&record.value_snapshot);
                 v.print(self.*, &writer) catch {
@@ -3174,9 +2840,7 @@ pub const VM = struct {
         }
     }
 
-    // The explain emitters are noinline so the never-taken explain branch
-    // costs the hot paths (call, return, destructure) only a test and a
-    // skipped jump, not the inlined event construction.
+    // Keep event construction out of hot paths when explain mode is disabled.
     noinline fn emitExplainCall(self: *VM, function: *Elem.DynElem.Function, is_tail: bool) !void {
         try self.explain_events.append(self.allocator, .{ .call = .{
             .function_name = function.name,
@@ -3193,9 +2857,7 @@ pub const VM = struct {
         } });
     }
 
-    // Renders a pattern from its source span. Inline match steps carry no
-    // runtime pattern value, so --explain shows the pattern as the text
-    // between its region bounds.
+    // Render a pattern from its source region; match steps carry no runtime pattern value.
     const RegionSource = struct {
         source: []const u8,
         region: Region,
@@ -3227,12 +2889,8 @@ pub const VM = struct {
         return self.stack.pop().?;
     }
 
-    // Pop a stack argument that a native builtin consumes. The native owns
-    // the handle retained for it by the argument-loading op and must
-    // release it. Release with `defer` so every read of the value happens
-    // while it is still rooted: releasing before the reads would leave the
-    // value unrooted at ref_count 0, and any allocation through
-    // gc.allocator() in that window could collect it mid-read.
+    /// Pop an owned native-builtin argument. The caller must release it with defer
+    /// and keep it rooted until its final read, including across allocations.
     pub fn popArg(self: *VM) Elem {
         return self.pop();
     }
@@ -3444,10 +3102,8 @@ pub const VM = struct {
         }
     }
 
-    // Derive full position info for an offset by counting newlines between
-    // the memoized position and the target, then advance the memo. Parsing
-    // maintains only inputOffset; everything that needs a line number pays
-    // for it here, proportional to the distance from the last query.
+    /// Materialize an input offset's line position, scanning incrementally from the
+    /// previous query and updating the memo. Parsing tracks only byte offsets.
     pub fn materializePos(self: *VM, offset: usize) Pos {
         var memo = self.pos_memo;
 

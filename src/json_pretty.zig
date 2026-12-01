@@ -125,14 +125,10 @@ pub fn WriteStream(comptime OutStream: type) type {
 
 fn outputUnicodeEscape(codepoint: u21, out_stream: anytype) !void {
     if (codepoint <= 0xFFFF) {
-        // If the character is in the Basic Multilingual Plane (U+0000 through U+FFFF),
-        // then it may be represented as a six-character sequence: a reverse solidus, followed
-        // by the lowercase letter u, followed by four hexadecimal digits that encode the character's code point.
         try out_stream.print("\\u{x:0>4}", .{codepoint});
     } else {
         assert(codepoint <= 0x10FFFF);
-        // To escape an extended character that is not in the Basic Multilingual Plane,
-        // the character is represented as a 12-character sequence, encoding the UTF-16 surrogate pair.
+        // Encode supplementary codepoints as a UTF-16 surrogate pair.
         const high = @as(u16, @intCast((codepoint - 0x10000) >> 10)) + 0xD800;
         const low = @as(u16, @intCast(codepoint & 0x3FF)) + 0xDC00;
         try out_stream.print("\\u{x:0>4}\\u{x:0>4}", .{ high, low });
@@ -164,10 +160,8 @@ pub fn encodeJsonStringChars(chars: []const u8, writer: anytype) !void {
     var i: usize = 0;
     while (i < chars.len) : (i += 1) {
         switch (chars[i]) {
-            // normal bytes
             0x20...0x21, 0x23...0x5B, 0x5D...0xFF => {},
             0x00...0x1F, '\\', '\"' => {
-                // Always must escape these.
                 try writer.writeAll(chars[write_cursor..i]);
                 try outputSpecialEscape(chars[i], writer);
                 write_cursor = i + 1;

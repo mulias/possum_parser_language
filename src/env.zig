@@ -54,8 +54,7 @@ pub const Env = struct {
         return std.mem.eql(u8, value, "true");
     }
 
-    // A stage name selects where in the goal pipeline to print; "true"
-    // prints the latest implemented stage.
+    // A stage name selects a goal dump; "true" selects the bound stage.
     fn getGoalStage(env_map: *const std.process.Environ.Map, key: []const u8) ?GoalStage {
         const value = env_map.get(key) orelse return null;
         if (std.mem.eql(u8, value, "true")) return .bound;

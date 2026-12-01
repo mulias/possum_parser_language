@@ -78,7 +78,6 @@ test "module with declarations" {
     try frontend.addTargetModule(module, .{});
     try frontend.finalize();
 
-    // Check that declarations were found
     const foo_id = try frontend.paths.insert(&frontend.strings, "foo");
     const bar_id = try frontend.paths.insert(&frontend.strings, "bar");
 
@@ -98,7 +97,6 @@ test "multiple modules with dependencies" {
     var frontend = try Frontend.init(&vm);
     defer frontend.deinit();
 
-    // Module 0: utility functions
     const util_source =
         \\ digit = "0".."9"
         \\ letter = "a".."z" | "A".."Z"
@@ -110,7 +108,6 @@ test "multiple modules with dependencies" {
         .source = util_source,
     };
 
-    // Module 1: main module that depends on util
     const main_source =
         \\ number = digit * 1..
         \\ word = letter * 1..
@@ -123,18 +120,14 @@ test "multiple modules with dependencies" {
         .source = main_source,
     };
 
-    // Add util module first
     try frontend.addModule(util_module, .{});
 
-    // Add main module and set it as target
     try frontend.addTargetModule(main_module, .{});
 
-    // Add dependency: main depends on util
     try frontend.addModuleDump(1, 0, false);
 
     try frontend.finalize();
 
-    // Check that declarations exist in both modules
     const digit_id = try frontend.paths.insert(&frontend.strings, "digit");
     const letter_id = try frontend.paths.insert(&frontend.strings, "letter");
     const number_id = try frontend.paths.insert(&frontend.strings, "number");
@@ -150,14 +143,11 @@ test "multiple modules with dependencies" {
     try std.testing.expect(frontend.resolver.graph.nodes.contains(number_key));
     try std.testing.expect(frontend.resolver.graph.nodes.contains(word_key));
 
-    // Names in module 1 resolve to declarations in the depended-on module 0
     try expect(dependsOn(frontend, number_key, digit_key));
     try expect(dependsOn(frontend, word_key, letter_key));
 
-    // Check that main parser exists
     try std.testing.expect(frontend.main != null);
 
-    // Check module dependencies were recorded
     const main_deps = frontend.resolver.dumps.get(1);
     try std.testing.expect(main_deps != null);
     try std.testing.expectEqual(@as(usize, 1), main_deps.?.items.len);
@@ -186,7 +176,6 @@ test "later import shadows earlier import" {
     try frontend.addModule(util_b_module, .{});
     try frontend.addTargetModule(main_module, .{});
 
-    // main imports util_a first, then util_b
     try frontend.addModuleDump(2, 0, false);
     try frontend.addModuleDump(2, 1, false);
 
@@ -196,7 +185,6 @@ test "later import shadows earlier import" {
     const use_it_id = try frontend.paths.insert(&frontend.strings, "use_it");
     const use_it_key = key(2, use_it_id);
 
-    // The later import (util_b, module 1) shadows the earlier (util_a, module 0).
     try expect(dependsOn(frontend, use_it_key, key(1, shared_id)));
     try expect(!dependsOn(frontend, use_it_key, key(0, shared_id)));
 }
@@ -233,7 +221,6 @@ test "identifier resolves through transitive dependency" {
     const use_it_id = try frontend.paths.insert(&frontend.strings, "use_it");
     const use_it_key = key(2, use_it_id);
 
-    // base_val is reachable only through the transitive dependency mid -> base.
     try expect(dependsOn(frontend, use_it_key, key(0, base_val_id)));
 }
 
@@ -253,7 +240,6 @@ test "empty module" {
     try frontend.addTargetModule(module, .{});
     try frontend.finalize();
 
-    // Empty module should have no main parser
     try std.testing.expect(frontend.main == null);
 }
 
@@ -279,7 +265,6 @@ test "declaration with value function" {
     try frontend.addTargetModule(module, .{});
     try frontend.finalize();
 
-    // Check that value declarations were found
     const add_id = try frontend.paths.insert(&frontend.strings, "add");
     const result_id = try frontend.paths.insert(&frontend.strings, "result");
 
@@ -317,7 +302,6 @@ test "dependency graph population" {
     const bar = try frontend.paths.insert(&frontend.strings, "bar");
     const baz = try frontend.paths.insert(&frontend.strings, "baz");
 
-    // foo() -> bar() -> baz() -> (leaf)
     try expect(dependsOn(frontend, key(0, foo), key(0, bar)));
     try expect(dependsOn(frontend, key(0, bar), key(0, baz)));
     try expectEqual(@as(usize, 0), frontend.getNode(key(0, baz)).dependencies().len);
@@ -348,13 +332,11 @@ test "anonymous functions" {
     const foo = try frontend.paths.insert(&frontend.strings, "foo");
     const bar = try frontend.paths.insert(&frontend.strings, "bar");
     const a = try frontend.strings.insert("a");
-    // The parser argument `a + a` is lifted into an anonymous function.
     const fn0 = try frontend.paths.insert(&frontend.strings, "@fn0");
 
     try expect(dependsOn(frontend, key(0, foo), key(0, bar)));
     try expect(dependsOn(frontend, key(0, foo), key(0, fn0)));
 
-    // The lifted function closes over `a` from its parent foo
     try expect(captures(frontend, key(0, fn0), foo, a));
 }
 
@@ -418,12 +400,10 @@ test "nested anonymous functions with multiple captures" {
     const fn0 = try frontend.paths.insert(&frontend.strings, "@fn0");
     const fn1 = try frontend.paths.insert(&frontend.strings, "@fn1");
 
-    // The innermost function `foo(a * N)` captures both `a` and `N` from @fn0
     try expect(captures(frontend, key(0, fn1), fn0, a));
     try expect(captures(frontend, key(0, fn1), fn0, n));
 
-    // orderCapturedLocals places captured names first, in capture order, so
-    // runtime SetClosureCaptures can copy capture slot N into local slot N.
+    // Captured names must occupy the first local slots, in capture order.
     const fn1_node = frontend.getNode(key(0, fn1));
     const locals = fn1_node.anonymous_function.locals.items;
     try expectEqual(@as(usize, 2), locals.len);
@@ -458,7 +438,6 @@ test "alias resolves qualified names" {
     const json_bool_id = try frontend.paths.insert(&frontend.strings, "json.bool");
     const use_it_id = try frontend.paths.insert(&frontend.strings, "use_it");
 
-    // The edge keeps the use-site spelling but targets the export's own key.
     try expect(dependsOn(frontend, key(1, use_it_id), key(0, bool_id)));
     const use_it_node = frontend.findNode(1, use_it_id).?;
     const target = use_it_node.dependencyNamed(json_bool_id).?;
@@ -514,8 +493,6 @@ test "alias kind filter hides mismatched exports" {
     try frontend.addModuleAlias(main_module.id, "num", util_module.id, null, Region.new(0, 0));
     try frontend.addModuleAlias(main_module.id, "Num", util_module.id, null, Region.new(0, 0));
 
-    // A lowercase alias exposes only parsers, so the value export Val is
-    // invisible through num — a kind mismatch — but visible through Num.
     try std.testing.expectError(Frontend.Error.ImportResolution, frontend.finalize());
 
     const val_id = try frontend.paths.insert(&frontend.strings, "Val");
@@ -581,7 +558,6 @@ test "alias whose case does not match its selector errors" {
 
     try frontend.addModule(util_module.*, .{});
     try frontend.addTargetModule(main_module.*, .{});
-    // A lowercase alias on a value selector misclassifies every use site.
     try frontend.addModuleAlias(main_module.id, "num", util_module.id, "Sub", Region.new(0, 0));
 
     try std.testing.expectError(Frontend.Error.ImportResolution, frontend.finalize());
@@ -608,7 +584,6 @@ test "alias is re-exported through dumps" {
     try frontend.addModule(json_module, .{});
     try frontend.addModule(barrel_module, .{});
     try frontend.addTargetModule(main_module, .{});
-    // The barrel imports json under an alias; main only dumps the barrel.
     try frontend.addModuleAlias(1, "json", 0, null, Region.new(0, 0));
     try frontend.addModuleDump(2, 1, false);
 
@@ -680,8 +655,7 @@ test "private dump is visible in-module but not re-exported" {
     try frontend.addModule(barrel_module, .{});
     try frontend.addTargetModule(main_module, .{});
     try frontend.addModuleDump(2, 0, true);
-    // The barrel dump is later, so it would shadow fallback if it exported
-    // its private dump of json.
+    // A private dump must not shadow an earlier public fallback for importers.
     try frontend.addModuleDump(3, 1, false);
     try frontend.addModuleDump(3, 2, false);
 
@@ -721,8 +695,7 @@ test "private dump is filtered transitively" {
     try frontend.addModule(mid_module, .{});
     try frontend.addModule(outer_module, .{});
     try frontend.addTargetModule(main_module, .{});
-    // mid privately dumps base; outer publicly re-exports mid; main reaches
-    // for x through outer, and must fall back past mid's private dump.
+    // Private dumps stay hidden through transitive public re-exports.
     try frontend.addModuleDump(2, 0, true);
     try frontend.addModuleDump(3, 2, false);
     try frontend.addModuleDump(4, 1, false);
@@ -846,7 +819,6 @@ test "alias root binding chains through re-exports" {
     const use_root_id = try frontend.paths.insert(&frontend.strings, "use_root");
     const use_member_id = try frontend.paths.insert(&frontend.strings, "use_member");
 
-    // a.c is d's main parser and a.c.x is d's export x.
     try expect(dependsOn(frontend, key(2, use_root_id), key(0, main_id)));
     try expect(dependsOn(frontend, key(2, use_member_id), key(0, x_id)));
 }
@@ -858,8 +830,6 @@ test "uppercase alias binds no root" {
     var frontend = try Frontend.init(&vm);
     defer frontend.deinit();
 
-    // Created through the VM so that diagnostic reporting can look the
-    // module up when finalize fails.
     const util_module = try vm.createModule("util", "\"u\"");
     const main_module = try vm.createModule("main",
         \\ Found = Util
@@ -870,8 +840,7 @@ test "uppercase alias binds no root" {
     try frontend.addTargetModule(main_module.*, .{});
     try frontend.addModuleAlias(main_module.id, "Util", util_module.id, null, Region.new(0, 0));
 
-    // The main parser is a parser, so a value alias has no root; the bare
-    // Util falls through to an unbound local.
+    // A value alias has no main-parser root and falls through to an unbound local.
     try std.testing.expectError(Frontend.Error.UnboundVariable, frontend.finalize());
 }
 
@@ -888,9 +857,7 @@ test "cyclic selector aliases terminate" {
     );
 
     try frontend.addTargetModule(module.*, .{});
-    // Each rewrite of x grows the name (x.R -> y.x.R -> x.x.R -> ...), so
-    // resolution can only stop at the rewrite cap, which reports the name
-    // as missing.
+    // Recursive selectors grow this name indefinitely; the rewrite cap must stop it.
     try frontend.addModuleAlias(module.id, "x", module.id, "y.x", Region.new(0, 0));
     try frontend.addModuleAlias(module.id, "y", module.id, "x", Region.new(0, 0));
 
@@ -908,8 +875,6 @@ test "circular deps" {
     var frontend = try Frontend.init(&vm);
     defer frontend.deinit();
 
-    // Created through the VM so that diagnostic reporting can look the
-    // module up when finalize fails.
     const module = try vm.createModule("test",
         \\ foo = bar
         \\ bar = foo
@@ -918,8 +883,6 @@ test "circular deps" {
 
     try frontend.addTargetModule(module.*, .{});
 
-    // The resolver records the foo <-> bar edges; alias resolution then
-    // rejects the cycle, which is reachable through main.
     try std.testing.expectError(Frontend.Error.AliasCycle, frontend.finalize());
 }
 
