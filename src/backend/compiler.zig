@@ -8,6 +8,7 @@ const Ast = Frontend.Ast;
 const GlobalKey = Frontend.GlobalKey;
 const DependencyGraphNode = Frontend.DependencyGraphNode;
 const Ir = @import("ir.zig").Ir;
+const Reg = Ir.Reg;
 const liveness = @import("liveness.zig");
 const Module = runtime.Module;
 const name_resolver = @import("name_resolver.zig");
@@ -1864,7 +1865,7 @@ const PatternScope = struct {
 
     const ClaimGroup = struct {
         src: Ast.PlaceId,
-        reg: u8,
+        reg: Reg,
     };
 
     // Registers held for the whole scope come first: one per place, so
@@ -1954,12 +1955,12 @@ const PatternScope = struct {
 
     // A register for this scope's window. Registers taken while writing a
     // constraint are released when it ends (writeSteps).
-    fn newReg(self: *PatternScope) Error!u8 {
+    fn newReg(self: *PatternScope) Error!Reg {
         if (self.next_reg == std.math.maxInt(u8)) {
             try self.compiler.printError(self.module_id, self.region, "Pattern too large to compile.", .{});
             return Error.MaxFunctionLocals;
         }
-        const reg = self.next_reg;
+        const reg: Reg = @enumFromInt(self.next_reg);
         self.next_reg += 1;
         self.width = @max(self.width, self.next_reg);
         return reg;
@@ -1980,7 +1981,7 @@ const PatternScope = struct {
     }
 
     // Match the value in src_reg against a nested pattern in its own scope.
-    fn writeSubPattern(self: *PatternScope, set_id: Ast.SetId, src_reg: u8, on_fail: SubFail, bind_mode: BindMode, region: Region) Error!void {
+    fn writeSubPattern(self: *PatternScope, set_id: Ast.SetId, src_reg: Reg, on_fail: SubFail, bind_mode: BindMode, region: Region) Error!void {
         const set = &self.ast.constraint_sets.items[set_id];
         var child = try PatternScope.init(self.compiler, self.module_id, self.ast, set.places.items, set.constraints.items, set.object_keys, bind_mode, self, region);
         defer child.deinit();
@@ -2083,7 +2084,7 @@ const PatternScope = struct {
 
     const SubStep = struct {
         // The enclosing-window register holding the value to match.
-        src_reg: u8,
+        src_reg: Reg,
         // Where a mismatch goes after the window closes.
         on_fail: SubFail,
     };
@@ -2101,8 +2102,8 @@ const PatternScope = struct {
     // locals (repeat chunks after the first).
     const BindMode = enum { bind, compare };
 
-    fn placeReg(place: Ast.PlaceId) u8 {
-        return @intCast(place);
+    fn placeReg(place: Ast.PlaceId) Reg {
+        return @enumFromInt(@as(u8, @intCast(place)));
     }
 
     // The slot of a pattern that is one unbound variable over the whole
@@ -2139,7 +2140,7 @@ const PatternScope = struct {
         } }, region);
 
         switch (scrutinee) {
-            .input => try self.compiler.emitUnaryOp(.MatchScrutinee, placeReg(0), region),
+            .input => _ = try self.push(.{ .match_scrutinee = .{ .dst = placeReg(0) } }, region),
             .sub => |s| _ = try self.push(.{ .match_sub_scrutinee = .{ .dst = placeReg(0), .parent_src = s.src_reg } }, region),
         }
         self.materialized[0] = true;
@@ -2227,7 +2228,7 @@ const PatternScope = struct {
                     const sid = try self.compiler.vm.strings.insert(self.compiler.frontend.strings.get(c.sid));
                     const constant = try self.makeConstantU16(Elem.string(sid), step_region);
                     // A key no other step reads projects into a temporary.
-                    var dst: ?u8 = null;
+                    var dst: ?Reg = null;
                     for (self.places, 0..) |def, i| switch (def) {
                         .key => |k| if (k.src == c.place and k.sid == c.sid) {
                             dst = placeReg(@intCast(i));
@@ -2596,11 +2597,11 @@ const PatternScope = struct {
         }
     }
 
-    const RepeatInit = struct { count: u8, base: u8 };
+    const RepeatInit = struct { count: Reg, base: Reg };
 
     // Derive a container repeat's chunk count into a new count register and
     // prime a new loop base register.
-    fn emitRepeatInit(self: *PatternScope, src_reg: u8, len: u8, region: Region) Error!RepeatInit {
+    fn emitRepeatInit(self: *PatternScope, src_reg: Reg, len: u8, region: Region) Error!RepeatInit {
         const regs = RepeatInit{ .count = try self.newReg(), .base = try self.newReg() };
         _ = try self.push(.{ .match_repeat_init = .{
             .src = src_reg,
@@ -2614,7 +2615,7 @@ const PatternScope = struct {
     // Compute the whole member count of the object in src_reg into dst as a
     // float — a MatchClaimCount with a unit pair and no seed, which also fails
     // the window when src is not an object. Feeds a MatchClaimDoneCount exit.
-    fn emitMemberCount(self: *PatternScope, src_reg: u8, dst: u8, region: Region) Error!void {
+    fn emitMemberCount(self: *PatternScope, src_reg: Reg, dst: Reg, region: Region) Error!void {
         _ = try self.push(.{ .match_claim_count = .{
             .src = src_reg,
             .pair_len = 1,
@@ -2625,7 +2626,7 @@ const PatternScope = struct {
 
     // Probe src for the popped known key into key_dst/val_dst; fails when
     // the member is absent or already claimed.
-    fn emitClaimKey(self: *PatternScope, src: u8, claim: u8, key_dst: u8, val_dst: u8, region: Region) Error!void {
+    fn emitClaimKey(self: *PatternScope, src: Reg, claim: Reg, key_dst: Reg, val_dst: Reg, region: Region) Error!void {
         _ = try self.push(.{ .match_claim_key = .{
             .key_dst = key_dst,
             .val_dst = val_dst,
@@ -2637,8 +2638,8 @@ const PatternScope = struct {
     // Reset the cursor and scan src for the next unclaimed member into
     // key_dst/val_dst. Returns the scan op's index, the retry target for a
     // rejected candidate.
-    fn emitClaimScan(self: *PatternScope, src: u8, claim: u8, key_dst: u8, val_dst: u8, cursor: u8, region: Region) Error!Ir.Index {
-        try self.compiler.emitUnaryOp(.MatchIterInit, cursor, region);
+    fn emitClaimScan(self: *PatternScope, src: Reg, claim: Reg, key_dst: Reg, val_dst: Reg, cursor: Reg, region: Region) Error!Ir.Index {
+        _ = try self.push(.{ .match_iter_init = .{ .cursor = cursor } }, region);
         const loop = self.compiler.ir().nextIndex();
         _ = try self.push(.{ .match_claim_scan = .{
             .key_dst = key_dst,
@@ -2650,7 +2651,7 @@ const PatternScope = struct {
         return loop;
     }
 
-    fn emitClaimAdd(self: *PatternScope, claim: u8, key: u8, region: Region) Error!void {
+    fn emitClaimAdd(self: *PatternScope, claim: Reg, key: Reg, region: Region) Error!void {
         _ = try self.push(.{ .match_claim_add = .{ .claim = claim, .key = key } }, region);
     }
 
@@ -2665,7 +2666,7 @@ const PatternScope = struct {
     fn emitObjectRepeatGroup(
         self: *PatternScope,
         chunk_set_id: Ast.SetId,
-        src_reg: u8,
+        src_reg: Reg,
         regs: ClaimRegs,
         bind_mode: BindMode,
         region: Region,
@@ -2727,7 +2728,7 @@ const PatternScope = struct {
         self: *PatternScope,
         chunk_set_id: Ast.SetId,
         key_sid: FrontendStrings.Id,
-        val_dst: u8,
+        val_dst: Reg,
         bind_mode: BindMode,
         region: Region,
     ) Error!void {
@@ -2784,7 +2785,7 @@ const PatternScope = struct {
     fn emitRepeatCountSteps(
         self: *PatternScope,
         count: Ast.Part,
-        reg: u8,
+        reg: Reg,
         region: Region,
     ) Error!void {
         switch (count) {
@@ -2807,7 +2808,7 @@ const PatternScope = struct {
     fn emitLeafStep(
         self: *PatternScope,
         kind: Ast.Constraint.Kind,
-        reg: u8,
+        reg: Reg,
         bind_mode: BindMode,
         region: Region,
     ) Error!void {
@@ -2837,7 +2838,7 @@ const PatternScope = struct {
     // global compares directly (MatchCmp const). A zero-arity function
     // global evaluates per match: emit its call, then a MatchEval that
     // pops the result and compares it against the place register.
-    fn emitEqGlobalStep(self: *PatternScope, name: Frontend.PathTable.Id, reg: u8, region: Region) Error!void {
+    fn emitEqGlobalStep(self: *PatternScope, name: Frontend.PathTable.Id, reg: Reg, region: Region) Error!void {
         const compiler = self.compiler;
         const global = compiler.resolveGlobal(self.module_id, name) orelse {
             try compiler.printError(self.module_id, region, "undefined variable '{s}'", .{compiler.frontend.pathString(name)});
@@ -2860,7 +2861,7 @@ const PatternScope = struct {
     fn emitEqConstStep(
         self: *PatternScope,
         id: Ast.NodeId,
-        reg: u8,
+        reg: Reg,
         region: Region,
     ) Error!void {
         const elem = try self.goalPatternConstElem(id);
@@ -2884,7 +2885,7 @@ const PatternScope = struct {
         count: Ast.RepeatCountLowering,
         factors: []const Ast.Part,
         solvable_index: ?u32,
-        reg: u8,
+        reg: Reg,
         region: Region,
     ) Error!void {
         const range = switch (count) {
@@ -2938,7 +2939,7 @@ const PatternScope = struct {
         factors: []const Ast.Part,
         range_idx: usize,
         solvable_index: ?u32,
-        reg: u8,
+        reg: Reg,
         region: Region,
     ) Error!void {
         var pushed = false;
@@ -2981,7 +2982,7 @@ const PatternScope = struct {
         self: *PatternScope,
         merge_step: Ast.MergeStep,
         parts: []const Ast.Part,
-        src_reg: u8,
+        src_reg: Reg,
         // The source register is a proven number (a template MatchCast to
         // number ran first). Enables the `0 + leftover` identity shortcut, which
         // otherwise would skip the number-type check MatchMergeNum performs.
@@ -3026,7 +3027,7 @@ const PatternScope = struct {
     fn emitBoolMergeSolve(
         self: *PatternScope,
         step: Ast.BoolMergeStep,
-        src_reg: u8,
+        src_reg: Reg,
         region: Region,
     ) Error!void {
         const constant = try self.makeConstantU16(Elem.boolean(step.static_true), region);
@@ -3059,7 +3060,7 @@ const PatternScope = struct {
         self: *PatternScope,
         parts: []const Ast.Part,
         step: Ast.NumMergeStep,
-        src_reg: u8,
+        src_reg: Reg,
         region: Region,
     ) Error!void {
         var const_sum: f64 = 0;
@@ -3101,7 +3102,7 @@ const PatternScope = struct {
     fn emitNumMergeLeftover(
         self: *PatternScope,
         step: Ast.NumMergeStep,
-        reg: u8,
+        reg: Reg,
         region: Region,
     ) Error!void {
         switch (step.leftover) {
@@ -3135,7 +3136,7 @@ const PatternScope = struct {
         self: *PatternScope,
         parts: []const Ast.Part,
         solvable_index: ?u32,
-        src_reg: u8,
+        src_reg: Reg,
         region: Region,
     ) Error!void {
         const si = solvable_index orelse {
@@ -3167,7 +3168,7 @@ const PatternScope = struct {
     fn emitLeftoverPart(
         self: *PatternScope,
         part: Ast.Part,
-        src_reg: u8,
+        src_reg: Reg,
         region: Region,
     ) Error!void {
         switch (part) {
@@ -3198,9 +3199,9 @@ const PatternScope = struct {
 
     // A claim array and the key, value, and cursor registers its member
     // groups probe and scan with, shared across the groups' pairs.
-    const ClaimRegs = struct { claim: u8, key: u8, val: u8, cursor: u8 };
+    const ClaimRegs = struct { claim: Reg, key: Reg, val: Reg, cursor: Reg };
 
-    fn newClaimRegs(self: *PatternScope, claim: u8) Error!ClaimRegs {
+    fn newClaimRegs(self: *PatternScope, claim: Reg) Error!ClaimRegs {
         return .{ .claim = claim, .key = try self.newReg(), .val = try self.newReg(), .cursor = try self.newReg() };
     }
 
@@ -3211,9 +3212,9 @@ const PatternScope = struct {
     fn emitObjectGroupLoop(
         self: *PatternScope,
         chunk_set_id: Ast.SetId,
-        src_reg: u8,
+        src_reg: Reg,
         regs: ClaimRegs,
-        target_reg: u8,
+        target_reg: Reg,
         first_mode: BindMode,
         region: Region,
     ) Error!void {
@@ -3240,7 +3241,7 @@ const PatternScope = struct {
         parts: []const Ast.Part,
         roles: []const Ast.ObjectMergePart,
         solvable_index: ?u32,
-        src_reg: u8,
+        src_reg: Reg,
         bind_mode: BindMode,
         region: Region,
     ) Error!void {
@@ -3316,19 +3317,19 @@ const PatternScope = struct {
     // The front and end cursors of an array merge or cursor template. A
     // segment chomps from one and is bounded by the other.
     const SpanCursors = struct {
-        front: u8,
-        end: u8,
+        front: Reg,
+        end: Reg,
 
-        fn chomping(self: SpanCursors, from: MatchEnd) u8 {
+        fn chomping(self: SpanCursors, from: MatchEnd) Reg {
             return if (from == .back) self.end else self.front;
         }
 
-        fn opposite(self: SpanCursors, from: MatchEnd) u8 {
+        fn opposite(self: SpanCursors, from: MatchEnd) Reg {
             return if (from == .back) self.front else self.end;
         }
     };
 
-    fn spanInit(self: *PatternScope, src: u8, region: Region) Error!SpanCursors {
+    fn spanInit(self: *PatternScope, src: Reg, region: Region) Error!SpanCursors {
         const cursors = SpanCursors{ .front = try self.newReg(), .end = try self.newReg() };
         _ = try self.push(.{ .match_span_init = .{
             .src = src,
@@ -3339,7 +3340,7 @@ const PatternScope = struct {
     }
 
     // The span between the cursors, into a new register.
-    fn spanRest(self: *PatternScope, cursors: SpanCursors, src: u8, region: Region) Error!u8 {
+    fn spanRest(self: *PatternScope, cursors: SpanCursors, src: Reg, region: Region) Error!Reg {
         const rest = try self.newReg();
         _ = try self.push(.{ .match_span_rest = .{
             .dst = rest,
@@ -3361,7 +3362,7 @@ const PatternScope = struct {
         parts: []const Ast.Part,
         roles: []const Ast.ArrayMergePart,
         solvable_index: ?u32,
-        reg: u8,
+        reg: Reg,
         region: Region,
     ) Error!void {
         // The merge asserts its place is an array (the plan checks isDynType
@@ -3393,7 +3394,7 @@ const PatternScope = struct {
             _ = try self.push(.{ .match_cmp = .{
                 .reg = cursors.front,
                 .kind = .reg,
-                .arg = cursors.end,
+                .arg = @intFromEnum(cursors.end),
             } }, region);
         }
     }
@@ -3407,7 +3408,7 @@ const PatternScope = struct {
         self: *PatternScope,
         part: Ast.Part,
         role: Ast.ArrayMergePart,
-        reg: u8,
+        reg: Reg,
         cursors: SpanCursors,
         from: MatchEnd,
         region: Region,
@@ -3444,7 +3445,7 @@ const PatternScope = struct {
     fn emitTemplateStatic(
         self: *PatternScope,
         segments: []const Ast.Segment,
-        reg: u8,
+        reg: Reg,
         region: Region,
     ) Error!void {
         const allocator = self.compiler.vm.allocator;
@@ -3511,7 +3512,7 @@ const PatternScope = struct {
     fn emitTemplateCursor(
         self: *PatternScope,
         segs: []const Ast.TemplateSeg,
-        reg: u8,
+        reg: Reg,
         region: Region,
     ) Error!void {
         const allocator = self.compiler.vm.allocator;
@@ -3556,7 +3557,7 @@ const PatternScope = struct {
         self: *PatternScope,
         compiled_segments: []const CompiledTemplateSegment,
         solvable_index: ?usize,
-        reg: u8,
+        reg: Reg,
         region: Region,
     ) Error!void {
         // Whole-string template: the solvable is the only segment, so front
@@ -3614,7 +3615,7 @@ const PatternScope = struct {
             _ = try self.push(.{ .match_cmp = .{
                 .reg = cursors.front,
                 .kind = .reg,
-                .arg = cursors.end,
+                .arg = @intFromEnum(cursors.end),
             } }, region);
         }
     }
@@ -3626,8 +3627,8 @@ const PatternScope = struct {
     fn emitTemplateSubCast(
         self: *PatternScope,
         cast: Ast.TemplateSolvable,
-        cast_src: u8,
-        cast_dst: u8,
+        cast_src: Reg,
+        cast_dst: Reg,
         region: Region,
     ) Error!void {
         switch (cast) {
@@ -3647,7 +3648,7 @@ const PatternScope = struct {
     fn emitTemplateRepeat(
         self: *PatternScope,
         set_id: Ast.SetId,
-        cast_src: u8,
+        cast_src: Reg,
         region: Region,
     ) Error!void {
         try self.writeSubPattern(set_id, cast_src, .parent, .bind, region);
@@ -3660,8 +3661,8 @@ const PatternScope = struct {
     fn emitTemplateRangeCast(
         self: *PatternScope,
         limits: Ast.RangeLimits,
-        cast_src: u8,
-        cast_dst: u8,
+        cast_src: Reg,
+        cast_dst: Reg,
         region: Region,
     ) Error!void {
         _ = try self.push(.{ .match_cast = .{
@@ -3681,8 +3682,8 @@ const PatternScope = struct {
     fn emitTemplateStructuralCast(
         self: *PatternScope,
         set_id: Ast.SetId,
-        cast_src: u8,
-        cast_dst: u8,
+        cast_src: Reg,
+        cast_dst: Reg,
         region: Region,
     ) Error!void {
         _ = try self.push(.{ .match_cast = .{
@@ -3701,8 +3702,8 @@ const PatternScope = struct {
         self: *PatternScope,
         set_id: Ast.SetId,
         step: Ast.MergeStep,
-        cast_src: u8,
-        cast_dst: u8,
+        cast_src: Reg,
+        cast_dst: Reg,
         region: Region,
     ) Error!void {
         const set = &self.ast.constraint_sets.items[set_id];
@@ -3738,7 +3739,7 @@ const PatternScope = struct {
     fn emitTemplateSegment(
         self: *PatternScope,
         seg: CompiledTemplateSegment,
-        reg: u8,
+        reg: Reg,
         cursors: SpanCursors,
         from: MatchEnd,
         region: Region,
@@ -3788,7 +3789,7 @@ const PatternScope = struct {
     // Then each bound as its own step, in source order.
     fn emitInRangeStep(
         self: *PatternScope,
-        reg: u8,
+        reg: Reg,
         lower: Ast.Limit,
         upper: Ast.Limit,
         region: Region,
@@ -3831,7 +3832,7 @@ const PatternScope = struct {
     fn emitRangeBound(
         self: *PatternScope,
         limit: Ast.Limit,
-        reg: u8,
+        reg: Reg,
         side: MatchBoundSide,
         region: Region,
     ) Error!void {
@@ -3870,7 +3871,7 @@ const PatternScope = struct {
 
     fn emitMatchBound(
         self: *PatternScope,
-        reg: u8,
+        reg: Reg,
         side: MatchBoundSide,
         kind: RangeLimitKind,
         arg: u16,
@@ -3886,7 +3887,7 @@ const PatternScope = struct {
 
     fn emitRangeBoundEval(
         self: *PatternScope,
-        reg: u8,
+        reg: Reg,
         side: MatchBoundSide,
         region: Region,
     ) Error!void {
@@ -3904,7 +3905,7 @@ const PatternScope = struct {
         self: *PatternScope,
         count: u32,
         part: Ast.Part,
-        reg: u8,
+        reg: Reg,
         region: Region,
     ) Error!void {
         switch (part) {
