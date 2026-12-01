@@ -214,13 +214,6 @@ pub const Elem = packed union {
         }
     }
 
-    pub fn numberString(sid: StringTable.Id, negated: bool) Elem {
-        return Elem{ .tagged = .{
-            .payload = .{ .number_string = .{ .sid = sid, .negated = negated } },
-            .type = .NumberString,
-        } };
-    }
-
     pub fn numberStringFromBytes(bytes: []const u8, vm: *VM) !Elem {
         const number_string = try NumberStringElem.new(bytes, vm);
         return Elem{ .tagged = .{
@@ -1589,11 +1582,6 @@ pub const Elem = packed union {
             pub fn len(self: *Array) usize {
                 return self.elems.items.len;
             }
-
-            pub fn subarray(self: *Array, vm: *VM, startIndex: usize, length: usize) !*Array {
-                std.debug.assert(startIndex + length <= self.len());
-                return try copy(vm, self.elems.items[startIndex..(startIndex + length)]);
-            }
         };
 
         pub const Object = struct {
@@ -1789,10 +1777,6 @@ pub const Elem = packed union {
                 try self.chunk.disassemble(vm, vm.getModule(self.mid).*, writer, label);
             }
 
-            pub fn nameBytes(self: *Function, vm: VM) []const u8 {
-                return vm.strings.get(self.name);
-            }
-
             pub fn isBuiltin(self: *Function) bool {
                 return self.builtin;
             }
@@ -1908,13 +1892,6 @@ pub const Elem = packed union {
                     if (maybe_capture.*) |captured| captured.release();
                     maybe_capture.* = null;
                 }
-            }
-
-            pub fn getCaptured(self: *Closure, name: StringTable.Id) ?Elem {
-                if (self.function.localSlot(name)) |slot| {
-                    return self.captures[slot];
-                }
-                return null;
             }
         };
     };
