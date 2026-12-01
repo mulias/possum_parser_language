@@ -1880,19 +1880,11 @@ const PatternScope = struct {
         // the steps run), from search_claims up. Empty when the arm does
         // not search.
         search_claims: u8,
-        // The object-repeat claim block: the claim array, then a key,
-        // value, and cursor register shared across the group loop's pairs,
-        // then a target register holding the group loop's exit bound.
-        // Always positioned, but counted in width only when an
-        // object_search repeat, a claim_members merge, or an object merge
-        // needs it.
-        object_claim: ClaimRegs,
         width: u8,
     };
 
     fn windowLayout(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint) error{PatternTooLarge}!WindowLayout {
         var search_groups: u32 = 0;
-        var object_claim_block: u32 = 0;
         for (constraints, 0..) |constraint, i| switch (constraint.kind) {
             // One claim array register per distinct searched place.
             .search_key => |c| {
@@ -1904,37 +1896,15 @@ const PatternScope = struct {
                 } else true;
                 if (first) search_groups += 1;
             },
-            .solve_repeat => if (constraint.lowering.repeat == .object_search) {
-                object_claim_block = 5;
-            },
-            // The claim array plus a shared key/val/cursor use the object
-            // claim block.
-            .claim_members => object_claim_block = 5,
-            .solve_merge => switch (constraint.lowering) {
-                .merge => |merge| switch (merge) {
-                    .object_claim => object_claim_block = 5,
-                    .array_span, .string_cursor, .number, .boolean, .eval => {},
-                },
-                else => {},
-            },
             else => {},
         };
         const dead: u32 = @intCast(places.len);
         const search_claims = dead + 1;
-        const object_claim = search_claims + search_groups;
-        const width = object_claim + object_claim_block;
-        const last_reg = object_claim + 4;
-        if (width > 255 or last_reg > 255) return error.PatternTooLarge;
+        const width = search_claims + search_groups;
+        if (width > 255) return error.PatternTooLarge;
         return .{
             .dead = @intCast(dead),
             .search_claims = @intCast(search_claims),
-            .object_claim = .{
-                .claim = @intCast(object_claim),
-                .key = @intCast(object_claim + 1),
-                .val = @intCast(object_claim + 2),
-                .cursor = @intCast(object_claim + 3),
-                .target = @intCast(last_reg),
-            },
             .width = @intCast(width),
         };
     }
@@ -1971,17 +1941,10 @@ const PatternScope = struct {
             },
             else => {},
         };
+        const owned_search_groups = try search_groups.toOwnedSlice(allocator);
+        errdefer allocator.free(owned_search_groups);
 
-        var claim_groups = ArrayList(ClaimGroup).empty;
-        errdefer claim_groups.deinit(allocator);
-        for (constraints) |constraint| switch (constraint.kind) {
-            .claim_members => |c| try claim_groups.append(allocator, .{ .src = c.place, .reg = layout.object_claim.claim }),
-            else => {},
-        };
-
-        const owned_claim_groups = try claim_groups.toOwnedSlice(allocator);
-        errdefer allocator.free(owned_claim_groups);
-        return .{
+        var scope = PatternScope{
             .compiler = compiler,
             .module_id = module_id,
             .ast = ast,
@@ -1990,14 +1953,38 @@ const PatternScope = struct {
             .object_keys = object_keys,
             .layout = layout,
             .materialized = materialized,
-            .search_groups = try search_groups.toOwnedSlice(allocator),
-            .claim_groups = owned_claim_groups,
+            .search_groups = owned_search_groups,
+            .claim_groups = &.{},
             .bind_mode = bind_mode,
             .parent = parent,
             .region = region,
             .next_reg = layout.width,
             .width = layout.width,
         };
+        scope.claim_groups = try scope.newClaimGroups();
+        return scope;
+    }
+
+    // One claim array register per object-merge repeat, held for the whole
+    // scope: a members_rest on the same place may read it in a later
+    // constraint.
+    fn newClaimGroups(self: *PatternScope) Error![]ClaimGroup {
+        const allocator = self.compiler.vm.allocator;
+        var claim_groups = ArrayList(ClaimGroup).empty;
+        errdefer claim_groups.deinit(allocator);
+        for (self.constraints) |constraint| switch (constraint.kind) {
+            .claim_members => |c| if (claimsMembers(constraint.lowering.claim)) {
+                try claim_groups.append(allocator, .{ .src = c.place, .reg = try self.newReg() });
+            },
+            else => {},
+        };
+        return claim_groups.toOwnedSlice(allocator);
+    }
+
+    // Whether an object-merge repeat fills a claim array. An exact count
+    // over an all-placeholder chunk is a divisibility check alone.
+    fn claimsMembers(shape: Ast.ClaimLowering) bool {
+        return shape.count == null or !shape.all_placeholder;
     }
 
     fn deinit(self: *PatternScope) void {
@@ -2203,9 +2190,6 @@ const PatternScope = struct {
 
     fn writeSteps(self: *PatternScope, region: Region) Error!void {
         const ast = self.ast;
-        const layout = self.layout;
-        const os_regs = layout.object_claim;
-        const os_claim = os_regs.claim;
 
         // Seed each search group's claim array with its place's const keys
         // before the steps run: pairs probe and grow it (MatchClaimKey /
@@ -2331,7 +2315,6 @@ const PatternScope = struct {
                             roles,
                             c.solvable_index,
                             reg,
-                            os_regs,
                             self.bind_mode,
                             step_region,
                         ),
@@ -2503,17 +2486,19 @@ const PatternScope = struct {
                             // the claim array seeds empty; the group loop
                             // grows it to cover every member.
                             const empty_seed = try self.keyListConstant(&.{}, step_region);
-                            _ = try self.push(.{ .match_claim_seed = .{ .dst = os_claim, .keys = empty_seed } }, step_region);
+                            const claim_regs = try self.newClaimRegs(try self.newReg());
+                            _ = try self.push(.{ .match_claim_seed = .{ .dst = claim_regs.claim, .keys = empty_seed } }, step_region);
 
                             // The exit bound is the whole member count; the
                             // group loop claims pair_count members per group
                             // and stops once the claim array reaches it.
-                            try self.emitMemberCount(src_reg, os_regs.target, step_region);
+                            const target_reg = try self.newReg();
+                            try self.emitMemberCount(src_reg, target_reg, step_region);
 
                             // The guard exits before the first group when the
                             // object is empty (count 0); otherwise group 0
                             // binds and the loop compares.
-                            try self.emitObjectGroupLoop(c.pattern.sub, src_reg, os_regs, .bind, step_region);
+                            try self.emitObjectGroupLoop(c.pattern.sub, src_reg, claim_regs, target_reg, .bind, step_region);
                         },
                         // A bare binder: push the known count (the product
                         // of the scalar factors), solve the representative
@@ -2572,31 +2557,35 @@ const PatternScope = struct {
                         // specific and has no rest, so divisibility is the
                         // whole match — no group loop.
                         if (shape.all_placeholder) continue;
+                    }
+                    const group_claim = findClaimGroup(self.claim_groups, c.place).?.reg;
+                    if (shape.count != null) {
 
                         // Shape B: seed the const keys, then claim groups
                         // until the array covers every member (coverage ==
                         // seed + groups × pair_len by the divisibility check).
                         const seed_constant = try self.keyListConstant(seed_keys, step_region);
-                        _ = try self.push(.{ .match_claim_seed = .{ .dst = os_claim, .keys = seed_constant } }, step_region);
-                        try self.emitMemberCount(src_reg, os_regs.target, step_region);
-                        try self.emitObjectGroupLoop(chunk_set_id, src_reg, os_regs, .bind, step_region);
+                        const claim_regs = try self.newClaimRegs(group_claim);
+                        _ = try self.push(.{ .match_claim_seed = .{ .dst = claim_regs.claim, .keys = seed_constant } }, step_region);
+                        const target_reg = try self.newReg();
+                        try self.emitMemberCount(src_reg, target_reg, step_region);
+                        try self.emitObjectGroupLoop(chunk_set_id, src_reg, claim_regs, target_reg, .bind, step_region);
                     } else {
                         // Shape C: the count is a known product; seed the
                         // const keys, load the target claim size past them,
                         // then claim exactly count-many groups. The
                         // members_rest takes the remainder.
                         const seed_constant = try self.keyListConstant(seed_keys, step_region);
-                        _ = try self.push(.{ .match_claim_seed = .{ .dst = os_claim, .keys = seed_constant } }, step_region);
+                        const claim_regs = try self.newClaimRegs(group_claim);
+                        _ = try self.push(.{ .match_claim_seed = .{ .dst = claim_regs.claim, .keys = seed_constant } }, step_region);
                         try self.writeRepeatCountProduct(c.count_factors.items, null, step_region);
                         const target_reg = try self.newReg();
                         _ = try self.push(.{ .match_count_load = .{
                             .dst = target_reg,
                             .pair_len = pair_len,
-                            .claim = os_claim,
+                            .claim = claim_regs.claim,
                         } }, step_region);
-                        var count_regs = os_regs;
-                        count_regs.target = target_reg;
-                        try self.emitObjectGroupLoop(chunk_set_id, src_reg, count_regs, .bind, step_region);
+                        try self.emitObjectGroupLoop(chunk_set_id, src_reg, claim_regs, target_reg, .bind, step_region);
                     }
                 },
                 else => unreachable,
@@ -3242,10 +3231,16 @@ const PatternScope = struct {
         }
     }
 
-    const ClaimRegs = struct { claim: u8, key: u8, val: u8, cursor: u8, target: u8 };
+    // A claim array and the key, value, and cursor registers its member
+    // groups probe and scan with, shared across the groups' pairs.
+    const ClaimRegs = struct { claim: u8, key: u8, val: u8, cursor: u8 };
+
+    fn newClaimRegs(self: *PatternScope, claim: u8) Error!ClaimRegs {
+        return .{ .claim = claim, .key = try self.newReg(), .val = try self.newReg(), .cursor = try self.newReg() };
+    }
 
     // Claim member groups until the claim array reaches the size in
-    // regs.target: a guard exits before the first group when it already
+    // target_reg: a guard exits before the first group when it already
     // does, the first group runs in first_mode, and the loop's later groups
     // compare against the first group's binds.
     fn emitObjectGroupLoop(
@@ -3253,10 +3248,11 @@ const PatternScope = struct {
         chunk_set_id: Ast.SetId,
         src_reg: u8,
         regs: ClaimRegs,
+        target_reg: u8,
         first_mode: BindMode,
         region: Region,
     ) Error!void {
-        const done: Ir.Operand = .{ .match_claim_done = .{ .claim = regs.claim, .src = regs.target, .target = Ir.unpatched_jump } };
+        const done: Ir.Operand = .{ .match_claim_done = .{ .claim = regs.claim, .src = target_reg, .target = Ir.unpatched_jump } };
         const guard = try self.push(done, region);
         try self.emitObjectRepeatGroup(chunk_set_id, src_reg, regs, first_mode, region);
         const loop_head = self.compiler.ir().nextIndex();
@@ -3280,7 +3276,6 @@ const PatternScope = struct {
         roles: []const Ast.ObjectMergePart,
         solvable_index: ?u32,
         src_reg: u8,
-        regs: ClaimRegs,
         bind_mode: BindMode,
         region: Region,
     ) Error!void {
@@ -3288,6 +3283,7 @@ const PatternScope = struct {
         _ = try self.push(.{ .match_type = .{ .reg = src_reg, .class = .object } }, region);
         // The parts claim their own keys, so the array seeds empty.
         const empty_seed = try self.keyListConstant(&.{}, region);
+        const regs = try self.newClaimRegs(try self.newReg());
         _ = try self.push(.{ .match_claim_seed = .{ .dst = regs.claim, .keys = empty_seed } }, region);
 
         for (parts, roles) |part, role| {
@@ -3297,12 +3293,13 @@ const PatternScope = struct {
                 // known count, and the shape-C group loop claims up to it.
                 .repeat => |r| {
                     try self.writeRepeatCountProduct(r.count_factors, null, region);
+                    const target_reg = try self.newReg();
                     _ = try self.push(.{ .match_count_load = .{
-                        .dst = regs.target,
+                        .dst = target_reg,
                         .pair_len = r.pair_len,
                         .claim = regs.claim,
                     } }, region);
-                    try self.emitObjectGroupLoop(r.chunk, src_reg, regs, bind_mode, region);
+                    try self.emitObjectGroupLoop(r.chunk, src_reg, regs, target_reg, bind_mode, region);
                 },
                 .group => try self.emitObjectRepeatGroup(part.sub, src_reg, regs, bind_mode, region),
                 .value => {
@@ -3338,10 +3335,11 @@ const PatternScope = struct {
             // No rest: the claims must cover every member. Claimed keys are
             // distinct members of src, so reaching the member count means
             // exact coverage; falling short fails the window.
-            try self.emitMemberCount(src_reg, regs.target, region);
+            const target_reg = try self.newReg();
+            try self.emitMemberCount(src_reg, target_reg, region);
             const done = try self.push(.{ .match_claim_done = .{
                 .claim = regs.claim,
-                .src = regs.target,
+                .src = target_reg,
                 .target = Ir.unpatched_jump,
             } }, region);
             _ = try self.push(.{ .none = .MatchRefail }, region);
