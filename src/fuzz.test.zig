@@ -71,7 +71,6 @@ fn testOne(_: void, smith: *Smith) !void {
         error.UnexpectedInput,
         error.CodepointTooLarge,
         error.Utf8CannotEncodeSurrogateHalf,
-        error.IntegerOverflow,
         error.InvalidEscapeSequence,
         => return reportFailure(err, source),
         else => if (err_out.written().len == 0) {

@@ -28,7 +28,6 @@ pub const Parser = struct {
         UnexpectedInput,
         CodepointTooLarge,
         Utf8CannotEncodeSurrogateHalf,
-        IntegerOverflow,
         InvalidEscapeSequence,
     } || Writer.Error;
 
