@@ -516,24 +516,6 @@ pub const VM = struct {
         if (self.config.printVM) try self.printDebug();
     }
 
-    pub fn runFunction(self: *VM) Error!void {
-        if (self.frames.items.len == 0) {
-            return Error.NoMainParser;
-        }
-
-        const initialFrameCount = self.frames.items.len;
-
-        // Run until we return to the previous frame level (or have no frames left)
-        while (self.frames.items.len >= initialFrameCount and self.frames.items.len > 0) {
-            if (self.config.printVM) try self.printDebug();
-
-            const opCode = self.readOp();
-            try self.runOp(opCode);
-        }
-
-        if (self.config.printVM) try self.printDebug();
-    }
-
     inline fn runOp(self: *VM, opCode: OpCode) !void {
         switch (opCode) {
             .AssertFunctionArity => {
@@ -2572,10 +2554,6 @@ pub const VM = struct {
             // Since the integer is not negative we can assume it's between 0 and the upper bound
             try self.parseIntegerRange(0, high);
         }
-    }
-
-    pub fn varIdIsPlaceholder(self: *VM, var_id: StringTable.Id) bool {
-        return var_id == self.strings.getId("_");
     }
 
     pub fn pushFrame(self: *VM, function: *Elem.DynElem.Function) !void {
