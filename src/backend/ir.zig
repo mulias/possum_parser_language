@@ -740,20 +740,24 @@ pub const Ir = struct {
         OperandKindMismatch,
         UnverifiableOp,
         LocalSlotOutOfRange,
+        RegisterOutsideWindow,
         MissingEnd,
     };
 
     // Check that the instruction list is well formed before serializing it:
     // every instruction is reachable, jumps are patched and land in bounds,
     // no op pops more than the stack holds, stack depth agrees wherever two
-    // paths join, local slot reads stay inside the frame, and no path falls
-    // off the end of the function. `entry_depth` is the number of stack
-    // values in the frame at entry: the function itself plus its arguments.
-    // On failure `verify_failure` holds the offending instruction index.
+    // paths join, local slot reads stay inside the frame, match registers
+    // stay inside their window, and no path falls off the end of the
+    // function. `entry_depth` is the number of stack values in the frame at
+    // entry: the function itself plus its arguments. On failure
+    // `verify_failure` holds the offending instruction index.
     pub fn verify(self: *Ir, allocator: Allocator, entry_depth: u32) (Allocator.Error || VerifyError)!void {
         const insns = self.instructions.items;
 
         if (insns.len == 0) return self.verifyFail(0, VerifyError.MissingEnd);
+
+        try self.verifyRegisters(allocator);
 
         const depths = try allocator.alloc(?u32, insns.len);
         defer allocator.free(depths);
@@ -818,6 +822,116 @@ pub const Ir = struct {
                 .unknown => return self.verifyFail(index, VerifyError.UnverifiableOp),
             }
         }
+    }
+
+    // Every match register operand must be below the width of the window it
+    // names. A forward walk tracks open windows the way matchFailTargets
+    // does: a window opens at its MatchWindowEnter and closes at its fail
+    // block.
+    fn verifyRegisters(self: *Ir, allocator: Allocator) (Allocator.Error || VerifyError)!void {
+        const Window = struct { fail: Index, width: u8 };
+        var windows = ArrayList(Window).empty;
+        defer windows.deinit(allocator);
+        for (self.instructions.items, 0..) |insn, i| {
+            const index: Index = @intCast(i);
+            while (windows.items.len > 0 and windows.getLast().fail == index) _ = windows.pop();
+            const regs = regOperands(insn.operand);
+            if (regs.len > 0) {
+                const window = windows.getLastOrNull() orelse return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
+                for (regs.slice()) |reg| {
+                    if (reg >= window.width) return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
+                }
+            }
+            switch (insn.operand) {
+                .w_enter => |m| try windows.append(allocator, .{ .fail = m.target, .width = m.width }),
+                .match_sub_scrutinee => |m| {
+                    if (windows.items.len < 2) return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
+                    const parent = windows.items[windows.items.len - 2];
+                    if (m.parent_src >= parent.width) return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
+                },
+                else => {},
+            }
+        }
+    }
+
+    pub const RegOperands = struct {
+        buf: [5]u8 = undefined,
+        len: u8 = 0,
+
+        fn of(regs: []const u8) RegOperands {
+            var operands = RegOperands{ .len = @intCast(regs.len) };
+            @memcpy(operands.buf[0..regs.len], regs);
+            return operands;
+        }
+
+        pub fn slice(self: *const RegOperands) []const u8 {
+            return self.buf[0..self.len];
+        }
+    };
+
+    // The match registers an instruction names in its own window.
+    // MatchSubScrutinee's parent_src names a register of the enclosing
+    // window instead, so it is not listed.
+    pub fn regOperands(operand: Operand) RegOperands {
+        return switch (operand) {
+            .none,
+            .byte_pair,
+            .long,
+            .get_constant,
+            .get_constant_mutable,
+            .push_string,
+            .push_var,
+            .call_function_constant,
+            .call_tail_function_constant,
+            .jump,
+            .jump_back,
+            .w_enter,
+            => .{},
+            .byte => |b| switch (b.op) {
+                .MatchScrutinee, .MatchIterInit => RegOperands.of(&.{b.byte}),
+                else => .{},
+            },
+            .match_sub_scrutinee => |m| RegOperands.of(&.{m.dst}),
+            .match_bind => |m| RegOperands.of(&.{m.src}),
+            .match_elem => |m| RegOperands.of(&.{ m.dst, m.src }),
+            .match_slice => |m| RegOperands.of(&.{ m.dst, m.src }),
+            .match_type => |m| RegOperands.of(&.{m.reg}),
+            .match_eval => |m| RegOperands.of(&.{m.reg}),
+            .match_residual_eval => |m| RegOperands.of(&.{ m.dst, m.src }),
+            .match_merge_eval => |m| RegOperands.of(&.{ m.dst, m.src }),
+            .match_repeat_eval => |m| RegOperands.of(&.{ m.src, m.dst }),
+            .match_range_bound => |m| RegOperands.of(&.{m.reg}),
+            .match_claim_seed => |m| RegOperands.of(&.{m.dst}),
+            .match_claim_add => |m| RegOperands.of(&.{ m.claim, m.key }),
+            .match_claim_object => |m| RegOperands.of(&.{ m.claim, m.src }),
+            .match_count => |m| RegOperands.of(&.{m.reg}),
+            .match_cmp => |m| switch (m.kind) {
+                .reg => RegOperands.of(&.{ m.reg, @intCast(m.arg) }),
+                .constant, .slot => RegOperands.of(&.{m.reg}),
+            },
+            .match_cast => |m| RegOperands.of(&.{ m.dst, m.src }),
+            .match_str_end => |m| RegOperands.of(&.{m.reg}),
+            .match_key => |m| RegOperands.of(&.{ m.dst, m.src }),
+            .match_merge_bool => |m| RegOperands.of(&.{ m.dst, m.src }),
+            .match_object_rest => |m| RegOperands.of(&.{ m.dst, m.src }),
+            .match_merge_num => |m| RegOperands.of(&.{ m.dst, m.src }),
+            .match_claim_scan => |m| RegOperands.of(&.{ m.key_dst, m.val_dst, m.src, m.cursor, m.claim }),
+            .match_claim_key => |m| RegOperands.of(&.{ m.key_dst, m.val_dst, m.src, m.claim }),
+            .match_claim_done => |m| RegOperands.of(&.{ m.claim, m.src }),
+            .match_claim_count => |m| RegOperands.of(&.{ m.src, m.count_dst }),
+            .match_count_load => |m| RegOperands.of(&.{ m.dst, m.claim }),
+            .match_claim_rest => |m| RegOperands.of(&.{ m.dst, m.src, m.claim }),
+            .match_bound => |m| RegOperands.of(&.{m.reg}),
+            .match_repeat_range => |m| RegOperands.of(&.{ m.src, m.dst }),
+            .match_repeat_init => |m| RegOperands.of(&.{ m.src, m.count_dst, m.base }),
+            .match_repeat_next => |m| RegOperands.of(&.{ m.src, m.base, m.chunk_dst }),
+            .match_span_init => |m| RegOperands.of(&.{ m.src, m.front, m.end }),
+            .match_span_rest => |m| RegOperands.of(&.{ m.dst, m.src, m.front, m.end }),
+            .match_span_chunk => |m| RegOperands.of(&.{ m.dst, m.src, m.cursor, m.opp }),
+            .match_str_lit => |m| RegOperands.of(&.{ m.src, m.cursor, m.opp }),
+            .match_span_val => |m| RegOperands.of(&.{ m.src, m.cursor, m.opp }),
+            .match_str_char => |m| RegOperands.of(&.{ m.dst, m.src, m.cursor, m.opp }),
+        };
     }
 
     fn applyEffect(self: *Ir, index: Index, depth: u32, effect: OpCode.StackEffect.PopPush) VerifyError!u32 {
@@ -1291,6 +1405,51 @@ test "verify rejects a branch op emitted without a jump operand" {
     _ = try ir.push(allocator, .{ .none = .End }, testRegion(2));
 
     try testing.expectError(Ir.VerifyError.OperandKindMismatch, ir.verify(allocator, 1));
+}
+
+test "verify rejects a register past the window width" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 1, .target = 3 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .byte = .{ .op = .MatchScrutinee, .byte = 0 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_type = .{ .reg = 1, .class = .array } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(3));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(4));
+
+    try testing.expectError(Ir.VerifyError.RegisterOutsideWindow, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+}
+
+test "verify rejects a register after its window's fail block" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 1, .target = 2 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .byte = .{ .op = .MatchScrutinee, .byte = 0 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_type = .{ .reg = 0, .class = .array } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(3));
+
+    try testing.expectError(Ir.VerifyError.RegisterOutsideWindow, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+}
+
+test "verify checks a sub-scrutinee source against the enclosing window" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 2, .target = 4 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 3, .target = 3 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_sub_scrutinee = .{ .dst = 0, .parent_src = 2 } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(3));
+    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(4));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(5));
+
+    try testing.expectError(Ir.VerifyError.RegisterOutsideWindow, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
 }
 
 test "oversized jump reports overflow with the jump region" {
