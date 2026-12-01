@@ -847,7 +847,7 @@
   0000    | PushVar V
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 50
-  0007    | MatchWindowEnter 6 fail->48
+  0007    | MatchWindowEnter 5 fail->48
   0011    | MatchScrutinee r0
   0013    | MatchClaimSeed r2 <- []
   0017    | MatchType r0 object
@@ -4566,7 +4566,7 @@ matches it in a child window.
   0024    | InsertKeyVal 1
   0026    | CallFunction 1
   0028    | JumpIfFailure 28 -> 99
-  0031    | MatchWindowEnter 6 fail->97
+  0031    | MatchWindowEnter 5 fail->97
   0035    | MatchScrutinee r0
   0037    | MatchClaimSeed r2 <- []
   0041    | MatchType r0 object
@@ -4623,7 +4623,7 @@ matches it in a child window.
   0022    | InsertKeyVal 0
   0024    | CallFunction 1
   0026    | JumpIfFailure 26 -> 89
-  0029    | MatchWindowEnter 6 fail->87
+  0029    | MatchWindowEnter 5 fail->87
   0033    | MatchScrutinee r0
   0035    | MatchClaimSeed r2 <- []
   0039    | MatchType r0 object
@@ -4672,7 +4672,7 @@ matches it in a child window.
   0018    | GetConstant 1: {"a": 5}
   0020    | CallFunction 1
   0022    | JumpIfFailure 22 -> 93
-  0025    | MatchWindowEnter 6 fail->91
+  0025    | MatchWindowEnter 5 fail->91
   0029    | MatchScrutinee r0
   0031    | MatchClaimSeed r2 <- []
   0035    | MatchType r0 object
@@ -4717,7 +4717,7 @@ matches it in a child window.
   0000    | PushVar V
   0002    | GetConstant 0: {"email": 5, "other": 9}
   0004    | JumpIfFailure 4 -> 50
-  0007    | MatchWindowEnter 6 fail->48
+  0007    | MatchWindowEnter 5 fail->48
   0011    | MatchScrutinee r0
   0013    | MatchClaimSeed r2 <- []
   0017    | MatchType r0 object

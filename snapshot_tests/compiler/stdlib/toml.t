@@ -3887,7 +3887,7 @@
   ========================================
   0000    | GetLocalMove l0
   0002    | JumpIfFailure 2 -> 45
-  0005    | MatchWindowEnter 6 fail->43
+  0005    | MatchWindowEnter 5 fail->43
   0009    | MatchScrutinee r0
   0011    | MatchClaimSeed r2 <- []
   0015    | MatchType r0 object
@@ -3910,7 +3910,7 @@
   0000    | PushVar2 V
   0003    | GetLocalMove l0
   0005    | JumpIfFailure 5 -> 51
-  0008    | MatchWindowEnter 6 fail->49
+  0008    | MatchWindowEnter 5 fail->49
   0012    | MatchScrutinee r0
   0014    | MatchClaimSeed r2 <- []
   0018    | MatchType r0 object
