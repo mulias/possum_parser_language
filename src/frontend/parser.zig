@@ -1055,18 +1055,6 @@ pub const Parser = struct {
         return self.ast.createArray(elements, start_region.merge(end_region));
     }
 
-    fn objectMembers(self: *Parser, pairs: *ArrayList(Ast.ObjectPair)) !void {
-        const pair = try self.objectPair();
-        try pairs.append(self.ast.arena.allocator(), pair);
-
-        // Consume a comma if there is one, and then parse another object
-        // member unless it's a spread or it was a trailing comma at the end of
-        // the object
-        if (try self.match(.Comma) and !(self.check(.DotDotDot) or self.check(.RightBrace))) {
-            try self.objectMembers(pairs);
-        }
-    }
-
     fn objectPair(self: *Parser) !Ast.ObjectPair {
         const key = try self.expression();
 
@@ -1100,17 +1088,6 @@ pub const Parser = struct {
             } else {
                 self.token = token;
                 break;
-            }
-        }
-    }
-
-    pub fn advanceKeepWhitespace(self: *Parser) !void {
-        self.token = self.token;
-        if (self.scanner.next()) |token| {
-            if (token.isType(.Error)) {
-                return self.errorAt(token, token.lexeme);
-            } else {
-                self.token = token;
             }
         }
     }
