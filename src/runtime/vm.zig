@@ -195,7 +195,8 @@ pub const RcStats = struct {
 };
 
 /// Execute bytecode with separate value and match-register stacks. Match windows
-/// save their parent base and failure target; frame unwind restores both. Trace
+/// save their parent base; frame unwind restores it. Failing match steps jump to
+/// the fail target in their last operand. Trace
 /// events pair root destructures by window base. Position queries use a memoized
 /// line scan. A file-backed main seeds the loader's cache and import directory.
 pub const VM = struct {
@@ -211,8 +212,6 @@ pub const VM = struct {
     match_regs: ArrayList(Elem),
     window_bases: ArrayList(usize),
     current_window_base: usize,
-    window_fails: ArrayList(usize),
-    current_window_fail: usize,
     cur_frame: *CallFrame,
     cur_code: []const u8,
     temp_dyns: ArrayList(*Elem.DynElem),
@@ -246,7 +245,6 @@ pub const VM = struct {
         elemsOffset: usize,
         match_regs_base: usize,
         saved_window_base: usize,
-        saved_window_fail: usize,
     };
 
     pub const Error = error{
@@ -278,8 +276,6 @@ pub const VM = struct {
             .match_regs = undefined,
             .window_bases = undefined,
             .current_window_base = undefined,
-            .window_fails = undefined,
-            .current_window_fail = undefined,
             .cur_frame = undefined,
             .cur_code = undefined,
             .temp_dyns = undefined,
@@ -323,8 +319,6 @@ pub const VM = struct {
         self.match_regs = ArrayList(Elem).empty;
         self.window_bases = ArrayList(usize).empty;
         self.current_window_base = 0;
-        self.window_fails = ArrayList(usize).empty;
-        self.current_window_fail = 0;
         self.cur_frame = undefined;
         self.cur_code = undefined;
         self.temp_dyns = ArrayList(*Elem.DynElem).empty;
@@ -363,7 +357,6 @@ pub const VM = struct {
         self.frames.deinit(self.allocator);
         self.match_regs.deinit(self.allocator);
         self.window_bases.deinit(self.allocator);
-        self.window_fails.deinit(self.allocator);
         self.temp_dyns.deinit(self.allocator);
         self.inputMarks.deinit(self.allocator);
         self.explain_events.deinit(self.allocator);
@@ -624,7 +617,6 @@ pub const VM = struct {
                 }
                 self.match_regs.shrinkRetainingCapacity(prevFrame.match_regs_base);
                 self.current_window_base = prevFrame.saved_window_base;
-                self.current_window_fail = prevFrame.saved_window_fail;
 
                 try self.pushTransferred(.End, result);
             },
@@ -1614,12 +1606,8 @@ pub const VM = struct {
             },
             .MatchWindowEnter => {
                 const width = self.readByte();
-                const fail_offset = self.readShort();
-                const fail_ip = self.cur_frame.ip + fail_offset;
                 try self.window_bases.append(self.allocator, self.current_window_base);
-                try self.window_fails.append(self.allocator, self.current_window_fail);
                 self.current_window_base = self.match_regs.items.len;
-                self.current_window_fail = fail_ip;
                 try self.match_regs.appendNTimes(self.allocator, self.singleton_underscore_var, width);
             },
             .MatchWindowExit => {
@@ -1635,7 +1623,6 @@ pub const VM = struct {
                 }
                 self.match_regs.shrinkRetainingCapacity(self.current_window_base);
                 self.current_window_base = self.window_bases.pop().?;
-                self.current_window_fail = self.window_fails.pop().?;
             },
             .MatchRefail => {
                 self.cur_frame.ip = self.readFailTarget();
@@ -2306,7 +2293,6 @@ pub const VM = struct {
             .elemsOffset = self.stack.items.len - function.arity - 1,
             .match_regs_base = self.match_regs.items.len,
             .saved_window_base = self.current_window_base,
-            .saved_window_fail = self.current_window_fail,
         });
         self.syncCurrentFrame();
     }
@@ -2699,9 +2685,7 @@ pub const VM = struct {
 
     fn readFailTarget(self: *VM) usize {
         const offset = self.readShort();
-        const fail_ip = self.cur_frame.ip + offset;
-        std.debug.assert(fail_ip == self.current_window_fail);
-        return fail_ip;
+        return self.cur_frame.ip + offset;
     }
 
     fn readMedium(self: *VM) u24 {

@@ -795,7 +795,6 @@ pub const OpCode = enum(u8) {
             .MatchWindowExit,
             => self.simpleInstruction(writer, offset),
             .MatchRefail => self.matchRefailInstruction(chunk, writer, offset),
-            .MatchWindowEnter => self.matchWindowEnterInstruction(chunk, writer, offset),
             .MatchScrutinee => self.registerInstruction(chunk, writer, offset),
             .MatchIterInit => self.registerInstruction(chunk, writer, offset),
             .MatchClaimAdd => self.matchRepeatInstruction(chunk, writer, offset),
@@ -870,6 +869,7 @@ pub const OpCode = enum(u8) {
             .CreateClosure,
             .InsertAtIndex,
             .InsertKeyVal,
+            .MatchWindowEnter,
             => self.byteInstruction(chunk, writer, offset),
             .ParseChar,
             => self.charInstruction(chunk, writer, offset),
@@ -1375,14 +1375,6 @@ pub const OpCode = enum(u8) {
         try constant.print(vm, writer);
         if (negate) try writer.writeAll(" neg");
         return self.endMatchInstruction(chunk, writer, offset + 6);
-    }
-
-    fn matchWindowEnterInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
-        const width = chunk.read(offset + 1);
-        const jump = (@as(u16, @intCast(chunk.read(offset + 2))) << 8) | chunk.read(offset + 3);
-        const target = offset + 4 + jump;
-        try writer.print("{s} {} fail->{}\n", .{ @tagName(self), width, target });
-        return offset + 4;
     }
 
     fn byteInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {

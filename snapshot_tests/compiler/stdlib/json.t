@@ -646,18 +646,18 @@
   ========================================
   0000    | PushVar N
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 32
-  0007    | MatchWindowEnter 2 fail->30
-  0011    | MatchScrutinee r0
-  0013    | MatchType r0 string fail->30
-  0018    | MatchCast r1 <- num r0 fail->30
-  0024    | MatchBind l1 r1
-  0027    | Jump 27 -> 31
-  0030    | MatchFail
-  0031    | MatchWindowExit
-  0032    | TakeRight 32 -> 37
-  0035    | GetLocalMove l1
-  0037    | End
+  0004    | JumpIfFailure 4 -> 30
+  0007    | MatchWindowEnter 2
+  0009    | MatchScrutinee r0
+  0011    | MatchType r0 string fail->28
+  0016    | MatchCast r1 <- num r0 fail->28
+  0022    | MatchBind l1 r1
+  0025    | Jump 25 -> 29
+  0028    | MatchFail
+  0029    | MatchWindowExit
+  0030    | TakeRight 30 -> 35
+  0033    | GetLocalMove l1
+  0035    | End
   ========================================
   
   ===============3:surround===============
