@@ -366,8 +366,7 @@ const Analyzer = struct {
         if (joined) |result| env.* = result;
     }
 
-    // Match arms commit like alt arms with the constraint set as part of
-    // the guard: constraint or guard failure falls to the next arm.
+    // Analyze the scrutinee and each arm's constraint bindings.
     fn analyzeMatch(self: *Analyzer, env: *Env, match: *Ast.Match) !void {
         try self.analyzeGoal(env, match.scrutinee);
 
@@ -376,10 +375,8 @@ const Analyzer = struct {
         for (match.arms.items) |*arm| {
             var arm_env = acc;
             try self.destructure(&arm_env, arm.constraints.items);
-            if (arm.guard) |guard| try self.analyzeGoal(&arm_env, guard);
             const pre = acc;
             markStaleBinds(&acc, &pre, &arm_env);
-            if (arm.body) |body| try self.analyzeGoal(&arm_env, body);
             joined = if (joined) |prev| joinEnv(&prev, &arm_env) else arm_env;
         }
         if (joined) |result| env.* = result;
@@ -1174,8 +1171,6 @@ const Analyzer = struct {
                 self.collectGoalBinds(match.scrutinee, set);
                 for (match.arms.items) |arm| {
                     self.collectPatternSlots(arm.constraints.items, set);
-                    if (arm.guard) |guard| self.collectGoalBinds(guard, set);
-                    if (arm.body) |body| self.collectGoalBinds(body, set);
                 }
             },
             .repeat => |repeat| {
@@ -1339,8 +1334,6 @@ const Verifier = struct {
                 self.verifyGoal(match.scrutinee);
                 for (match.arms.items) |arm| {
                     self.verifyConstraints(arm.constraints.items);
-                    if (arm.guard) |guard| self.verifyGoal(guard);
-                    if (arm.body) |body| self.verifyGoal(body);
                 }
             },
             .repeat => |repeat| {

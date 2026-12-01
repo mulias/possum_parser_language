@@ -1143,8 +1143,6 @@ fn lowerMatch(self: *Goal, match: *Ast.Match) Error!void {
     try self.lowerPattern(match.pattern, 0, &match.places, &constraints);
     try match.arms.append(self.alloc(), .{
         .constraints = constraints,
-        .guard = null,
-        .body = null,
         .region = match.pattern.region,
     });
 }
@@ -2250,12 +2248,12 @@ fn simplifyPatterns(self: *Goal) FoldError!void {
     }
 }
 
-// A single-arm match whose constraints all folded away, with no guard
-// and no body, is the identity on its scrutinee.
+// A single-arm match whose constraints all folded away is the identity
+// on its scrutinee.
 fn identityMatch(match: Ast.Match) ?NodeId {
     if (match.arms.items.len != 1) return null;
     const arm = match.arms.items[0];
-    if (arm.constraints.items.len > 0 or arm.guard != null or arm.body != null) return null;
+    if (arm.constraints.items.len > 0) return null;
     return match.scrutinee;
 }
 
@@ -2649,14 +2647,6 @@ fn printGoal(self: *Goal, writer: *Writer, id: NodeId, indent: u32) Writer.Error
                 try printIndent(writer, indent + 1);
                 try writer.writeAll("(arm");
                 try self.printConstraints(writer, arm.constraints.items, indent + 2);
-                if (arm.guard) |guard| {
-                    try writer.writeAll("\n");
-                    try self.printField(writer, "guard", guard, indent + 2);
-                }
-                if (arm.body) |body| {
-                    try writer.writeAll("\n");
-                    try self.printField(writer, "body", body, indent + 2);
-                }
                 try writer.writeAll(")");
             }
             try writer.writeAll(")");

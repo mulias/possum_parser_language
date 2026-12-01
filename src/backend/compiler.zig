@@ -1783,7 +1783,6 @@ pub const Compiler = struct {
 
         if (match.arms.items.len != 1) @panic("Internal Error: multi-arm match lowering not implemented");
         const arm = &match.arms.items[0];
-        if (arm.guard != null or arm.body != null) @panic("Internal Error: match arm guard/body lowering not implemented");
 
         // The pattern's own region drives failure attribution and debug
         // rendering.

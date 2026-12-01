@@ -247,8 +247,6 @@ pub const PlaceDef = union(enum) {
 
 pub const MatchArm = struct {
     constraints: ArrayList(Constraint),
-    guard: ?NodeId, // residual guard after head-test extraction
-    body: ?NodeId, // null: result is the scrutinee value
     region: Region,
     // Chosen by the lowering pass once the ast is bound.
     object_keys: []const ObjectKeys = &.{},
