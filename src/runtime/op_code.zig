@@ -4,18 +4,16 @@ const Chunk = @import("chunk.zig").Chunk;
 const VM = @import("vm.zig").VM;
 const Module = @import("module.zig").Module;
 
-// How a range bound resolves. `const_elem` and `global` carry a constant
-// index; `read` and `bind` carry a local slot. A MatchBound step only
-// ever carries `const_elem`/`read` (bind and global bounds are split at
+// How a range bound resolves. `const_elem` carries a constant index;
+// `read` carries a local slot. A MatchBound step only ever carries
+// `const_elem`/`read` (bind and global bounds are split at
 // compile time into a MatchBind / a constant or call); MatchRepeatRange
 // carries `none`/`const_elem`/`read`. Evaluated bounds are handled by a
 // separate MatchRangeBound step and have no kind here.
 pub const RangeLimitKind = enum(u8) {
     none,
     const_elem,
-    global,
     read,
-    bind,
 };
 
 // The comparand a MatchCmp step tests its register against. `constant`
@@ -1471,12 +1469,11 @@ pub const OpCode = enum(u8) {
     fn printRangeLimit(vm: VM, module: Module, writer: *Writer, kind: u8, arg: u16) !void {
         switch (@as(RangeLimitKind, @enumFromInt(kind))) {
             .none => {},
-            .const_elem, .global => {
+            .const_elem => {
                 var constant = module.getConstant(arg);
                 try constant.print(vm, writer);
             },
             .read => try writer.print("s{}", .{arg}),
-            .bind => try writer.print("=s{}", .{arg}),
         }
     }
 
