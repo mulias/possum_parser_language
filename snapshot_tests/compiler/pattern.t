@@ -901,11 +901,11 @@ window before the value window, retrying on a mismatch:
   0024    | MatchCount r0 >=1
   0028    | MatchIterInit r5
   0030    | MatchClaimScan key=r3 val=r4 src=r0 cursor=r5 claims=r2
-  0036    | MatchWindowEnter 6 fail->56
+  0036    | MatchWindowEnter 3 fail->56
   0040    | MatchSubScrutinee r0 ^r3
   0043    | MatchType r0 string
-  0046    | MatchCast r4 <- num r0
-  0050    | MatchBind l0 r4
+  0046    | MatchCast r2 <- num r0
+  0050    | MatchBind l0 r2
   0053    | Jump 53 -> 60
   0056    | MatchWindowExit
   0057    | JumpBack 57 -> 30
@@ -1282,7 +1282,7 @@ literals, and the solvable binds the residual span.
   0000    | PushVar M
   0002    | PushString "xbyc1"
   0004    | JumpIfFailure 4 -> 47
-  0007    | MatchWindowEnter 6 fail->45
+  0007    | MatchWindowEnter 5 fail->45
   0011    | MatchScrutinee r0
   0013    | MatchType r0 string
   0016    | MatchSpanInit r0 front=r2 end=r3
@@ -1341,7 +1341,7 @@ residual strips as an untyped one.
   ========================================
   0000    | ParseChar '1'
   0002    | JumpIfFailure 2 -> 35
-  0005    | MatchWindowEnter 6 fail->33
+  0005    | MatchWindowEnter 4 fail->33
   0009    | MatchScrutinee r0
   0011    | MatchType r0 string
   0014    | MatchSpanInit r0 front=r2 end=r3
@@ -1361,7 +1361,7 @@ residual strips as an untyped one.
   ========================================
   0000    | ParseChar '2'
   0002    | JumpIfFailure 2 -> 35
-  0005    | MatchWindowEnter 6 fail->33
+  0005    | MatchWindowEnter 4 fail->33
   0009    | MatchScrutinee r0
   0011    | MatchType r0 string
   0014    | MatchSpanInit r0 front=r2 end=r3
@@ -1381,11 +1381,11 @@ residual strips as an untyped one.
   0000    | PushVar N
   0002    | CallFunctionConstant 0: "50"
   0004    | JumpIfFailure 4 -> 28
-  0007    | MatchWindowEnter 6 fail->26
+  0007    | MatchWindowEnter 3 fail->26
   0011    | MatchScrutinee r0
   0013    | MatchType r0 string
-  0016    | MatchCast r4 <- num r0
-  0020    | MatchBind l0 r4
+  0016    | MatchCast r2 <- num r0
+  0020    | MatchBind l0 r2
   0023    | Jump 23 -> 27
   0026    | MatchFail
   0027    | MatchWindowExit
@@ -1587,14 +1587,14 @@ residual strips as an untyped one.
   0002    | GetConstant 1: char
   0004    | CallFunction 1
   0006    | JumpIfFailure 6 -> 48
-  0009    | MatchWindowEnter 6 fail->46
+  0009    | MatchWindowEnter 5 fail->46
   0013    | MatchScrutinee r0
   0015    | MatchType r0 string
   0018    | MatchSpanInit r0 front=r2 end=r3
-  0022    | MatchStrChar r5 r0 cursor=r2 opp=r3 front
-  0028    | MatchType r5 num_or_codepoint
-  0031    | MatchBound r5 lo "a"
-  0037    | MatchBound r5 hi "z"
+  0022    | MatchStrChar r4 r0 cursor=r2 opp=r3 front
+  0028    | MatchType r4 num_or_codepoint
+  0031    | MatchBound r4 lo "a"
+  0037    | MatchBound r4 hi "z"
   0043    | Jump 43 -> 47
   0046    | MatchFail
   0047    | MatchWindowExit
@@ -2226,11 +2226,11 @@ past the MatchRefail on full coverage.
   0000    | PushVar N
   0002    | CallFunctionLocal l0
   0004    | JumpIfFailure 4 -> 28
-  0007    | MatchWindowEnter 6 fail->26
+  0007    | MatchWindowEnter 3 fail->26
   0011    | MatchScrutinee r0
   0013    | MatchType r0 string
-  0016    | MatchCast r4 <- num r0
-  0020    | MatchBind l1 r4
+  0016    | MatchCast r2 <- num r0
+  0020    | MatchBind l1 r2
   0023    | Jump 23 -> 27
   0026    | MatchFail
   0027    | MatchWindowExit
@@ -3733,7 +3733,7 @@ past the MatchRefail on full coverage.
   ========================================
   0000    | CallFunctionConstant 0: "null"
   0002    | JumpIfFailure 2 -> 35
-  0005    | MatchWindowEnter 6 fail->33
+  0005    | MatchWindowEnter 4 fail->33
   0009    | MatchScrutinee r0
   0011    | MatchType r0 string
   0014    | MatchSpanInit r0 front=r2 end=r3
@@ -3775,11 +3775,11 @@ past the MatchRefail on full coverage.
   0000    | PushVar B
   0002    | CallFunctionConstant 0: "true"
   0004    | JumpIfFailure 4 -> 33
-  0007    | MatchWindowEnter 6 fail->31
+  0007    | MatchWindowEnter 3 fail->31
   0011    | MatchScrutinee r0
   0013    | MatchType r0 string
-  0016    | MatchCast r4 <- bool r0
-  0020    | MatchMergeBool r1 r4 claim true
+  0016    | MatchCast r2 <- bool r0
+  0020    | MatchMergeBool r1 r2 claim true
   0025    | MatchBind l0 r1
   0028    | Jump 28 -> 32
   0031    | MatchFail
@@ -3797,11 +3797,11 @@ past the MatchRefail on full coverage.
   0000    | PushVar N
   0002    | CallFunctionConstant 0: "123"
   0004    | JumpIfFailure 4 -> 28
-  0007    | MatchWindowEnter 6 fail->26
+  0007    | MatchWindowEnter 3 fail->26
   0011    | MatchScrutinee r0
   0013    | MatchType r0 string
-  0016    | MatchCast r4 <- num r0
-  0020    | MatchBind l0 r4
+  0016    | MatchCast r2 <- num r0
+  0020    | MatchBind l0 r2
   0023    | Jump 23 -> 27
   0026    | MatchFail
   0027    | MatchWindowExit
@@ -3816,11 +3816,11 @@ past the MatchRefail on full coverage.
   0000    | PushVar N
   0002    | CallFunctionConstant 0: "123"
   0004    | JumpIfFailure 4 -> 34
-  0007    | MatchWindowEnter 6 fail->32
+  0007    | MatchWindowEnter 3 fail->32
   0011    | MatchScrutinee r0
   0013    | MatchType r0 string
-  0016    | MatchCast r4 <- num r0
-  0020    | MatchMergeNum r1 r4 - 1
+  0016    | MatchCast r2 <- num r0
+  0020    | MatchMergeNum r1 r2 - 1
   0026    | MatchBind l0 r1
   0029    | Jump 29 -> 33
   0032    | MatchFail
@@ -3836,12 +3836,12 @@ past the MatchRefail on full coverage.
   0000    | PushVar A
   0002    | CallFunctionConstant 0: "[1,2,3]"
   0004    | JumpIfFailure 4 -> 53
-  0007    | MatchWindowEnter 6 fail->51
+  0007    | MatchWindowEnter 3 fail->51
   0011    | MatchScrutinee r0
   0013    | MatchType r0 string
-  0016    | MatchCast r4 <- json r0
+  0016    | MatchCast r2 <- json r0
   0020    | MatchWindowEnter 3 fail->45
-  0024    | MatchSubScrutinee r0 ^r4
+  0024    | MatchSubScrutinee r0 ^r2
   0027    | MatchType r0 array
   0030    | MatchCount r0 >=0
   0034    | MatchSlice r1 r0[0..^0]
@@ -3863,12 +3863,12 @@ past the MatchRefail on full coverage.
   ========================================
   0000    | CallFunctionConstant 0: "{"a": 1, "b": 2}"
   0002    | JumpIfFailure 2 -> 39
-  0005    | MatchWindowEnter 6 fail->37
+  0005    | MatchWindowEnter 3 fail->37
   0009    | MatchScrutinee r0
   0011    | MatchType r0 string
-  0014    | MatchCast r4 <- json r0
+  0014    | MatchCast r2 <- json r0
   0018    | MatchWindowEnter 2 fail->31
-  0022    | MatchSubScrutinee r0 ^r4
+  0022    | MatchSubScrutinee r0 ^r2
   0025    | MatchType r0 object
   0028    | Jump 28 -> 33
   0031    | MatchWindowExit
@@ -3888,7 +3888,7 @@ past the MatchRefail on full coverage.
   0000    | PushVar N
   0002    | CallFunctionConstant 0: "abcabcabc"
   0004    | JumpIfFailure 4 -> 42
-  0007    | MatchWindowEnter 6 fail->40
+  0007    | MatchWindowEnter 2 fail->40
   0011    | MatchScrutinee r0
   0013    | MatchType r0 string
   0016    | MatchWindowEnter 3 fail->34
@@ -3920,7 +3920,7 @@ matches it in a child window.
   0000    | PushVar N
   0002    | CallFunctionConstant 0: "pre_ababab_end"
   0004    | JumpIfFailure 4 -> 65
-  0007    | MatchWindowEnter 6 fail->63
+  0007    | MatchWindowEnter 5 fail->63
   0011    | MatchScrutinee r0
   0013    | MatchType r0 string
   0016    | MatchSpanInit r0 front=r2 end=r3
@@ -3975,7 +3975,7 @@ matches it in a child window.
   0000    | PushVar N
   0002    | PushEmptyString
   0003    | JumpIfFailure 3 -> 40
-  0006    | MatchWindowEnter 6 fail->38
+  0006    | MatchWindowEnter 2 fail->38
   0010    | MatchScrutinee r0
   0012    | MatchType r0 string
   0015    | MatchWindowEnter 3 fail->32
@@ -4177,13 +4177,13 @@ matches it in a child window.
   ========================================
   0000    | CallFunctionConstant 0: "-3"
   0002    | JumpIfFailure 2 -> 38
-  0005    | MatchWindowEnter 6 fail->36
+  0005    | MatchWindowEnter 3 fail->36
   0009    | MatchScrutinee r0
   0011    | MatchType r0 string
-  0014    | MatchCast r4 <- num r0
-  0018    | MatchType r4 num_or_codepoint
-  0021    | MatchBound r4 lo -5
-  0027    | MatchBound r4 hi -1
+  0014    | MatchCast r2 <- num r0
+  0018    | MatchType r2 num_or_codepoint
+  0021    | MatchBound r2 lo -5
+  0027    | MatchBound r2 hi -1
   0033    | Jump 33 -> 37
   0036    | MatchFail
   0037    | MatchWindowExit
@@ -4197,7 +4197,7 @@ matches it in a child window.
   ========================================
   0000    | CallFunctionConstant 0: "a-3"
   0002    | JumpIfFailure 2 -> 54
-  0005    | MatchWindowEnter 6 fail->52
+  0005    | MatchWindowEnter 5 fail->52
   0009    | MatchScrutinee r0
   0011    | MatchType r0 string
   0014    | MatchSpanInit r0 front=r2 end=r3
@@ -5122,9 +5122,9 @@ then the cursor scheduler continues.
   0054    | MatchElem r1 r0[0]
   0059    | MatchType r1 array
   0062    | MatchSpanInit r1 front=r5 end=r6
-  0066    | MatchSpanChunk r8 r1[1]@cursor=r5 opp=r6 front
+  0066    | MatchSpanChunk r7 r1[1]@cursor=r5 opp=r6 front
   0073    | MatchWindowEnter 3 fail->100
-  0077    | MatchSubScrutinee r0 ^r8
+  0077    | MatchSubScrutinee r0 ^r7
   0080    | MatchType r0 array
   0083    | MatchCount r0 ==1
   0087    | MatchElem r1 r0[0]
@@ -5135,8 +5135,8 @@ then the cursor scheduler continues.
   0102    | MatchWindowExit
   0103    | GetLocal l1
   0105    | MatchSpanVal r1 cursor=r6 opp=r5 back
-  0110    | MatchSpanRest r7 r1[r5..r6]
-  0115    | MatchBind l0 r7
+  0110    | MatchSpanRest r8 r1[r5..r6]
+  0115    | MatchBind l0 r8
   0118    | Jump 118 -> 122
   0121    | MatchFail
   0122    | MatchWindowExit

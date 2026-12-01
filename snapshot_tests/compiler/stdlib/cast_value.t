@@ -13,11 +13,11 @@
   0009    | Or 9 -> 43
   0012    | GetLocalMove l0
   0014    | JumpIfFailure 14 -> 38
-  0017    | MatchWindowEnter 6 fail->36
+  0017    | MatchWindowEnter 3 fail->36
   0021    | MatchScrutinee r0
   0023    | MatchType r0 string
-  0026    | MatchCast r4 <- num r0
-  0030    | MatchBind l1 r4
+  0026    | MatchCast r2 <- num r0
+  0030    | MatchBind l1 r2
   0033    | Jump 33 -> 37
   0036    | MatchFail
   0037    | MatchWindowExit
