@@ -100,6 +100,22 @@
   $ possum -p '5 -> Num.Add(3,2)' -i '5'
   5
 
+A pattern function call argument may use value sequences, alternatives,
+and conditionals, including in a repeat count, template hole, or range
+bound.
+
+  $ possum -p 'const([2, [1, 1]]) -> [N, [1] * Num.Inc(N & 1)] $ N' -i ''
+  2
+
+  $ possum -p 'const([1, "a2"]) -> [N, "a%(Num.Inc(N | 0))"] $ N' -i ''
+  1
+
+  $ possum -p 'K(X) = X ; const(["a3"]) -> ["a%(K(Array.First([]) ? 2 : 3))"] $ 1' -i ''
+  1
+
+  $ possum -p 'const([1, 5]) -> [N, 1..Num.Inc(N $ 4)] $ N' -i ''
+  1
+
   $ possum -p '"29" -> "%(0 + N)" $ N' -i '29'
   29
 
