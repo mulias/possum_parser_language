@@ -1,8 +1,5 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const GoalStage = @import("frontend/goal_ast.zig").Stage;
-
-pub const IS_WASM_FREESTANDING = builtin.target.cpu.arch.isWasm() and builtin.target.os.tag == .freestanding;
 
 pub const Env = struct {
     printScanner: bool,
