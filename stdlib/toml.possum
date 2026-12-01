@@ -210,7 +210,7 @@ _datetime.year = numeral * 4
 
 _datetime.month = ("0" + "1".."9") | ("1" + "0".."2")
 
-_datetime.mday = ("0".."2" + "1".."9") | "30" | "31"
+_datetime.mday = ("0" + "1".."9") | ("1".."2" + "0".."9") | "30" | "31"
 
 datetime.local_time =
   _datetime.hours + ":" +

@@ -1214,19 +1214,25 @@
   ========================================
   
   ============1:_datetime.mday============
-  _datetime.mday = ("0".."2" + "1".."9") | "30" | "31"
+  _datetime.mday = ("0" + "1".."9") | ("1".."2" + "0".."9") | "30" | "31"
   ========================================
   0000    | SetInputMark
-  0001    | ParseCodepointRange '0'..'2'
-  0004    | JumpIfFailure 4 -> 11
-  0007    | ParseCodepointRange '1'..'9'
-  0010    | Merge
-  0011    | Or 11 -> 22
-  0014    | SetInputMark
-  0015    | CallFunctionConstant 137: "30"
-  0017    | Or 17 -> 22
-  0020    | CallTailFunctionConstant 138: "31"
-  0022    | End
+  0001    | ParseChar '0'
+  0003    | JumpIfFailure 3 -> 10
+  0006    | ParseCodepointRange '1'..'9'
+  0009    | Merge
+  0010    | Or 10 -> 35
+  0013    | SetInputMark
+  0014    | ParseCodepointRange '1'..'2'
+  0017    | JumpIfFailure 17 -> 24
+  0020    | ParseCodepointRange '0'..'9'
+  0023    | Merge
+  0024    | Or 24 -> 35
+  0027    | SetInputMark
+  0028    | CallFunctionConstant 137: "30"
+  0030    | Or 30 -> 35
+  0033    | CallTailFunctionConstant 138: "31"
+  0035    | End
   ========================================
   
   =========1:datetime.local_time==========
