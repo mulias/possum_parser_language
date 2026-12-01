@@ -853,6 +853,7 @@ pub const Ir = struct {
         for (self.instructions.items, 0..) |insn, i| {
             const index: Index = @intCast(i);
             while (windows.items.len > 0 and windows.getLast().fail == index) _ = windows.pop();
+            if (!regArgFits(insn.operand)) return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
             const regs = regOperands(insn.operand);
             if (regs.len > 0) {
                 const window = windows.getLastOrNull() orelse return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
@@ -887,9 +888,19 @@ pub const Ir = struct {
         }
     };
 
+    // Whether a register-kind MatchCmp's u16 arg fits in a register number,
+    // which regOperands requires.
+    fn regArgFits(operand: Operand) bool {
+        return switch (operand) {
+            .match_cmp => |m| m.kind != .reg or m.arg <= std.math.maxInt(u8),
+            else => true,
+        };
+    }
+
     // The match registers an instruction names in its own window.
     // MatchSubScrutinee's parent_src names a register of the enclosing
-    // window instead, so it is not listed.
+    // window instead, so it is not listed. A register-kind MatchCmp's arg
+    // must fit in a byte (regArgFits).
     pub fn regOperands(operand: Operand) RegOperands {
         return switch (operand) {
             .none,
@@ -1450,6 +1461,21 @@ test "verify rejects a register after its window's fail block" {
     _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(1));
     _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(0), .class = .array } }, testRegion(2));
     _ = try ir.push(allocator, .{ .none = .End }, testRegion(3));
+
+    try testing.expectError(Ir.VerifyError.RegisterOutsideWindow, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+}
+
+test "verify rejects a register comparand wider than a byte" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 1, .target = 3 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_cmp = .{ .reg = @enumFromInt(0), .kind = .reg, .arg = 256 } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(3));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(4));
 
     try testing.expectError(Ir.VerifyError.RegisterOutsideWindow, ir.verify(allocator, 1));
     try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
