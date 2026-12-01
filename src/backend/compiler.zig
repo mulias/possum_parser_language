@@ -38,6 +38,7 @@ pub const Compiler = struct {
     functions: ArrayList(*Elem.DynElem.Function) = .empty,
     decl_nodes: ArrayList(DeclNode) = .empty,
     irs: ArrayList(Ir) = .empty,
+    match_registers: ArrayList(MatchRegisters) = .empty,
     writers: Writers,
     printBytecode: bool = false,
     global_map: name_resolver.GlobalMap = .{},
@@ -51,6 +52,13 @@ pub const Compiler = struct {
     };
 
     const DeclNode = *Frontend.DependencyGraphNode;
+
+    // A function's match registers: the most in use at once, and the pattern
+    // scopes open while emitting.
+    const MatchRegisters = struct {
+        count: u8 = 0,
+        open_scopes: u8 = 0,
+    };
 
     // How a parameterless declaration resolves: to an inlined value, to
     // another named declaration (an alias chain), or to a function with its
@@ -106,6 +114,7 @@ pub const Compiler = struct {
         self.decl_nodes.deinit(self.vm.allocator);
         for (self.irs.items) |*function_ir| function_ir.deinit(self.vm.allocator);
         self.irs.deinit(self.vm.allocator);
+        self.match_registers.deinit(self.vm.allocator);
     }
 
     pub fn addTargetModule(self: *Compiler, module: Module, opts: Frontend.AddModuleOpts) !void {
@@ -387,7 +396,7 @@ pub const Compiler = struct {
 
         try self.functions.append(self.vm.allocator, function);
         try self.pushDeclNode(node);
-        try self.irs.append(self.vm.allocator, Ir{});
+        try self.beginFunctionIr();
 
         const ast = self.goalAst(module_id);
         const goal_decl = goalDeclaration(ast, decl_key.name);
@@ -595,11 +604,22 @@ pub const Compiler = struct {
         return &self.irs.items[self.irs.items.len - 1];
     }
 
+    fn matchRegisters(self: *Compiler) *MatchRegisters {
+        return &self.match_registers.items[self.match_registers.items.len - 1];
+    }
+
+    fn beginFunctionIr(self: *Compiler) !void {
+        try self.irs.append(self.vm.allocator, Ir{});
+        try self.match_registers.append(self.vm.allocator, .{});
+    }
+
     fn finishFunctionIr(self: *Compiler, module_id: Module.Id) !void {
         try self.emitEnd();
 
         var function_ir = self.irs.pop().?;
         defer function_ir.deinit(self.vm.allocator);
+        const match_registers = self.match_registers.pop().?;
+        std.debug.assert(match_registers.open_scopes == 0);
 
         function_ir.markTailCalls();
 
@@ -838,7 +858,7 @@ pub const Compiler = struct {
     ) !void {
         try self.functions.append(self.vm.allocator, function);
         try self.pushDeclNode(node);
-        try self.irs.append(self.vm.allocator, Ir{});
+        try self.beginFunctionIr();
 
         try self.pushLocalPlaceholders(module_id, function.arity, region);
 
@@ -1724,6 +1744,7 @@ pub const Compiler = struct {
     ) Error!void {
         // An already-failed scrutinee skips the steps and stays the result.
         // The skip lands past the whole match, so no window is open there.
+        std.debug.assert(self.matchRegisters().open_scopes == 0);
         const skipJump = try self.emitJump(.JumpIfFailure, region);
         if (PatternScope.plainBindSlot(places, constraints)) |slot| {
             try self.emitUnaryOp(.BindLocal, slot, region);
@@ -1753,6 +1774,7 @@ const PatternScope = struct {
     bind_mode: BindMode,
     parent: ?*PatternScope,
     region: Region,
+    base: u8,
     next_reg: u8,
     width: u8,
     fallible: bool = false,
@@ -1795,6 +1817,7 @@ const PatternScope = struct {
             .bind_mode = bind_mode,
             .parent = parent,
             .region = region,
+            .base = if (parent) |p| p.base + p.next_reg else 0,
             .next_reg = 0,
             .width = 0,
         };
@@ -1848,9 +1871,9 @@ const PatternScope = struct {
     }
 
     // Allocate a window register. Per-constraint scratch registers are released
-    // by writeSteps.
+    // by writeSteps. A nested scope's registers sit above its parent's.
     fn newReg(self: *PatternScope) Error!Reg {
-        if (self.next_reg == std.math.maxInt(u8)) {
+        if (self.base + self.next_reg == std.math.maxInt(u8)) {
             try self.compiler.printError(self.module_id, self.region, "Pattern too large to compile.", .{});
             return Error.MaxFunctionLocals;
         }
@@ -1988,6 +2011,7 @@ const PatternScope = struct {
     // Open a window and load its scrutinee into register 0. Returns the entry
     // instruction whose width and failure target close patches.
     fn open(self: *PatternScope, scrutinee: StepScrutinee, region: Region) Error!Ir.Index {
+        self.compiler.matchRegisters().open_scopes += 1;
         const enter_idx = try self.push(.{ .w_enter = .{
             .width = 0,
             .target = Ir.unpatched_jump,
@@ -2320,6 +2344,9 @@ const PatternScope = struct {
     fn close(self: *PatternScope, scrutinee: StepScrutinee, enter_idx: Ir.Index, region: Region) Error!void {
         const compiler = self.compiler;
         compiler.ir().patchWindowWidth(enter_idx, self.width);
+        const registers = compiler.matchRegisters();
+        registers.open_scopes -= 1;
+        registers.count = @max(registers.count, self.base + self.width);
         if (!self.fallible) {
             // Even an infallible window needs an in-bounds failure target.
             compiler.patchJump(enter_idx);
