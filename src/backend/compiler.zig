@@ -1870,8 +1870,9 @@ const PatternScope = struct {
 
     // The register layout of one arm's match window: each place
     // is its own register (placeReg), then the dead register, then the
-    // blocks below in order. A pure-place arm — no search/repeat/span/
-    // object-claim block — has width exactly places.len + 1.
+    // blocks below in order. A pure-place arm — no search/repeat/
+    // object-claim block — has width exactly places.len + 1. Registers
+    // past the layout come from newReg.
     const WindowLayout = struct {
         dead: u8,
         // The search claim block: one claim array register per object
@@ -1888,11 +1889,6 @@ const PatternScope = struct {
         // materialized-chunk register for array-chunk repeats; repeats in
         // one arm reuse it sequentially.
         repeat: u8,
-        // The span-cursor block: front and end cursors, the rest
-        // destination, and a character register for template range
-        // segments. Cursor templates and array merges share it: a template
-        // needs all four, an array merge only the first three.
-        span: u8,
         // The object-repeat claim block: the claim array, then a key,
         // value, and cursor register shared across the group loop's pairs,
         // then a target register holding the group loop's exit bound.
@@ -1901,20 +1897,11 @@ const PatternScope = struct {
         // needs it.
         object_claim: ClaimRegs,
         width: u8,
-
-        fn spanRegs(self: WindowLayout) SpanRegs {
-            return .{ .front = self.span, .end = self.span + 1, .rest = self.span + 2, .chunk = self.span + 3 };
-        }
-
-        fn templateRegs(self: WindowLayout) TemplateRegs {
-            return .{ .front = self.span, .end = self.span + 1, .rest = self.span + 2, .char = self.span + 3 };
-        }
     };
 
     fn windowLayout(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint) error{PatternTooLarge}!WindowLayout {
         var search_groups: u32 = 0;
         var repeat_block: u32 = 0;
-        var span_block: u32 = 0;
         var object_claim_block: u32 = 0;
         for (constraints, 0..) |constraint, i| switch (constraint.kind) {
             // One claim array register per distinct searched place.
@@ -1942,18 +1929,10 @@ const PatternScope = struct {
                 repeat_block = @max(repeat_block, 1);
                 object_claim_block = 5;
             },
-            .match_template => switch (constraint.lowering) {
-                .template => |template| if (template == .cursor) {
-                    span_block = @max(span_block, 4);
-                },
-                else => {},
-            },
             .solve_merge => switch (constraint.lowering) {
                 .merge => |merge| switch (merge) {
-                    .array_span => |roles| span_block = @max(span_block, @as(u32, if (arrayMergeNeedsChunk(roles)) 4 else 3)),
                     .object_claim => object_claim_block = 5,
-                    .string_cursor => span_block = @max(span_block, 4),
-                    .number, .boolean, .eval => {},
+                    .array_span, .string_cursor, .number, .boolean, .eval => {},
                 },
                 else => {},
             },
@@ -1964,8 +1943,7 @@ const PatternScope = struct {
         const search_key = search_claims + search_groups;
         const search_block: u32 = if (search_groups > 0) search_groups + 3 else 0;
         const repeat = search_claims + search_block;
-        const span = repeat + repeat_block;
-        const object_claim = span + span_block;
+        const object_claim = repeat + repeat_block;
         const width = object_claim + object_claim_block;
         const last_reg = object_claim + 4;
         if (width > 255 or last_reg > 255) return error.PatternTooLarge;
@@ -1976,7 +1954,6 @@ const PatternScope = struct {
             .search_value = @intCast(search_key + 1),
             .search_cursor = @intCast(search_key + 2),
             .repeat = @intCast(repeat),
-            .span = @intCast(span),
             .object_claim = .{
                 .claim = @intCast(object_claim),
                 .key = @intCast(object_claim + 1),
@@ -1986,17 +1963,6 @@ const PatternScope = struct {
             },
             .width = @intCast(width),
         };
-    }
-
-    // Whether an array merge has a non-empty structural part, which needs
-    // the chunk register (the fourth span-block slot) to materialize the
-    // MatchSpanChunk slice for its child window.
-    fn arrayMergeNeedsChunk(roles: []const Ast.ArrayMergePart) bool {
-        for (roles) |role| switch (role) {
-            .chunk => |len| if (len > 0) return true,
-            else => {},
-        };
-        return false;
     }
 
     fn init(
@@ -3407,7 +3373,42 @@ const PatternScope = struct {
         }
     }
 
-    const SpanRegs = struct { front: u8, end: u8, rest: u8, chunk: u8 };
+    // The front and end cursors of an array merge or cursor template. A
+    // segment chomps from one and is bounded by the other.
+    const SpanCursors = struct {
+        front: u8,
+        end: u8,
+
+        fn chomping(self: SpanCursors, from: MatchEnd) u8 {
+            return if (from == .back) self.end else self.front;
+        }
+
+        fn opposite(self: SpanCursors, from: MatchEnd) u8 {
+            return if (from == .back) self.front else self.end;
+        }
+    };
+
+    fn spanInit(self: *PatternScope, src: u8, region: Region) Error!SpanCursors {
+        const cursors = SpanCursors{ .front = try self.newReg(), .end = try self.newReg() };
+        _ = try self.push(.{ .match_span_init = .{
+            .src = src,
+            .front = cursors.front,
+            .end = cursors.end,
+        } }, region);
+        return cursors;
+    }
+
+    // The span between the cursors, into a new register.
+    fn spanRest(self: *PatternScope, cursors: SpanCursors, src: u8, region: Region) Error!u8 {
+        const rest = try self.newReg();
+        _ = try self.push(.{ .match_span_rest = .{
+            .dst = rest,
+            .src = src,
+            .front = cursors.front,
+            .end = cursors.end,
+        } }, region);
+        return rest;
+    }
 
     // An array merge solved through the span-cursor scheduler, mirroring the
     // string template cursor path (emitTemplateCursor). The before-parts
@@ -3423,36 +3424,26 @@ const PatternScope = struct {
         reg: u8,
         region: Region,
     ) Error!void {
-        const regs = self.layout.spanRegs();
         // The merge asserts its place is an array (the plan checks isDynType
         // before slicing); MatchSpanInit then reads the element count.
         _ = try self.push(.{ .match_type = .{ .reg = reg, .class = .array } }, region);
-        _ = try self.push(.{ .match_span_init = .{
-            .src = reg,
-            .front = regs.front,
-            .end = regs.end,
-        } }, region);
+        const cursors = try self.spanInit(reg, region);
 
         const before_end = solvable_index orelse parts.len;
         for (parts[0..before_end], roles[0..before_end]) |part, role| {
-            try self.emitArrayMergeSegment(part, role, reg, .front, region);
+            try self.emitArrayMergeSegment(part, role, reg, cursors, .front, region);
         }
 
         if (solvable_index) |si| {
             var i = parts.len;
             while (i > si + 1) {
                 i -= 1;
-                try self.emitArrayMergeSegment(parts[i], roles[i], reg, .back, region);
+                try self.emitArrayMergeSegment(parts[i], roles[i], reg, cursors, .back, region);
             }
             switch (parts[si]) {
                 .bind => |ls| {
-                    _ = try self.push(.{ .match_span_rest = .{
-                        .dst = regs.rest,
-                        .src = reg,
-                        .front = regs.front,
-                        .end = regs.end,
-                    } }, region);
-                    _ = try self.push(.{ .match_bind = .{ .slot = ls.slot, .src = regs.rest } }, region);
+                    const rest = try self.spanRest(cursors, reg, region);
+                    _ = try self.push(.{ .match_bind = .{ .slot = ls.slot, .src = rest } }, region);
                 },
                 // A `_` rest absorbs the gap between the cursors; no step.
                 .placeholder => {},
@@ -3460,9 +3451,9 @@ const PatternScope = struct {
             }
         } else {
             _ = try self.push(.{ .match_cmp = .{
-                .reg = regs.front,
+                .reg = cursors.front,
                 .kind = .reg,
-                .arg = regs.end,
+                .arg = cursors.end,
             } }, region);
         }
     }
@@ -3477,39 +3468,36 @@ const PatternScope = struct {
         part: Ast.Part,
         role: Ast.ArrayMergePart,
         reg: u8,
+        cursors: SpanCursors,
         from: MatchEnd,
         region: Region,
     ) Error!void {
-        const regs = self.layout.spanRegs();
-        const cursor = if (from == .back) regs.end else regs.front;
-        const opp = if (from == .back) regs.front else regs.end;
         switch (role) {
             .chunk => |len| {
                 if (len == 0) return;
+                const chunk = try self.newReg();
                 _ = try self.push(.{ .match_span_chunk = .{
-                    .dst = regs.chunk,
+                    .dst = chunk,
                     .src = reg,
-                    .cursor = cursor,
-                    .opp = opp,
+                    .cursor = cursors.chomping(from),
+                    .opp = cursors.opposite(from),
                     .from = from,
                     .len = len,
                 } }, region);
-                try self.writeSubPattern(part.sub, regs.chunk, .parent, .bind, region);
+                try self.writeSubPattern(part.sub, chunk, .parent, .bind, region);
             },
             .value => {
                 try self.emitEvaluablePartValue(part, region);
                 _ = try self.push(.{ .match_span_val = .{
                     .src = reg,
-                    .cursor = cursor,
-                    .opp = opp,
+                    .cursor = cursors.chomping(from),
+                    .opp = cursors.opposite(from),
                     .from = from,
                 } }, region);
             },
             .solvable => unreachable,
         }
     }
-
-    const TemplateRegs = struct { front: u8, end: u8, rest: u8, char: u8 };
 
     // Path A: the static prefix/suffix/slice layout — literals around
     // exactly one bind/placeholder within the 255-byte cap. No cursors.
@@ -3630,7 +3618,6 @@ const PatternScope = struct {
         reg: u8,
         region: Region,
     ) Error!void {
-        const regs = self.layout.templateRegs();
         // Whole-string template: the solvable is the only segment, so front
         // is 0 and end is the byte length by construction. The cursors and
         // the rest substring are pure overhead — the source value is the
@@ -3638,22 +3625,19 @@ const PatternScope = struct {
         if (solvable_index != null and solvable_index.? == 0 and compiled_segments.len == 1) {
             switch (compiled_segments[0].solvable) {
                 .raw => |part| try self.emitLeftoverPart(part, reg, region),
-                else => |cast| try self.emitTemplateSubCast(cast, reg, regs.rest, region),
+                .repeat => |set_id| try self.emitTemplateRepeat(set_id, reg, region),
+                else => |cast| try self.emitTemplateSubCast(cast, reg, try self.newReg(), region),
             }
             return;
         }
 
-        _ = try self.push(.{ .match_span_init = .{
-            .src = reg,
-            .front = regs.front,
-            .end = regs.end,
-        } }, region);
+        const cursors = try self.spanInit(reg, region);
 
         const before_end = solvable_index orelse compiled_segments.len;
 
         // Before-segments: chomp the front cursor forward, in source order.
         for (compiled_segments[0..before_end]) |seg| {
-            try self.emitTemplateSegment(seg, reg, .front, region);
+            try self.emitTemplateSegment(seg, reg, cursors, .front, region);
         }
 
         // After-segments: chomp the end cursor backward, in reverse order.
@@ -3661,14 +3645,14 @@ const PatternScope = struct {
             var i = compiled_segments.len;
             while (i > si + 1) {
                 i -= 1;
-                try self.emitTemplateSegment(compiled_segments[i], reg, .back, region);
+                try self.emitTemplateSegment(compiled_segments[i], reg, cursors, .back, region);
             }
 
             switch (compiled_segments[si].solvable) {
                 .raw => |part| switch (part) {
                     .bind => |ls| {
-                        try self.emitTemplateRest(reg, region);
-                        _ = try self.push(.{ .match_bind = .{ .slot = ls.slot, .src = regs.rest } }, region);
+                        const rest = try self.spanRest(cursors, reg, region);
+                        _ = try self.push(.{ .match_bind = .{ .slot = ls.slot, .src = rest } }, region);
                     },
                     // A placeholder absorbs the gap between the cursors; no
                     // step needed.
@@ -3680,16 +3664,16 @@ const PatternScope = struct {
                 // merge residual, or a child window for a structural cast)
                 // against it.
                 else => |cast| {
-                    try self.emitTemplateRest(reg, region);
-                    try self.emitTemplateSubCast(cast, regs.rest, regs.rest, region);
+                    const rest = try self.spanRest(cursors, reg, region);
+                    try self.emitTemplateSubCast(cast, rest, rest, region);
                 },
             }
         } else {
             // No solvable: the fixed segments must cover the whole string.
             _ = try self.push(.{ .match_cmp = .{
-                .reg = regs.front,
+                .reg = cursors.front,
                 .kind = .reg,
-                .arg = regs.end,
+                .arg = cursors.end,
             } }, region);
         }
     }
@@ -3794,16 +3778,6 @@ const PatternScope = struct {
         try self.emitMergeSolve(step, merge.parts.items, cast_dst, cast_ty == .number, region);
     }
 
-    fn emitTemplateRest(self: *PatternScope, reg: u8, region: Region) Error!void {
-        const regs = self.layout.templateRegs();
-        _ = try self.push(.{ .match_span_rest = .{
-            .dst = regs.rest,
-            .src = reg,
-            .front = regs.front,
-            .end = regs.end,
-        } }, region);
-    }
-
     fn flushTemplateLit(
         self: *PatternScope,
         compiled_segments: *ArrayList(CompiledTemplateSegment),
@@ -3824,12 +3798,12 @@ const PatternScope = struct {
         self: *PatternScope,
         seg: CompiledTemplateSegment,
         reg: u8,
+        cursors: SpanCursors,
         from: MatchEnd,
         region: Region,
     ) Error!void {
-        const regs = self.layout.templateRegs();
-        const cursor = if (from == .back) regs.end else regs.front;
-        const opp = if (from == .back) regs.front else regs.end;
+        const cursor = cursors.chomping(from);
+        const opp = cursors.opposite(from);
         switch (seg) {
             .lit => |constant| _ = try self.push(.{ .match_str_lit = .{
                 .src = reg,
@@ -3848,8 +3822,9 @@ const PatternScope = struct {
                 } }, region);
             },
             .char_range => |limits| {
+                const char = try self.newReg();
                 _ = try self.push(.{ .match_str_char = .{
-                    .dst = regs.char,
+                    .dst = char,
                     .src = reg,
                     .cursor = cursor,
                     .opp = opp,
@@ -3858,7 +3833,7 @@ const PatternScope = struct {
                 // A codepoint range compares the decoded character directly;
                 // numeric ranges take the whole-substring cast path
                 // (emitTemplateRangeCast), not this per-codepoint one.
-                try self.emitInRangeStep(regs.char, limits.lower, limits.upper, region);
+                try self.emitInRangeStep(char, limits.lower, limits.upper, region);
             },
             .solvable => unreachable,
         }
