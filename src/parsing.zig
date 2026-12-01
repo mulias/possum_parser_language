@@ -43,22 +43,6 @@ pub fn isValidNumberString(bytes: []const u8) bool {
     return false;
 }
 
-pub fn parseInteger(bytes: []const u8) ?i64 {
-    if (std.fmt.parseInt(i64, bytes, 10)) |value| {
-        return value;
-    } else |_| {
-        return null;
-    }
-}
-
-pub fn parseFloat(bytes: []const u8) ?f64 {
-    if (std.fmt.parseFloat(f64, bytes)) |value| {
-        return value;
-    } else |_| {
-        return null;
-    }
-}
-
 pub fn utf8Decode(bytes: []const u8) ?u21 {
     if (bytes.len == 0) return null;
 
