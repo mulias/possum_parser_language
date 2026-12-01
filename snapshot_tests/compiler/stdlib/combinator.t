@@ -319,11 +319,11 @@
   0000    | PushVar2 N
   0003    | CallFunctionLocal l0
   0005    | JumpIfFailure 5 -> 29
-  0008    | MatchWindowEnter 3 fail->27
+  0008    | MatchWindowEnter 2 fail->27
   0012    | MatchScrutinee r0
   0014    | MatchType r0 string
-  0017    | MatchCast r2 <- num r0
-  0021    | MatchBind l1 r2
+  0017    | MatchCast r1 <- num r0
+  0021    | MatchBind l1 r1
   0024    | Jump 24 -> 28
   0027    | MatchFail
   0028    | MatchWindowExit

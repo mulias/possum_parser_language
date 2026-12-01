@@ -78,36 +78,36 @@
   Frames  | Fib
   Stack   | Fib, 4, 4
   Pattern | 
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, 4
-  Pattern | _, _
+  Pattern | _
   0010    | MatchScrutinee r0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, 4
-  Pattern | 4, _
+  Pattern | 4
   0012    | MatchType r0 num_or_codepoint
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, 4
-  Pattern | 4, _
+  Pattern | 4
   0015    | MatchBound r0 hi 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, 4
-  Pattern | 4, _
+  Pattern | 4
   0024    | MatchFail
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, @Failure
-  Pattern | 4, _
+  Pattern | 4
   0025    | MatchWindowExit
   
   input   | 4 @ Line 1 byte 1
@@ -174,36 +174,36 @@
   Frames  | Fib, Fib
   Stack   | Fib, 4, Fib, 3, 3
   Pattern | 
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, Fib, 3, 3
-  Pattern | _, _
+  Pattern | _
   0010    | MatchScrutinee r0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, Fib, 3, 3
-  Pattern | 3, _
+  Pattern | 3
   0012    | MatchType r0 num_or_codepoint
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, Fib, 3, 3
-  Pattern | 3, _
+  Pattern | 3
   0015    | MatchBound r0 hi 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, Fib, 3, 3
-  Pattern | 3, _
+  Pattern | 3
   0024    | MatchFail
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, Fib, 3, @Failure
-  Pattern | 3, _
+  Pattern | 3
   0025    | MatchWindowExit
   
   input   | 4 @ Line 1 byte 1
@@ -270,36 +270,36 @@
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, 2
   Pattern | 
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, 2
-  Pattern | _, _
+  Pattern | _
   0010    | MatchScrutinee r0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, 2
-  Pattern | 2, _
+  Pattern | 2
   0012    | MatchType r0 num_or_codepoint
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, 2
-  Pattern | 2, _
+  Pattern | 2
   0015    | MatchBound r0 hi 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, 2
-  Pattern | 2, _
+  Pattern | 2
   0024    | MatchFail
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, @Failure
-  Pattern | 2, _
+  Pattern | 2
   0025    | MatchWindowExit
   
   input   | 4 @ Line 1 byte 1
@@ -366,36 +366,36 @@
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, Fib, 1, 1
   Pattern | 
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, Fib, 1, 1
-  Pattern | _, _
+  Pattern | _
   0010    | MatchScrutinee r0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0012    | MatchType r0 num_or_codepoint
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0015    | MatchBound r0 hi 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0021    | Jump 21 -> 25
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, 2, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0025    | MatchWindowExit
   
   input   | 4 @ Line 1 byte 1
@@ -474,36 +474,36 @@
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, _, 1, Fib, 0, 0
   Pattern | 
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, _, 1, Fib, 0, 0
-  Pattern | _, _
+  Pattern | _
   0010    | MatchScrutinee r0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, _, 1, Fib, 0, 0
-  Pattern | 0, _
+  Pattern | 0
   0012    | MatchType r0 num_or_codepoint
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, _, 1, Fib, 0, 0
-  Pattern | 0, _
+  Pattern | 0
   0015    | MatchBound r0 hi 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, _, 1, Fib, 0, 0
-  Pattern | 0, _
+  Pattern | 0
   0021    | Jump 21 -> 25
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, Fib, 3, Fib, _, 1, Fib, 0, 0
-  Pattern | 0, _
+  Pattern | 0
   0025    | MatchWindowExit
   
   input   | 4 @ Line 1 byte 1
@@ -594,36 +594,36 @@
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, _, 1, Fib, 1, 1
   Pattern | 
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, _, 1, Fib, 1, 1
-  Pattern | _, _
+  Pattern | _
   0010    | MatchScrutinee r0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, _, 1, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0012    | MatchType r0 num_or_codepoint
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, _, 1, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0015    | MatchBound r0 hi 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, _, 1, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0021    | Jump 21 -> 25
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, Fib, _, 1, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0025    | MatchWindowExit
   
   input   | 4 @ Line 1 byte 1
@@ -714,36 +714,36 @@
   Frames  | Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, 2
   Pattern | 
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, 2
-  Pattern | _, _
+  Pattern | _
   0010    | MatchScrutinee r0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, 2
-  Pattern | 2, _
+  Pattern | 2
   0012    | MatchType r0 num_or_codepoint
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, 2
-  Pattern | 2, _
+  Pattern | 2
   0015    | MatchBound r0 hi 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, 2
-  Pattern | 2, _
+  Pattern | 2
   0024    | MatchFail
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, @Failure
-  Pattern | 2, _
+  Pattern | 2
   0025    | MatchWindowExit
   
   input   | 4 @ Line 1 byte 1
@@ -810,36 +810,36 @@
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, Fib, 1, 1
   Pattern | 
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, Fib, 1, 1
-  Pattern | _, _
+  Pattern | _
   0010    | MatchScrutinee r0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0012    | MatchType r0 num_or_codepoint
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0015    | MatchBound r0 hi 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0021    | Jump 21 -> 25
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, 2, Fib, 1, 1
-  Pattern | 1, _
+  Pattern | 1
   0025    | MatchWindowExit
   
   input   | 4 @ Line 1 byte 1
@@ -918,36 +918,36 @@
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, _, 1, Fib, 0, 0
   Pattern | 
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, _, 1, Fib, 0, 0
-  Pattern | _, _
+  Pattern | _
   0010    | MatchScrutinee r0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, _, 1, Fib, 0, 0
-  Pattern | 0, _
+  Pattern | 0
   0012    | MatchType r0 num_or_codepoint
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, _, 1, Fib, 0, 0
-  Pattern | 0, _
+  Pattern | 0
   0015    | MatchBound r0 hi 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, _, 1, Fib, 0, 0
-  Pattern | 0, _
+  Pattern | 0
   0021    | Jump 21 -> 25
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, 2, Fib, _, 1, Fib, 0, 0
-  Pattern | 0, _
+  Pattern | 0
   0025    | MatchWindowExit
   
   input   | 4 @ Line 1 byte 1

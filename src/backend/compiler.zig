@@ -1869,12 +1869,9 @@ const PatternScope = struct {
     };
 
     // The register layout of one arm's match window: each place
-    // is its own register (placeReg), then the dead register, then the
-    // blocks below in order. A pure-place arm — no search/object-claim
-    // block — has width exactly places.len + 1. Registers past the layout
-    // come from newReg.
+    // is its own register (placeReg), then the search claim block.
+    // Registers past the layout come from newReg.
     const WindowLayout = struct {
-        dead: u8,
         // The search claim block: one claim array register per object
         // place the arm searches (seeded with the place's const keys before
         // the steps run), from search_claims up. Empty when the arm does
@@ -1898,12 +1895,10 @@ const PatternScope = struct {
             },
             else => {},
         };
-        const dead: u32 = @intCast(places.len);
-        const search_claims = dead + 1;
+        const search_claims: u32 = @intCast(places.len);
         const width = search_claims + search_groups;
         if (width > 255) return error.PatternTooLarge;
         return .{
-            .dead = @intCast(dead),
             .search_claims = @intCast(search_claims),
             .width = @intCast(width),
         };
@@ -2268,7 +2263,8 @@ const PatternScope = struct {
                     try self.ensurePlace(c.place, step_region);
                     const sid = try self.compiler.vm.strings.insert(self.compiler.frontend.strings.get(c.sid));
                     const constant = try self.makeConstantU16(Elem.string(sid), step_region);
-                    var dst = self.layout.dead;
+                    // A key no other step reads projects into a temporary.
+                    var dst: ?u8 = null;
                     for (self.places, 0..) |def, i| switch (def) {
                         .key => |k| if (k.src == c.place and k.sid == c.sid) {
                             dst = placeReg(@intCast(i));
@@ -2276,7 +2272,7 @@ const PatternScope = struct {
                         },
                         else => {},
                     };
-                    _ = try self.push(.{ .match_key = .{ .dst = dst, .src = placeReg(c.place), .key = constant } }, step_region);
+                    _ = try self.push(.{ .match_key = .{ .dst = dst orelse try self.newReg(), .src = placeReg(c.place), .key = constant } }, step_region);
                 },
                 .eq_const, .eq_global, .bind, .eq_slot, .in_range => {
                     const place = Ast.constraintPrimaryPlace(constraint.kind).?;
@@ -3015,8 +3011,8 @@ const PatternScope = struct {
 
     // Emit the residual steps of a number or boolean merge rooted at
     // `src_reg`: the leftover part claims `src_reg` minus the folded
-    // constants (MatchMergeNum/Bool into the dead register), then binds or
-    // compares.
+    // constants (MatchMergeNum/Bool into a residual register), then binds
+    // or compares.
     // Shared by arm-level solve_merge and template number/boolean casts.
     fn emitMergeSolve(
         self: *PatternScope,
@@ -3054,13 +3050,14 @@ const PatternScope = struct {
             return;
         }
         const constant = try self.makeConstantU16(Elem.numberFloat(sum), region);
+        const residual = try self.newReg();
         _ = try self.push(.{ .match_merge_num = .{
-            .dst = self.layout.dead,
+            .dst = residual,
             .src = src_reg,
             .constant = constant,
             .negate = step.negate,
         } }, region);
-        try self.emitNumMergeLeftover(step, self.layout.dead, region);
+        try self.emitNumMergeLeftover(step, residual, region);
     }
 
     fn emitBoolMergeSolve(
@@ -3070,16 +3067,17 @@ const PatternScope = struct {
         region: Region,
     ) Error!void {
         const constant = try self.makeConstantU16(Elem.boolean(step.static_true), region);
-        _ = try self.push(.{ .match_merge_bool = .{ .dst = self.layout.dead, .src = src_reg, .static = constant } }, region);
+        const residual = try self.newReg();
+        _ = try self.push(.{ .match_merge_bool = .{ .dst = residual, .src = src_reg, .static = constant } }, region);
         switch (step.leftover) {
-            .bind => |slot| _ = try self.push(.{ .match_bind = .{ .slot = slot, .src = self.layout.dead } }, region),
+            .bind => |slot| _ = try self.push(.{ .match_bind = .{ .slot = slot, .src = residual } }, region),
             // A static-true claim already forced the scrutinee true and
             // leaves the read unconstrained (`true OR L` holds for any
             // L); only a static-false claim verifies L equals the
             // residual scrutinee.
             .read => |slot| if (!step.static_true) {
                 _ = try self.push(.{ .match_cmp = .{
-                    .reg = self.layout.dead,
+                    .reg = residual,
                     .kind = .slot,
                     .arg = slot,
                 } }, region);
@@ -3092,7 +3090,8 @@ const PatternScope = struct {
     // runtime value (a bound read, global, or call): fold the constant
     // parts and subtract them (MatchMergeNum, which also gates src as a
     // number), then subtract each runtime part in turn (MatchSubtractEval)
-    // into the dead register, and bind or compare the leftover against it.
+    // in one residual register, and bind or compare the leftover against
+    // it.
     fn emitNumMergeRuntime(
         self: *PatternScope,
         parts: []const Ast.Part,
@@ -3112,8 +3111,9 @@ const PatternScope = struct {
             }
         }
         const constant = try self.makeConstantU16(Elem.numberFloat(const_sum), region);
+        const residual = try self.newReg();
         _ = try self.push(.{ .match_merge_num = .{
-            .dst = self.layout.dead,
+            .dst = residual,
             .src = src_reg,
             .constant = constant,
             .negate = false,
@@ -3126,9 +3126,9 @@ const PatternScope = struct {
             };
             if (is_const) continue;
             try self.emitEvaluablePartValue(part, region);
-            _ = try self.push(.{ .match_residual_eval = .{ .op = .MatchSubtractEval, .dst = self.layout.dead, .src = self.layout.dead } }, region);
+            _ = try self.push(.{ .match_residual_eval = .{ .op = .MatchSubtractEval, .dst = residual, .src = residual } }, region);
         }
-        try self.emitNumMergeLeftover(step, self.layout.dead, region);
+        try self.emitNumMergeLeftover(step, residual, region);
     }
 
     // Consume a number merge's residual (already isolated in `reg`) with its
@@ -3156,12 +3156,12 @@ const PatternScope = struct {
     // An untyped merge (`part + X`) whose type is only known at match time:
     // evaluate the non-solvable parts and merge them into one value on the
     // stack, then MatchMergeEval pops it and writes the type-dispatched
-    // residual into the dead register for the leftover to bind or compare.
+    // residual into a residual register for the leftover to bind or compare.
     //
     // The solvable splits the known parts into a prefix (before it) and a
     // suffix (after it). The prefix strips from the front (MatchMergeEval
-    // from .front) and the suffix from the end (from .back), chaining into
-    // the dead register; the leftover is whatever remains between them. Strings and
+    // from .front) and the suffix from the end (from .back), chaining in
+    // the residual register; the leftover is whatever remains between them. Strings and
     // arrays get a genuine two-sided carve; numbers, booleans, and objects
     // merge order-independently, so the two strips just subtract both groups.
     //
@@ -3180,18 +3180,20 @@ const PatternScope = struct {
             _ = try self.push(.{ .match_eval = .{ .reg = src_reg } }, region);
             return;
         };
-        // The next strip reads from the scrutinee until the prefix strip has
-        // written the running residual into the dead register.
+        // A merge has at least two parts, so at least one strip runs. The
+        // next strip reads from the scrutinee until the prefix strip has
+        // written the running residual.
+        const residual = try self.newReg();
         var residual_src = src_reg;
         if (si > 0) {
             try self.emitMergedPartValues(parts[0..si], region);
-            _ = try self.push(.{ .match_merge_eval = .{ .dst = self.layout.dead, .src = residual_src, .from = .front } }, region);
-            residual_src = self.layout.dead;
+            _ = try self.push(.{ .match_merge_eval = .{ .dst = residual, .src = residual_src, .from = .front } }, region);
+            residual_src = residual;
         }
         if (si < parts.len - 1) {
             try self.emitMergedPartValues(parts[si + 1 ..], region);
-            _ = try self.push(.{ .match_merge_eval = .{ .dst = self.layout.dead, .src = residual_src, .from = .back } }, region);
-            residual_src = self.layout.dead;
+            _ = try self.push(.{ .match_merge_eval = .{ .dst = residual, .src = residual_src, .from = .back } }, region);
+            residual_src = residual;
         }
         try self.emitLeftoverPart(parts[si], residual_src, region);
     }
@@ -3313,15 +3315,16 @@ const PatternScope = struct {
         if (solvable_index) |si| {
             switch (parts[si]) {
                 .bind => |ls| {
+                    const rest = try self.newReg();
                     _ = try self.push(.{ .match_claim_rest = .{
-                        .dst = self.layout.dead,
+                        .dst = rest,
                         .src = src_reg,
                         .claim = regs.claim,
                     } }, region);
                     switch (bind_mode) {
-                        .bind => _ = try self.push(.{ .match_bind = .{ .slot = ls.slot, .src = self.layout.dead } }, region),
+                        .bind => _ = try self.push(.{ .match_bind = .{ .slot = ls.slot, .src = rest } }, region),
                         .compare => _ = try self.push(.{ .match_cmp = .{
-                            .reg = self.layout.dead,
+                            .reg = rest,
                             .kind = .slot,
                             .arg = ls.slot,
                         } }, region),
@@ -3512,13 +3515,14 @@ const PatternScope = struct {
             _ = try self.push(.{ .match_str_end = .{ .reg = reg, .from = .back, .literal = constant } }, region);
         }
         if (special.? == .bind) {
+            const middle = try self.newReg();
             _ = try self.push(.{ .match_slice = .{
-                .dst = self.layout.dead,
+                .dst = middle,
                 .src = reg,
                 .front = @intCast(prefix.items.len),
                 .back = @intCast(suffix.items.len),
             } }, region);
-            _ = try self.push(.{ .match_bind = .{ .slot = special.?.bind.slot, .src = self.layout.dead } }, region);
+            _ = try self.push(.{ .match_bind = .{ .slot = special.?.bind.slot, .src = middle } }, region);
         }
     }
 
@@ -3949,15 +3953,16 @@ const PatternScope = struct {
             },
             .bind, .placeholder, .sub => {
                 const constant = try self.makeConstantU16(Elem.numberFloat(0), region);
+                const negated = try self.newReg();
                 _ = try self.push(.{ .match_merge_num = .{
-                    .dst = self.layout.dead,
+                    .dst = negated,
                     .src = reg,
                     .constant = constant,
                     .negate = count % 2 == 1,
                 } }, region);
                 switch (part) {
-                    .bind, .placeholder => try self.emitLeftoverPart(part, self.layout.dead, region),
-                    .sub => |set_id| try self.writeSubPattern(set_id, self.layout.dead, .parent, .bind, region),
+                    .bind, .placeholder => try self.emitLeftoverPart(part, negated, region),
+                    .sub => |set_id| try self.writeSubPattern(set_id, negated, .parent, .bind, region),
                     else => unreachable,
                 }
             },

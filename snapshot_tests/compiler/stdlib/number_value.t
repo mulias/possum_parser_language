@@ -136,7 +136,7 @@
   0000    | SetInputMark
   0001    | GetLocal l0
   0003    | JumpIfFailure 3 -> 26
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   0010    | MatchScrutinee r0
   0012    | MatchType r0 num_or_codepoint
   0015    | MatchBound r0 lo 0
@@ -155,7 +155,7 @@
   0000    | SetInputMark
   0001    | GetLocal l0
   0003    | JumpIfFailure 3 -> 26
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   0010    | MatchScrutinee r0
   0012    | MatchType r0 num_or_codepoint
   0015    | MatchBound r0 lo s1
@@ -175,7 +175,7 @@
   0000    | SetInputMark
   0001    | GetLocal l0
   0003    | JumpIfFailure 3 -> 26
-  0006    | MatchWindowEnter 2 fail->24
+  0006    | MatchWindowEnter 1 fail->24
   0010    | MatchScrutinee r0
   0012    | MatchType r0 num_or_codepoint
   0015    | MatchBound r0 hi s1
@@ -229,7 +229,7 @@
   0004    | SetInputMark
   0005    | GetLocalMove l0
   0007    | JumpIfFailure 7 -> 44
-  0010    | MatchWindowEnter 4 fail->42
+  0010    | MatchWindowEnter 3 fail->42
   0014    | MatchScrutinee r0
   0016    | MatchType r0 array
   0019    | MatchCount r0 >=1
@@ -243,7 +243,7 @@
   0044    | ConditionalThen 44 -> 118
   0047    | GetLocal l3
   0049    | JumpIfFailure 49 -> 78
-  0052    | MatchWindowEnter 2 fail->76
+  0052    | MatchWindowEnter 1 fail->76
   0056    | MatchScrutinee r0
   0058    | MatchType r0 num_or_codepoint
   0061    | MatchBound r0 lo 0
@@ -314,7 +314,7 @@
   0004    | SetInputMark
   0005    | GetLocalMove l0
   0007    | JumpIfFailure 7 -> 44
-  0010    | MatchWindowEnter 4 fail->42
+  0010    | MatchWindowEnter 3 fail->42
   0014    | MatchScrutinee r0
   0016    | MatchType r0 array
   0019    | MatchCount r0 >=1
@@ -328,7 +328,7 @@
   0044    | ConditionalThen 44 -> 118
   0047    | GetLocal l3
   0049    | JumpIfFailure 49 -> 78
-  0052    | MatchWindowEnter 2 fail->76
+  0052    | MatchWindowEnter 1 fail->76
   0056    | MatchScrutinee r0
   0058    | MatchType r0 num_or_codepoint
   0061    | MatchBound r0 lo 0
@@ -399,7 +399,7 @@
   0005    | SetInputMark
   0006    | GetLocalMove l0
   0008    | JumpIfFailure 8 -> 45
-  0011    | MatchWindowEnter 4 fail->43
+  0011    | MatchWindowEnter 3 fail->43
   0015    | MatchScrutinee r0
   0017    | MatchType r0 array
   0020    | MatchCount r0 >=1
@@ -413,7 +413,7 @@
   0045    | ConditionalThen 45 -> 119
   0048    | GetLocal l3
   0050    | JumpIfFailure 50 -> 79
-  0053    | MatchWindowEnter 2 fail->77
+  0053    | MatchWindowEnter 1 fail->77
   0057    | MatchScrutinee r0
   0059    | MatchType r0 num_or_codepoint
   0062    | MatchBound r0 lo 0
@@ -450,11 +450,11 @@
   0000    | PushVar L
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 29
-  0007    | MatchWindowEnter 4 fail->27
+  0007    | MatchWindowEnter 3 fail->27
   0011    | MatchScrutinee r0
   0013    | MatchType r0 array
-  0016    | MatchRepeatInit r0 /1 n=r2 base=r3
-  0021    | MatchBind l1 r2
+  0016    | MatchRepeatInit r0 /1 n=r1 base=r2
+  0021    | MatchBind l1 r1
   0024    | Jump 24 -> 28
   0027    | MatchFail
   0028    | MatchWindowExit

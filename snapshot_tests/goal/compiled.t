@@ -19,7 +19,7 @@ tail swaps the scrutinee for the failure const.
   ========================================
   0006    | CallFunctionConstant 0: @main
   0008    | JumpIfFailure 8 -> 55
-  0011    | MatchWindowEnter 5 fail->53
+  0011    | MatchWindowEnter 4 fail->53
   0015    | MatchScrutinee r0
   0017    | MatchType r0 array
   0020    | MatchCount r0 ==3
