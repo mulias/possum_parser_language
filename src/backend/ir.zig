@@ -299,6 +299,12 @@ pub const Ir = struct {
         target.* = self.nextIndex();
     }
 
+    // Set the width of the MatchWindowEnter at `index`, known only once
+    // every step in the window has taken its registers.
+    pub fn patchWindowWidth(self: *Ir, index: Index, width: u8) void {
+        self.instructions.items[index].operand.w_enter.width = width;
+    }
+
     pub fn lastByteRegion(self: *Ir) Region {
         const insn = self.instructions.getLast();
         return switch (insn.operand) {
