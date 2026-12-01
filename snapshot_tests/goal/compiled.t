@@ -18,27 +18,27 @@ tail swaps the scrutinee for the failure const.
   json -> [A, 2, B] $ [B, A]
   ========================================
   0006    | CallFunctionConstant 0: @main
-  0008    | JumpIfFailure 8 -> 55
-  0011    | MatchWindowEnter 4 fail->53
+  0008    | JumpIfFailure 8 -> 61
+  0011    | MatchWindowEnter 4 fail->59
   0015    | MatchScrutinee r0
-  0017    | MatchType r0 array
-  0020    | MatchCount r0 ==3
-  0024    | MatchElem r1 r0[0]
-  0029    | MatchBind l0 r1
-  0032    | MatchElem r2 r0[1]
-  0037    | MatchCmp r2 == 2
-  0042    | MatchElem r3 r0[2]
-  0047    | MatchBind l1 r3
-  0050    | Jump 50 -> 54
-  0053    | MatchFail
-  0054    | MatchWindowExit
-  0055    | TakeRight 55 -> 68
-  0058    | GetConstantMutable 2: [_, _]
-  0060    | GetLocalMove l1
-  0062    | InsertAtIndex 0
-  0064    | GetLocalMove l0
-  0066    | InsertAtIndex 1
-  0068    | End
+  0017    | MatchType r0 array fail->59
+  0022    | MatchCount r0 ==3 fail->59
+  0028    | MatchElem r1 r0[0]
+  0033    | MatchBind l0 r1
+  0036    | MatchElem r2 r0[1]
+  0041    | MatchCmp r2 == 2 fail->59
+  0048    | MatchElem r3 r0[2]
+  0053    | MatchBind l1 r3
+  0056    | Jump 56 -> 60
+  0059    | MatchFail
+  0060    | MatchWindowExit
+  0061    | TakeRight 61 -> 74
+  0064    | GetConstantMutable 2: [_, _]
+  0066    | GetLocalMove l1
+  0068    | InsertAtIndex 0
+  0070    | GetLocalMove l0
+  0072    | InsertAtIndex 1
+  0074    | End
 
 Behavior parity across the shapes: steps, plan-lowered composites, alt
 commits, repeats, and the stdlib parsers.

@@ -816,6 +816,7 @@ pub const VM = struct {
             .MatchType => {
                 const slot = self.readByte();
                 const class: MatchTypeClass = @enumFromInt(self.readByte());
+                const fail_ip = self.readFailTarget();
                 const value = self.getScratch(slot);
                 const matches = switch (class) {
                     .array => value.isDynType(.Array),
@@ -823,12 +824,13 @@ pub const VM = struct {
                     .string => value.isType(.String) or value.isType(.InputSubstring) or value.isDynType(.String),
                     .range_value => value.isRangeValue(self.*),
                 };
-                if (!matches) self.cur_frame.ip = self.current_window_fail;
+                if (!matches) self.cur_frame.ip = fail_ip;
             },
             .MatchCount => {
                 const slot = self.readByte();
                 const n = self.readByte();
                 const mode: MatchCountMode = @enumFromInt(self.readByte());
+                const fail_ip = self.readFailTarget();
                 const value = self.getScratch(slot);
                 const count: ?usize = if (value.isDynType(.Array))
                     value.asDyn().asArray().elems.items.len
@@ -842,7 +844,7 @@ pub const VM = struct {
                     .equal => c == n,
                     .at_least => c >= n,
                 } else false;
-                if (!ok) self.cur_frame.ip = self.current_window_fail;
+                if (!ok) self.cur_frame.ip = fail_ip;
             },
             .MatchElem => {
                 const dst = self.readByte();
@@ -861,18 +863,19 @@ pub const VM = struct {
                 const len: f64 = @floatFromInt(self.readByte());
                 const count_dst = self.readByte();
                 const base = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const value = self.getScratch(src);
                 const container_len: usize = if (value.isDynType(.Array))
                     value.asDyn().asArray().elems.items.len
                 else if (value.isDynType(.Object))
                     value.asDyn().asObject().members.count()
                 else {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 };
                 const chunk_len: usize = @intFromFloat(len);
                 if (container_len % chunk_len != 0) {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 }
                 self.storeScratchUsize(count_dst, container_len / chunk_len);
@@ -928,6 +931,7 @@ pub const VM = struct {
                 const slot = self.readByte();
                 const from: MatchEnd = @enumFromInt(self.readByte());
                 const constant_idx = self.readShort();
+                const fail_ip = self.readFailTarget();
                 const value = self.getScratch(slot);
                 const literal = self.strings.get(self.getConstant(constant_idx).asString());
                 const bytes = (try value.stringBytes(self)).?;
@@ -936,7 +940,7 @@ pub const VM = struct {
                     .back => bytes[bytes.len -| literal.len..],
                 };
                 if (bytes.len < literal.len or !std.mem.eql(u8, end, literal)) {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                 }
             },
             .MatchSpanInit => {
@@ -957,12 +961,13 @@ pub const VM = struct {
                 const opp = self.readByte();
                 const back = @as(MatchEnd, @enumFromInt(self.readByte())) == .back;
                 const constant_idx = self.readShort();
+                const fail_ip = self.readFailTarget();
                 const literal = self.strings.get(self.getConstant(constant_idx).asString());
                 const bytes = (try self.getScratch(src).stringBytes(self)).?;
                 const cur = self.getScratchUsize(cursor);
                 const opp_v = self.getScratchUsize(opp);
                 const new_cursor = matchStrChomp(bytes, cur, opp_v, back, literal) orelse {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 };
                 self.storeScratchUsize(cursor, new_cursor);
@@ -972,6 +977,7 @@ pub const VM = struct {
                 const cursor = self.readByte();
                 const opp = self.readByte();
                 const back = @as(MatchEnd, @enumFromInt(self.readByte())) == .back;
+                const fail_ip = self.readFailTarget();
                 const evaluated = self.pop();
                 const span = self.getScratch(src);
                 if (span.isDynType(.Array)) {
@@ -989,7 +995,7 @@ pub const VM = struct {
                         self.storeScratchUsize(cursor, nc);
                     }
                     self.reclaimElem(evaluated);
-                    if (new_cursor == null) self.cur_frame.ip = self.current_window_fail;
+                    if (new_cursor == null) self.cur_frame.ip = fail_ip;
                     return;
                 }
                 const str_elem = try evaluated.toString(self);
@@ -1008,7 +1014,7 @@ pub const VM = struct {
                 }
                 if (rooted) self.dropTempDyn();
                 self.reclaimElem(evaluated);
-                if (new_cursor == null) self.cur_frame.ip = self.current_window_fail;
+                if (new_cursor == null) self.cur_frame.ip = fail_ip;
             },
             .MatchStrChar => {
                 const dst = self.readByte();
@@ -1016,11 +1022,12 @@ pub const VM = struct {
                 const cursor = self.readByte();
                 const opp = self.readByte();
                 const back = @as(MatchEnd, @enumFromInt(self.readByte())) == .back;
+                const fail_ip = self.readFailTarget();
                 const bytes = (try self.getScratch(src).stringBytes(self)).?;
                 const cur = self.getScratchUsize(cursor);
                 const opp_v = self.getScratchUsize(opp);
                 const span = matchStrChar(bytes, cur, opp_v, back) orelse {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 };
                 var buf: [4]u8 = undefined;
@@ -1054,18 +1061,19 @@ pub const VM = struct {
                 const opp = self.readByte();
                 const back = @as(MatchEnd, @enumFromInt(self.readByte())) == .back;
                 const len = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const src_elems = self.getScratch(src).asDyn().asArray().elems.items;
                 const cur = self.getScratchUsize(cursor);
                 const opp_v = self.getScratchUsize(opp);
                 const start: usize = if (back) blk: {
                     if (cur < opp_v + len) {
-                        self.cur_frame.ip = self.current_window_fail;
+                        self.cur_frame.ip = fail_ip;
                         return;
                     }
                     break :blk cur - len;
                 } else blk: {
                     if (cur + len > opp_v) {
-                        self.cur_frame.ip = self.current_window_fail;
+                        self.cur_frame.ip = fail_ip;
                         return;
                     }
                     break :blk cur;
@@ -1078,18 +1086,20 @@ pub const VM = struct {
                 const reg = self.readByte();
                 const kind = self.readByte();
                 const arg = self.readShort();
+                const fail_ip = self.readFailTarget();
                 const value = self.getScratch(reg);
                 const other = switch (@as(MatchCmpKind, @enumFromInt(kind))) {
                     .constant => self.getConstant(arg),
                     .slot => try self.getBoundLocal(arg),
                     .reg => self.getScratch(@intCast(arg)),
                 };
-                if (!value.isEql(other, self.*)) self.cur_frame.ip = self.current_window_fail;
+                if (!value.isEql(other, self.*)) self.cur_frame.ip = fail_ip;
             },
             .MatchCast => {
                 const dst = self.readByte();
                 const src = self.readByte();
                 const ty: MatchCastKind = @enumFromInt(self.readByte());
+                const fail_ip = self.readFailTarget();
                 const bytes = (try self.getScratch(src).stringBytes(self)).?;
                 const cast: ?Elem = switch (ty) {
                     .number => if (bytes.len == 0 or !parsing.isValidNumberString(bytes))
@@ -1109,13 +1119,14 @@ pub const VM = struct {
                 if (cast) |elem| {
                     self.storeScratch(dst, elem);
                 } else {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                 }
             },
             .MatchKey => {
                 const dst = self.readByte();
                 const src = self.readByte();
                 const constant_idx = self.readShort();
+                const fail_ip = self.readFailTarget();
                 const sid = self.getConstant(constant_idx).asString();
                 const container = self.getScratch(src);
                 if (container.isDynType(.Object)) {
@@ -1124,7 +1135,7 @@ pub const VM = struct {
                         return;
                     }
                 }
-                self.cur_frame.ip = self.current_window_fail;
+                self.cur_frame.ip = fail_ip;
             },
             .MatchClaimAdd => {
                 const claim = self.readByte();
@@ -1142,6 +1153,7 @@ pub const VM = struct {
                 const src = self.readByte();
                 const cursor = self.readByte();
                 const claim = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const object = self.getScratch(src).asDyn().asObject();
                 const member_keys = object.members.keys();
                 const member_values = object.members.values();
@@ -1155,7 +1167,7 @@ pub const VM = struct {
                     self.storeScratchUsize(cursor, idx + 1);
                     break;
                 } else {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                 }
             },
             .MatchClaimKey => {
@@ -1163,6 +1175,7 @@ pub const VM = struct {
                 const val_dst = self.readByte();
                 const src = self.readByte();
                 const claim = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const key = self.pop();
                 var rooted = false;
                 if (key.isType(.Dyn)) {
@@ -1181,7 +1194,7 @@ pub const VM = struct {
                 if (rooted) self.dropTempDyn();
                 self.reclaimElem(key);
                 if (claimed or member == null) {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 }
                 self.storeScratchDerived(key_dst, Elem.string(sid));
@@ -1198,10 +1211,11 @@ pub const VM = struct {
                 // Partial claims need no rollback because re-entry reseeds the array.
                 const claim = self.readByte();
                 const src = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const part = self.pop();
                 if (!part.isDynType(.Object)) {
                     part.release();
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 }
                 // Root the popped part: the claim-array appends below may
@@ -1218,7 +1232,7 @@ pub const VM = struct {
                     if (claimed or member == null or !member.?.isEql(entry.value_ptr.*, self.*)) {
                         self.dropTempDyn();
                         part.release();
-                        self.cur_frame.ip = self.current_window_fail;
+                        self.cur_frame.ip = fail_ip;
                         return;
                     }
                     const key_elem = Elem.string(sid);
@@ -1233,14 +1247,15 @@ pub const VM = struct {
                 const pair_len: usize = self.readByte();
                 const seed: usize = self.readByte();
                 const count_dst = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const value = self.getScratch(src);
                 if (!value.isDynType(.Object)) {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 }
                 const members = value.asDyn().asObject().members.count();
                 if (members < seed or pair_len == 0 or (members - seed) % pair_len != 0) {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 }
                 const count = (members - seed) / pair_len;
@@ -1250,12 +1265,13 @@ pub const VM = struct {
                 const dst = self.readByte();
                 const pair_len: usize = self.readByte();
                 const claim = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const count_elem = self.pop();
                 const count_float = numberFloatOf(count_elem, self.strings) orelse
                     return self.runtimeError("Repeat count must be a number", .{});
                 self.reclaimElem(count_elem);
                 const count = repeatCountOf(count_float) orelse {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 };
                 const base = self.getScratch(claim).asDyn().asArray().elems.items.len;
@@ -1285,8 +1301,9 @@ pub const VM = struct {
                 const src = self.readByte();
                 const constant_idx = self.readShort();
                 const negate = self.readByte() != 0;
+                const fail_ip = self.readFailTarget();
                 const src_float = numberFloatOf(self.getScratch(src), self.strings) orelse {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 };
                 const sum = self.getConstant(constant_idx).asFloat();
@@ -1296,6 +1313,7 @@ pub const VM = struct {
             .MatchSubtractEval => {
                 const dst = self.readByte();
                 const src = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const part = self.pop();
                 const src_value = self.getScratch(src);
                 if (numberFloatOf(src_value, self.strings)) |src_float| {
@@ -1304,17 +1322,18 @@ pub const VM = struct {
                         part.release();
                     } else {
                         part.release();
-                        self.cur_frame.ip = self.current_window_fail;
+                        self.cur_frame.ip = fail_ip;
                     }
                 } else {
                     part.release();
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                 }
             },
             .MatchMergeEval => {
                 const dst = self.readByte();
                 const src = self.readByte();
                 const back = @as(MatchEnd, @enumFromInt(self.readByte())) == .back;
+                const fail_ip = self.readFailTarget();
                 const part = self.pop();
                 const value = self.getScratch(src);
                 const residual = self.mergeResidual(value, part, back) catch |err| {
@@ -1325,12 +1344,13 @@ pub const VM = struct {
                 if (residual) |r| {
                     self.storeScratch(dst, r);
                 } else {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                 }
             },
             .MatchDivideEval => {
                 const dst = self.readByte();
                 const src = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const factor = self.pop();
                 const src_value = self.getScratch(src);
                 if (numberFloatOf(src_value, self.strings)) |src_float| {
@@ -1339,36 +1359,38 @@ pub const VM = struct {
                         if (factor_float != 0 and @rem(src_float, factor_float) == 0) {
                             self.storeScratch(dst, Elem.numberFloat(src_float / factor_float));
                         } else {
-                            self.cur_frame.ip = self.current_window_fail;
+                            self.cur_frame.ip = fail_ip;
                         }
                     } else {
                         factor.release();
-                        self.cur_frame.ip = self.current_window_fail;
+                        self.cur_frame.ip = fail_ip;
                     }
                 } else {
                     factor.release();
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                 }
             },
             .MatchMergeBool => {
                 const dst = self.readByte();
                 const src = self.readByte();
                 const constant_idx = self.readShort();
+                const fail_ip = self.readFailTarget();
                 const value = self.getScratch(src);
                 const value_true = value.isConst(.True);
                 if (!value_true and !value.isConst(.False)) {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 }
                 const static_true = self.getConstant(constant_idx).isConst(.True);
                 if (static_true and !value_true) {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 }
                 self.storeScratch(dst, Elem.boolean(value_true and !static_true));
             },
             .MatchEval => {
                 const register = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const evaluated = self.pop();
                 var rooted = false;
                 if (evaluated.isType(.Dyn)) {
@@ -1379,7 +1401,7 @@ pub const VM = struct {
                 const matched = value.isEql(evaluated, self.*);
                 if (rooted) self.dropTempDyn();
                 self.reclaimElem(evaluated);
-                if (!matched) self.cur_frame.ip = self.current_window_fail;
+                if (!matched) self.cur_frame.ip = fail_ip;
             },
             .MatchBind => {
                 const local = self.readByte();
@@ -1395,6 +1417,7 @@ pub const VM = struct {
                 const side: MatchBoundSide = @enumFromInt(self.readByte());
                 const kind: RangeLimitKind = @enumFromInt(self.readByte());
                 const arg = self.readShort();
+                const fail_ip = self.readFailTarget();
                 const limit = switch (kind) {
                     .const_elem => self.getConstant(arg),
                     .read => try self.getBoundLocal(arg),
@@ -1402,11 +1425,12 @@ pub const VM = struct {
                 };
                 const value = self.getScratch(reg);
                 const matched = try self.compareRangeBound(limit, value, side);
-                if (!matched) self.cur_frame.ip = self.current_window_fail;
+                if (!matched) self.cur_frame.ip = fail_ip;
             },
             .MatchRangeBound => {
                 const slot = self.readByte();
                 const side: MatchBoundSide = @enumFromInt(self.readByte());
+                const fail_ip = self.readFailTarget();
                 const evaluated = self.pop();
                 var rooted = false;
                 if (evaluated.isType(.Dyn)) {
@@ -1417,11 +1441,12 @@ pub const VM = struct {
                 const matched = try self.compareRangeBound(evaluated, value, side);
                 if (rooted) self.dropTempDyn();
                 self.reclaimElem(evaluated);
-                if (!matched) self.cur_frame.ip = self.current_window_fail;
+                if (!matched) self.cur_frame.ip = fail_ip;
             },
             .MatchRepeatValue => {
                 const src = self.readByte();
                 const count_dst = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const pattern_value = self.pop();
                 var rooted = false;
                 if (pattern_value.isType(.Dyn)) {
@@ -1435,18 +1460,19 @@ pub const VM = struct {
                 if (derived) |count| {
                     self.storeScratch(count_dst, Elem.numberFloat(count));
                 } else {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                 }
             },
             .MatchRepeatChunk => {
                 const src = self.readByte();
                 const chunk_dst = self.readByte();
+                const fail_ip = self.readFailTarget();
                 const count_elem = self.pop();
                 const count_float = numberFloatOf(count_elem, self.strings) orelse
                     return self.runtimeError("Repeat count must be a number", .{});
                 self.reclaimElem(count_elem);
                 const count = repeatCountOf(count_float) orelse {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 };
                 const value = self.getScratch(src);
@@ -1454,19 +1480,19 @@ pub const VM = struct {
                     const chunk_len = if (count == 0) 0 else bytes.len / count;
                     if (count == 0) {
                         if (bytes.len != 0) {
-                            self.cur_frame.ip = self.current_window_fail;
+                            self.cur_frame.ip = fail_ip;
                             return;
                         }
                     } else {
                         if (bytes.len % count != 0) {
-                            self.cur_frame.ip = self.current_window_fail;
+                            self.cur_frame.ip = fail_ip;
                             return;
                         }
                         var i: usize = 1;
                         while (i < count) : (i += 1) {
                             const start = i * chunk_len;
                             if (!std.mem.eql(u8, bytes[0..chunk_len], bytes[start .. start + chunk_len])) {
-                                self.cur_frame.ip = self.current_window_fail;
+                                self.cur_frame.ip = fail_ip;
                                 return;
                             }
                         }
@@ -1477,12 +1503,12 @@ pub const VM = struct {
                     const chunk_len = if (count == 0) 0 else elems.len / count;
                     if (count == 0) {
                         if (elems.len != 0) {
-                            self.cur_frame.ip = self.current_window_fail;
+                            self.cur_frame.ip = fail_ip;
                             return;
                         }
                     } else {
                         if (elems.len % count != 0) {
-                            self.cur_frame.ip = self.current_window_fail;
+                            self.cur_frame.ip = fail_ip;
                             return;
                         }
                         var i: usize = 1;
@@ -1490,7 +1516,7 @@ pub const VM = struct {
                             const start = i * chunk_len;
                             for (0..chunk_len) |j| {
                                 if (!elems[start + j].isEql(elems[j], self.*)) {
-                                    self.cur_frame.ip = self.current_window_fail;
+                                    self.cur_frame.ip = fail_ip;
                                     return;
                                 }
                             }
@@ -1500,12 +1526,12 @@ pub const VM = struct {
                     break :blk array.dyn.elem();
                 } else if (numberFloatOf(value, self.strings)) |value_float| blk: {
                     if (count == 0) {
-                        self.cur_frame.ip = self.current_window_fail;
+                        self.cur_frame.ip = fail_ip;
                         return;
                     }
                     break :blk Elem.numberFloat(value_float / count_float);
                 } else {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                     return;
                 };
                 self.storeScratch(chunk_dst, chunk_elem);
@@ -1517,6 +1543,7 @@ pub const VM = struct {
                 const lower_arg = self.readShort();
                 const upper_kind: RangeLimitKind = @enumFromInt(self.readByte());
                 const upper_arg = self.readShort();
+                const fail_ip = self.readFailTarget();
                 const value = self.getScratch(src);
                 const scanned: ?usize = blk: {
                     const bytes = (try value.stringBytes(self)) orelse break :blk null;
@@ -1538,7 +1565,7 @@ pub const VM = struct {
                 if (scanned) |count| {
                     self.storeScratchUsize(dst, count);
                 } else {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                 }
             },
             .MatchRepeatRangeDivide => {
@@ -1550,6 +1577,7 @@ pub const VM = struct {
                 const lower_arg = self.readShort();
                 const upper_kind: RangeLimitKind = @enumFromInt(self.readByte());
                 const upper_arg = self.readShort();
+                const fail_ip = self.readFailTarget();
                 const value = self.getScratch(src);
                 const solved: ?f64 = blk: {
                     const t_float = numberFloatOf(value, self.strings) orelse break :blk null;
@@ -1575,7 +1603,7 @@ pub const VM = struct {
                 if (solved) |n| {
                     self.storeScratch(dst, Elem.numberFloat(n));
                 } else {
-                    self.cur_frame.ip = self.current_window_fail;
+                    self.cur_frame.ip = fail_ip;
                 }
             },
             .MatchFail => {
@@ -1610,7 +1638,7 @@ pub const VM = struct {
                 self.current_window_fail = self.window_fails.pop().?;
             },
             .MatchRefail => {
-                self.cur_frame.ip = self.current_window_fail;
+                self.cur_frame.ip = self.readFailTarget();
             },
             .GetConstant, .GetConstant2, .GetConstant3 => {
                 const idx = self.readIndex(opCode);
@@ -2667,6 +2695,13 @@ pub const VM = struct {
         self.cur_frame.ip += 2;
         const items = self.cur_code;
         return (@as(u16, @intCast(items[self.cur_frame.ip - 2])) << 8) | items[self.cur_frame.ip - 1];
+    }
+
+    fn readFailTarget(self: *VM) usize {
+        const offset = self.readShort();
+        const fail_ip = self.cur_frame.ip + offset;
+        std.debug.assert(fail_ip == self.current_window_fail);
+        return fail_ip;
     }
 
     fn readMedium(self: *VM) u24 {

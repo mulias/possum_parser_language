@@ -62,66 +62,66 @@
   0004    | PushVar Node
   0006    | SetInputMark
   0007    | CallFunctionLocal l1
-  0009    | JumpIfFailure 9 -> 46
-  0012    | MatchWindowEnter 3 fail->44
+  0009    | JumpIfFailure 9 -> 52
+  0012    | MatchWindowEnter 3 fail->50
   0016    | MatchScrutinee r0
-  0018    | MatchType r0 object
-  0021    | MatchCount r0 >=1
-  0025    | MatchKey r1 r0["power"]
-  0030    | MatchBind l5 r1
-  0033    | MatchObjectRest r2 r0 \ ["power"]
-  0038    | MatchBind l6 r2
-  0041    | Jump 41 -> 45
-  0044    | MatchFail
-  0045    | MatchWindowExit
-  0046    | ConditionalThen 46 -> 119
-  0049    | GetConstant 0: _with_precedence_start
-  0051    | GetLocal l0
-  0053    | GetLocal l1
-  0055    | GetLocal l2
-  0057    | GetLocal l3
-  0059    | GetLocalMove l5
-  0061    | CallFunction 5
-  0063    | JumpIfFailure 63 -> 68
-  0066    | BindLocal l7
-  0068    | TakeRight 68 -> 116
-  0071    | GetConstant 3: _with_precedence_rest
-  0073    | GetLocalMove l0
-  0075    | GetLocalMove l1
-  0077    | GetLocalMove l2
-  0079    | GetLocalMove l3
-  0081    | GetLocalMove l4
-  0083    | PushEmptyObject
-  0084    | JumpIfFailure 84 -> 90
-  0087    | GetLocal l6
-  0089    | Merge
-  0090    | JumpIfFailure 90 -> 114
-  0093    | GetConstantMutable 4: {_0_}
-  0095    | PushString "prefixed"
-  0097    | GetLocal l7
-  0099    | InsertKeyVal 0
-  0101    | JumpIfFailure 101 -> 113
-  0104    | GetConstant 5: _MergePos
-  0106    | GetLocalMove l6
-  0108    | GetLocalMove l7
-  0110    | CallFunction 2
-  0112    | Merge
-  0113    | Merge
-  0114    | CallTailFunction 6
-  0116    | Jump 116 -> 145
-  0119    | CallFunctionLocal l0
-  0121    | JumpIfFailure 121 -> 126
-  0124    | BindLocal l7
-  0126    | TakeRight 126 -> 145
-  0129    | GetConstant 3: _with_precedence_rest
-  0131    | GetLocalMove l0
-  0133    | GetLocalMove l1
-  0135    | GetLocalMove l2
-  0137    | GetLocalMove l3
-  0139    | GetLocalMove l4
-  0141    | GetLocalMove l7
-  0143    | CallTailFunction 6
-  0145    | End
+  0018    | MatchType r0 object fail->50
+  0023    | MatchCount r0 >=1 fail->50
+  0029    | MatchKey r1 r0["power"] fail->50
+  0036    | MatchBind l5 r1
+  0039    | MatchObjectRest r2 r0 \ ["power"]
+  0044    | MatchBind l6 r2
+  0047    | Jump 47 -> 51
+  0050    | MatchFail
+  0051    | MatchWindowExit
+  0052    | ConditionalThen 52 -> 125
+  0055    | GetConstant 0: _with_precedence_start
+  0057    | GetLocal l0
+  0059    | GetLocal l1
+  0061    | GetLocal l2
+  0063    | GetLocal l3
+  0065    | GetLocalMove l5
+  0067    | CallFunction 5
+  0069    | JumpIfFailure 69 -> 74
+  0072    | BindLocal l7
+  0074    | TakeRight 74 -> 122
+  0077    | GetConstant 3: _with_precedence_rest
+  0079    | GetLocalMove l0
+  0081    | GetLocalMove l1
+  0083    | GetLocalMove l2
+  0085    | GetLocalMove l3
+  0087    | GetLocalMove l4
+  0089    | PushEmptyObject
+  0090    | JumpIfFailure 90 -> 96
+  0093    | GetLocal l6
+  0095    | Merge
+  0096    | JumpIfFailure 96 -> 120
+  0099    | GetConstantMutable 4: {_0_}
+  0101    | PushString "prefixed"
+  0103    | GetLocal l7
+  0105    | InsertKeyVal 0
+  0107    | JumpIfFailure 107 -> 119
+  0110    | GetConstant 5: _MergePos
+  0112    | GetLocalMove l6
+  0114    | GetLocalMove l7
+  0116    | CallFunction 2
+  0118    | Merge
+  0119    | Merge
+  0120    | CallTailFunction 6
+  0122    | Jump 122 -> 151
+  0125    | CallFunctionLocal l0
+  0127    | JumpIfFailure 127 -> 132
+  0130    | BindLocal l7
+  0132    | TakeRight 132 -> 151
+  0135    | GetConstant 3: _with_precedence_rest
+  0137    | GetLocalMove l0
+  0139    | GetLocalMove l1
+  0141    | GetLocalMove l2
+  0143    | GetLocalMove l3
+  0145    | GetLocalMove l4
+  0147    | GetLocalMove l7
+  0149    | CallTailFunction 6
+  0151    | End
   ========================================
   
   ========1:_with_precedence_rest=========
@@ -155,118 +155,118 @@
   0008    | PushVar RightNode
   0010    | SetInputMark
   0011    | CallFunctionLocal l3
-  0013    | JumpIfFailure 13 -> 50
-  0016    | MatchWindowEnter 3 fail->48
+  0013    | JumpIfFailure 13 -> 56
+  0016    | MatchWindowEnter 3 fail->54
   0020    | MatchScrutinee r0
-  0022    | MatchType r0 object
-  0025    | MatchCount r0 >=1
-  0029    | MatchKey r1 r0["power"]
-  0034    | MatchBind l6 r1
-  0037    | MatchObjectRest r2 r0 \ ["power"]
-  0042    | MatchBind l7 r2
-  0045    | Jump 45 -> 49
-  0048    | MatchFail
-  0049    | MatchWindowExit
-  0050    | TakeRight 50 -> 65
-  0053    | GetConstant 7: const
-  0055    | GetConstant 8: Is.LessThan
-  0057    | GetLocal l4
-  0059    | GetLocal l6
-  0061    | CallFunction 2
-  0063    | CallFunction 1
-  0065    | ConditionalThen 65 -> 116
-  0068    | GetConstant 3: _with_precedence_rest
-  0070    | GetLocalMove l0
-  0072    | GetLocalMove l1
-  0074    | GetLocalMove l2
-  0076    | GetLocalMove l3
-  0078    | GetLocalMove l4
-  0080    | PushEmptyObject
-  0081    | JumpIfFailure 81 -> 87
-  0084    | GetLocal l7
-  0086    | Merge
-  0087    | JumpIfFailure 87 -> 111
-  0090    | GetConstantMutable 9: {_0_}
-  0092    | PushString "postfixed"
-  0094    | GetLocal l5
-  0096    | InsertKeyVal 0
-  0098    | JumpIfFailure 98 -> 110
-  0101    | GetConstant 5: _MergePos
-  0103    | GetLocalMove l5
-  0105    | GetLocalMove l7
-  0107    | CallFunction 2
-  0109    | Merge
-  0110    | Merge
-  0111    | CallTailFunction 6
-  0113    | Jump 113 -> 276
-  0116    | SetInputMark
-  0117    | CallFunctionLocal l2
-  0119    | JumpIfFailure 119 -> 176
-  0122    | MatchWindowEnter 5 fail->174
-  0126    | MatchScrutinee r0
-  0128    | MatchType r0 object
-  0131    | MatchCount r0 >=1
-  0135    | MatchKey r1 r0["power"]
-  0140    | MatchType r1 array
-  0143    | MatchCount r1 ==2
-  0147    | MatchElem r2 r1[0]
-  0152    | MatchBind l6 r2
-  0155    | MatchElem r3 r1[1]
-  0160    | MatchBind l8 r3
-  0163    | MatchObjectRest r4 r0 \ ["power"]
-  0168    | MatchBind l9 r4
-  0171    | Jump 171 -> 175
-  0174    | MatchFail
-  0175    | MatchWindowExit
-  0176    | TakeRight 176 -> 191
-  0179    | GetConstant 7: const
-  0181    | GetConstant 8: Is.LessThan
-  0183    | GetLocal l4
-  0185    | GetLocalMove l6
-  0187    | CallFunction 2
-  0189    | CallFunction 1
-  0191    | ConditionalThen 191 -> 270
-  0194    | GetConstant 0: _with_precedence_start
-  0196    | GetLocal l0
-  0198    | GetLocal l1
-  0200    | GetLocal l2
-  0202    | GetLocal l3
-  0204    | GetLocalMove l8
-  0206    | CallFunction 5
-  0208    | JumpIfFailure 208 -> 213
-  0211    | BindLocal l10
-  0213    | TakeRight 213 -> 267
-  0216    | GetConstant 3: _with_precedence_rest
-  0218    | GetLocalMove l0
-  0220    | GetLocalMove l1
-  0222    | GetLocalMove l2
-  0224    | GetLocalMove l3
-  0226    | GetLocalMove l4
-  0228    | PushEmptyObject
-  0229    | JumpIfFailure 229 -> 235
-  0232    | GetLocalMove l9
-  0234    | Merge
-  0235    | JumpIfFailure 235 -> 265
-  0238    | GetConstantMutable 11: {_0_, _1_}
-  0240    | PushString "left"
-  0242    | GetLocal l5
-  0244    | InsertKeyVal 0
-  0246    | PushString "right"
-  0248    | GetLocal l10
-  0250    | InsertKeyVal 1
-  0252    | JumpIfFailure 252 -> 264
-  0255    | GetConstant 5: _MergePos
-  0257    | GetLocalMove l5
-  0259    | GetLocalMove l10
-  0261    | CallFunction 2
-  0263    | Merge
-  0264    | Merge
-  0265    | CallTailFunction 6
-  0267    | Jump 267 -> 276
-  0270    | GetConstant 7: const
-  0272    | GetLocalMove l5
-  0274    | CallTailFunction 1
-  0276    | End
+  0022    | MatchType r0 object fail->54
+  0027    | MatchCount r0 >=1 fail->54
+  0033    | MatchKey r1 r0["power"] fail->54
+  0040    | MatchBind l6 r1
+  0043    | MatchObjectRest r2 r0 \ ["power"]
+  0048    | MatchBind l7 r2
+  0051    | Jump 51 -> 55
+  0054    | MatchFail
+  0055    | MatchWindowExit
+  0056    | TakeRight 56 -> 71
+  0059    | GetConstant 7: const
+  0061    | GetConstant 8: Is.LessThan
+  0063    | GetLocal l4
+  0065    | GetLocal l6
+  0067    | CallFunction 2
+  0069    | CallFunction 1
+  0071    | ConditionalThen 71 -> 122
+  0074    | GetConstant 3: _with_precedence_rest
+  0076    | GetLocalMove l0
+  0078    | GetLocalMove l1
+  0080    | GetLocalMove l2
+  0082    | GetLocalMove l3
+  0084    | GetLocalMove l4
+  0086    | PushEmptyObject
+  0087    | JumpIfFailure 87 -> 93
+  0090    | GetLocal l7
+  0092    | Merge
+  0093    | JumpIfFailure 93 -> 117
+  0096    | GetConstantMutable 9: {_0_}
+  0098    | PushString "postfixed"
+  0100    | GetLocal l5
+  0102    | InsertKeyVal 0
+  0104    | JumpIfFailure 104 -> 116
+  0107    | GetConstant 5: _MergePos
+  0109    | GetLocalMove l5
+  0111    | GetLocalMove l7
+  0113    | CallFunction 2
+  0115    | Merge
+  0116    | Merge
+  0117    | CallTailFunction 6
+  0119    | Jump 119 -> 292
+  0122    | SetInputMark
+  0123    | CallFunctionLocal l2
+  0125    | JumpIfFailure 125 -> 192
+  0128    | MatchWindowEnter 5 fail->190
+  0132    | MatchScrutinee r0
+  0134    | MatchType r0 object fail->190
+  0139    | MatchCount r0 >=1 fail->190
+  0145    | MatchKey r1 r0["power"] fail->190
+  0152    | MatchType r1 array fail->190
+  0157    | MatchCount r1 ==2 fail->190
+  0163    | MatchElem r2 r1[0]
+  0168    | MatchBind l6 r2
+  0171    | MatchElem r3 r1[1]
+  0176    | MatchBind l8 r3
+  0179    | MatchObjectRest r4 r0 \ ["power"]
+  0184    | MatchBind l9 r4
+  0187    | Jump 187 -> 191
+  0190    | MatchFail
+  0191    | MatchWindowExit
+  0192    | TakeRight 192 -> 207
+  0195    | GetConstant 7: const
+  0197    | GetConstant 8: Is.LessThan
+  0199    | GetLocal l4
+  0201    | GetLocalMove l6
+  0203    | CallFunction 2
+  0205    | CallFunction 1
+  0207    | ConditionalThen 207 -> 286
+  0210    | GetConstant 0: _with_precedence_start
+  0212    | GetLocal l0
+  0214    | GetLocal l1
+  0216    | GetLocal l2
+  0218    | GetLocal l3
+  0220    | GetLocalMove l8
+  0222    | CallFunction 5
+  0224    | JumpIfFailure 224 -> 229
+  0227    | BindLocal l10
+  0229    | TakeRight 229 -> 283
+  0232    | GetConstant 3: _with_precedence_rest
+  0234    | GetLocalMove l0
+  0236    | GetLocalMove l1
+  0238    | GetLocalMove l2
+  0240    | GetLocalMove l3
+  0242    | GetLocalMove l4
+  0244    | PushEmptyObject
+  0245    | JumpIfFailure 245 -> 251
+  0248    | GetLocalMove l9
+  0250    | Merge
+  0251    | JumpIfFailure 251 -> 281
+  0254    | GetConstantMutable 11: {_0_, _1_}
+  0256    | PushString "left"
+  0258    | GetLocal l5
+  0260    | InsertKeyVal 0
+  0262    | PushString "right"
+  0264    | GetLocal l10
+  0266    | InsertKeyVal 1
+  0268    | JumpIfFailure 268 -> 280
+  0271    | GetConstant 5: _MergePos
+  0273    | GetLocalMove l5
+  0275    | GetLocalMove l10
+  0277    | CallFunction 2
+  0279    | Merge
+  0280    | Merge
+  0281    | CallTailFunction 6
+  0283    | Jump 283 -> 292
+  0286    | GetConstant 7: const
+  0288    | GetLocalMove l5
+  0290    | CallTailFunction 1
+  0292    | End
   ========================================
   
   =================1:node=================
@@ -453,49 +453,49 @@
   0000    | PushVar2 StartPos
   0003    | PushVar2 EndPos
   0006    | PushEmptyObject
-  0007    | JumpIfFailure 7 -> 59
+  0007    | JumpIfFailure 7 -> 65
   0010    | SetInputMark
   0011    | GetLocalMove l0
-  0013    | JumpIfFailure 13 -> 42
-  0016    | MatchWindowEnter 2 fail->40
+  0013    | JumpIfFailure 13 -> 48
+  0016    | MatchWindowEnter 2 fail->46
   0020    | MatchScrutinee r0
-  0022    | MatchType r0 object
-  0025    | MatchCount r0 >=1
-  0029    | MatchKey r1 r0["startpos"]
-  0034    | MatchBind l2 r1
-  0037    | Jump 37 -> 41
-  0040    | MatchFail
-  0041    | MatchWindowExit
-  0042    | ConditionalThen 42 -> 57
-  0045    | GetConstantMutable 13: {_0_}
-  0047    | PushString2 "startpos"
-  0050    | GetLocalMove l2
-  0052    | InsertKeyVal 0
-  0054    | Jump 54 -> 58
-  0057    | PushEmptyObject
-  0058    | Merge
-  0059    | JumpIfFailure 59 -> 111
-  0062    | SetInputMark
-  0063    | GetLocalMove l1
-  0065    | JumpIfFailure 65 -> 94
-  0068    | MatchWindowEnter 2 fail->92
-  0072    | MatchScrutinee r0
-  0074    | MatchType r0 object
-  0077    | MatchCount r0 >=1
-  0081    | MatchKey r1 r0["endpos"]
-  0086    | MatchBind l3 r1
-  0089    | Jump 89 -> 93
-  0092    | MatchFail
-  0093    | MatchWindowExit
-  0094    | ConditionalThen 94 -> 109
-  0097    | GetConstantMutable 15: {_0_}
-  0099    | PushString2 "endpos"
-  0102    | GetLocalMove l3
-  0104    | InsertKeyVal 0
-  0106    | Jump 106 -> 110
-  0109    | PushEmptyObject
-  0110    | Merge
-  0111    | End
+  0022    | MatchType r0 object fail->46
+  0027    | MatchCount r0 >=1 fail->46
+  0033    | MatchKey r1 r0["startpos"] fail->46
+  0040    | MatchBind l2 r1
+  0043    | Jump 43 -> 47
+  0046    | MatchFail
+  0047    | MatchWindowExit
+  0048    | ConditionalThen 48 -> 63
+  0051    | GetConstantMutable 13: {_0_}
+  0053    | PushString2 "startpos"
+  0056    | GetLocalMove l2
+  0058    | InsertKeyVal 0
+  0060    | Jump 60 -> 64
+  0063    | PushEmptyObject
+  0064    | Merge
+  0065    | JumpIfFailure 65 -> 123
+  0068    | SetInputMark
+  0069    | GetLocalMove l1
+  0071    | JumpIfFailure 71 -> 106
+  0074    | MatchWindowEnter 2 fail->104
+  0078    | MatchScrutinee r0
+  0080    | MatchType r0 object fail->104
+  0085    | MatchCount r0 >=1 fail->104
+  0091    | MatchKey r1 r0["endpos"] fail->104
+  0098    | MatchBind l3 r1
+  0101    | Jump 101 -> 105
+  0104    | MatchFail
+  0105    | MatchWindowExit
+  0106    | ConditionalThen 106 -> 121
+  0109    | GetConstantMutable 15: {_0_}
+  0111    | PushString2 "endpos"
+  0114    | GetLocalMove l3
+  0116    | InsertKeyVal 0
+  0118    | Jump 118 -> 122
+  0121    | PushEmptyObject
+  0122    | Merge
+  0123    | End
   ========================================
   
   ================2:const=================
@@ -510,24 +510,24 @@
   ========================================
   0000    | SetInputMark
   0001    | GetLocal l0
-  0003    | JumpIfFailure 3 -> 22
-  0006    | MatchWindowEnter 1 fail->20
+  0003    | JumpIfFailure 3 -> 24
+  0006    | MatchWindowEnter 1 fail->22
   0010    | MatchScrutinee r0
-  0012    | MatchCmp r0 == l1
-  0017    | Jump 17 -> 21
-  0020    | MatchFail
-  0021    | MatchWindowExit
-  0022    | ConditionalThen 22 -> 30
-  0025    | CallTailFunctionConstant 0: @Fail
-  0027    | Jump 27 -> 55
-  0030    | GetLocalMove l0
-  0032    | JumpIfFailure 32 -> 55
-  0035    | MatchWindowEnter 1 fail->53
-  0039    | MatchScrutinee r0
-  0041    | MatchType r0 num_or_codepoint
-  0044    | MatchBound r0 hi s1
-  0050    | Jump 50 -> 54
-  0053    | MatchFail
-  0054    | MatchWindowExit
-  0055    | End
+  0012    | MatchCmp r0 == l1 fail->22
+  0019    | Jump 19 -> 23
+  0022    | MatchFail
+  0023    | MatchWindowExit
+  0024    | ConditionalThen 24 -> 32
+  0027    | CallTailFunctionConstant 0: @Fail
+  0029    | Jump 29 -> 61
+  0032    | GetLocalMove l0
+  0034    | JumpIfFailure 34 -> 61
+  0037    | MatchWindowEnter 1 fail->59
+  0041    | MatchScrutinee r0
+  0043    | MatchType r0 num_or_codepoint fail->59
+  0048    | MatchBound r0 hi s1 fail->59
+  0056    | Jump 56 -> 60
+  0059    | MatchFail
+  0060    | MatchWindowExit
+  0061    | End
   ========================================

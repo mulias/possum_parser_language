@@ -55,9 +55,10 @@ pub const MatchBoundSide = enum(u8) {
 };
 
 /// Bytecode operations. Match steps use a separate, GC-rooted register stack in
-/// nested windows. Fallible steps jump to the innermost window's shared failure
-/// block; MatchRefail cascades after a child closes. Object claims are exclusive
-/// and track keys in an array shared by searches, repeats, and rests.
+/// nested windows. Fallible steps end with a forward offset to the innermost
+/// window's shared failure block; MatchRefail cascades after a child closes.
+/// Object claims are exclusive and track keys in an array shared by searches,
+/// repeats, and rests.
 pub const OpCode = enum(u8) {
     AssertFunctionArity,
     AssertParamTypes,
@@ -614,8 +615,9 @@ pub const OpCode = enum(u8) {
         };
     }
 
-    /// Whether failure jumps to the innermost open window. Includes MatchRefail;
-    /// loop-completion success branches are excluded.
+    /// Whether the op's last operand is a forward offset to the innermost open
+    /// window's failure block. Includes MatchRefail; loop-completion success
+    /// branches are excluded.
     pub fn failsToWindow(self: OpCode) bool {
         return switch (self) {
             .MatchType,
@@ -791,8 +793,8 @@ pub const OpCode = enum(u8) {
             .ValidateRepeatPattern,
             .MatchFail,
             .MatchWindowExit,
-            .MatchRefail,
             => self.simpleInstruction(writer, offset),
+            .MatchRefail => self.matchRefailInstruction(chunk, writer, offset),
             .MatchWindowEnter => self.matchWindowEnterInstruction(chunk, writer, offset),
             .MatchScrutinee => self.registerInstruction(chunk, writer, offset),
             .MatchIterInit => self.registerInstruction(chunk, writer, offset),
@@ -918,6 +920,22 @@ pub const OpCode = enum(u8) {
         return offset + 1;
     }
 
+    fn matchRefailInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
+        try writer.print("{s}", .{@tagName(self)});
+        return self.endMatchInstruction(chunk, writer, offset + 1);
+    }
+
+    fn endMatchInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, operands_end: usize) !usize {
+        if (!self.failsToWindow()) {
+            try writer.writeAll("\n");
+            return operands_end;
+        }
+        const jump = (@as(u16, @intCast(chunk.read(operands_end))) << 8) | chunk.read(operands_end + 1);
+        const next = operands_end + 2;
+        try writer.print(" fail->{}\n", .{next + jump});
+        return next;
+    }
+
     fn constantInstruction(self: OpCode, chunk: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
         const constantIdx = chunk.read(offset + 1);
         var constantElem = module.getConstant(constantIdx);
@@ -1023,8 +1041,8 @@ pub const OpCode = enum(u8) {
         const opp = chunk.read(offset + 4);
         const back = chunk.read(offset + 5);
         const len = chunk.read(offset + 6);
-        try writer.print("{s} r{} r{}[{}]@cursor=r{} opp=r{} {s}\n", .{ @tagName(self), dst, src, len, cursor, opp, strCursorDir(back) });
-        return offset + 7;
+        try writer.print("{s} r{} r{}[{}]@cursor=r{} opp=r{} {s}", .{ @tagName(self), dst, src, len, cursor, opp, strCursorDir(back) });
+        return self.endMatchInstruction(chunk, writer, offset + 7);
     }
 
     fn matchSpanInitInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1060,8 +1078,7 @@ pub const OpCode = enum(u8) {
         var constant = module.getConstant(constant_idx);
         try writer.print("{s} r{} cursor=r{} opp=r{} {s} ", .{ @tagName(self), src, cursor, opp, strCursorDir(back) });
         try constant.print(vm, writer);
-        try writer.print("\n", .{});
-        return offset + 7;
+        return self.endMatchInstruction(chunk, writer, offset + 7);
     }
 
     fn matchSpanValInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1069,8 +1086,8 @@ pub const OpCode = enum(u8) {
         const cursor = chunk.read(offset + 2);
         const opp = chunk.read(offset + 3);
         const back = chunk.read(offset + 4);
-        try writer.print("{s} r{} cursor=r{} opp=r{} {s}\n", .{ @tagName(self), src, cursor, opp, strCursorDir(back) });
-        return offset + 5;
+        try writer.print("{s} r{} cursor=r{} opp=r{} {s}", .{ @tagName(self), src, cursor, opp, strCursorDir(back) });
+        return self.endMatchInstruction(chunk, writer, offset + 5);
     }
 
     fn matchStrCharInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1079,8 +1096,8 @@ pub const OpCode = enum(u8) {
         const cursor = chunk.read(offset + 3);
         const opp = chunk.read(offset + 4);
         const back = chunk.read(offset + 5);
-        try writer.print("{s} r{} r{} cursor=r{} opp=r{} {s}\n", .{ @tagName(self), dst, src, cursor, opp, strCursorDir(back) });
-        return offset + 6;
+        try writer.print("{s} r{} r{} cursor=r{} opp=r{} {s}", .{ @tagName(self), dst, src, cursor, opp, strCursorDir(back) });
+        return self.endMatchInstruction(chunk, writer, offset + 6);
     }
 
     fn matchCastInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1091,8 +1108,8 @@ pub const OpCode = enum(u8) {
             .boolean => "bool",
             .json => "json",
         };
-        try writer.print("{s} r{} <- {s} r{}\n", .{ @tagName(self), dst, ty, src });
-        return offset + 4;
+        try writer.print("{s} r{} <- {s} r{}", .{ @tagName(self), dst, ty, src });
+        return self.endMatchInstruction(chunk, writer, offset + 4);
     }
 
     fn matchCmpInstruction(self: OpCode, chunk: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
@@ -1108,8 +1125,7 @@ pub const OpCode = enum(u8) {
             .slot => try writer.print("l{}", .{arg}),
             .reg => try writer.print("r{}", .{arg}),
         }
-        try writer.print("\n", .{});
-        return offset + 5;
+        return self.endMatchInstruction(chunk, writer, offset + 5);
     }
 
     fn matchTypeInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1120,8 +1136,8 @@ pub const OpCode = enum(u8) {
             .string => "string",
             .range_value => "num_or_codepoint",
         };
-        try writer.print("{s} r{} {s}\n", .{ @tagName(self), register, ty });
-        return offset + 3;
+        try writer.print("{s} r{} {s}", .{ @tagName(self), register, ty });
+        return self.endMatchInstruction(chunk, writer, offset + 3);
     }
 
     fn matchCountInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1131,28 +1147,28 @@ pub const OpCode = enum(u8) {
             .equal => "==",
             .at_least => ">=",
         };
-        try writer.print("{s} r{} {s}{}\n", .{ @tagName(self), register, cmp, count });
-        return offset + 4;
+        try writer.print("{s} r{} {s}{}", .{ @tagName(self), register, cmp, count });
+        return self.endMatchInstruction(chunk, writer, offset + 4);
     }
 
     fn matchEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const register = chunk.read(offset + 1);
-        try writer.print("{s} r{}\n", .{ @tagName(self), register });
-        return offset + 2;
+        try writer.print("{s} r{}", .{ @tagName(self), register });
+        return self.endMatchInstruction(chunk, writer, offset + 2);
     }
 
     fn matchSubtractEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const dst = chunk.read(offset + 1);
         const src = chunk.read(offset + 2);
-        try writer.print("{s} r{} <- r{} - <pop>\n", .{ @tagName(self), dst, src });
-        return offset + 3;
+        try writer.print("{s} r{} <- r{} - <pop>", .{ @tagName(self), dst, src });
+        return self.endMatchInstruction(chunk, writer, offset + 3);
     }
 
     fn matchDivideEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const dst = chunk.read(offset + 1);
         const src = chunk.read(offset + 2);
-        try writer.print("{s} r{} <- r{} / <pop>\n", .{ @tagName(self), dst, src });
-        return offset + 3;
+        try writer.print("{s} r{} <- r{} / <pop>", .{ @tagName(self), dst, src });
+        return self.endMatchInstruction(chunk, writer, offset + 3);
     }
 
     fn matchMergeEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1160,10 +1176,10 @@ pub const OpCode = enum(u8) {
         const src = chunk.read(offset + 2);
         const from: MatchEnd = @enumFromInt(chunk.read(offset + 3));
         switch (from) {
-            .front => try writer.print("{s} r{} <- r{} - <pop>\n", .{ @tagName(self), dst, src }),
-            .back => try writer.print("{s} r{} <- r{} - <pop> (back)\n", .{ @tagName(self), dst, src }),
+            .front => try writer.print("{s} r{} <- r{} - <pop>", .{ @tagName(self), dst, src }),
+            .back => try writer.print("{s} r{} <- r{} - <pop> (back)", .{ @tagName(self), dst, src }),
         }
-        return offset + 4;
+        return self.endMatchInstruction(chunk, writer, offset + 4);
     }
 
     fn matchRepeatInitInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1171,8 +1187,8 @@ pub const OpCode = enum(u8) {
         const len = chunk.read(offset + 2);
         const count_dst = chunk.read(offset + 3);
         const base = chunk.read(offset + 4);
-        try writer.print("{s} r{} /{} n=r{} base=r{}\n", .{ @tagName(self), src, len, count_dst, base });
-        return offset + 5;
+        try writer.print("{s} r{} /{} n=r{} base=r{}", .{ @tagName(self), src, len, count_dst, base });
+        return self.endMatchInstruction(chunk, writer, offset + 5);
     }
 
     fn matchRepeatNextInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1189,8 +1205,8 @@ pub const OpCode = enum(u8) {
     fn matchRepeatInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const src = chunk.read(offset + 1);
         const dst = chunk.read(offset + 2);
-        try writer.print("{s} r{} r{}\n", .{ @tagName(self), src, dst });
-        return offset + 3;
+        try writer.print("{s} r{} r{}", .{ @tagName(self), src, dst });
+        return self.endMatchInstruction(chunk, writer, offset + 3);
     }
 
     fn matchRepeatRangeInstruction(self: OpCode, chunk: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
@@ -1204,8 +1220,7 @@ pub const OpCode = enum(u8) {
         try printRangeLimit(vm, module, writer, lower_kind, lower_arg);
         try writer.writeAll("..");
         try printRangeLimit(vm, module, writer, upper_kind, upper_arg);
-        try writer.print("\n", .{});
-        return offset + 9;
+        return self.endMatchInstruction(chunk, writer, offset + 9);
     }
 
     fn matchClaimScanInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1214,10 +1229,10 @@ pub const OpCode = enum(u8) {
         const src = chunk.read(offset + 3);
         const cursor = chunk.read(offset + 4);
         const claim = chunk.read(offset + 5);
-        try writer.print("{s} key=r{} val=r{} src=r{} cursor=r{} claims=r{}\n", .{
+        try writer.print("{s} key=r{} val=r{} src=r{} cursor=r{} claims=r{}", .{
             @tagName(self), key_dst, val_dst, src, cursor, claim,
         });
-        return offset + 6;
+        return self.endMatchInstruction(chunk, writer, offset + 6);
     }
 
     fn matchClaimKeyInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1225,10 +1240,10 @@ pub const OpCode = enum(u8) {
         const val_dst = chunk.read(offset + 2);
         const src = chunk.read(offset + 3);
         const claim = chunk.read(offset + 4);
-        try writer.print("{s} key=r{} val=r{} src=r{} claims=r{}\n", .{
+        try writer.print("{s} key=r{} val=r{} src=r{} claims=r{}", .{
             @tagName(self), key_dst, val_dst, src, claim,
         });
-        return offset + 5;
+        return self.endMatchInstruction(chunk, writer, offset + 5);
     }
 
     fn matchClaimDoneCountInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
@@ -1255,15 +1270,15 @@ pub const OpCode = enum(u8) {
         const pair_len = chunk.read(offset + 2);
         const seed = chunk.read(offset + 3);
         const count_dst = chunk.read(offset + 4);
-        try writer.print("{s} n=r{} <- (members(r{}) - {}) / {}\n", .{ @tagName(self), count_dst, src, seed, pair_len });
-        return offset + 5;
+        try writer.print("{s} n=r{} <- (members(r{}) - {}) / {}", .{ @tagName(self), count_dst, src, seed, pair_len });
+        return self.endMatchInstruction(chunk, writer, offset + 5);
     }
 
     fn matchClaimObjectInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const claim = chunk.read(offset + 1);
         const src = chunk.read(offset + 2);
-        try writer.print("{s} claims=r{} <- members(<pop>) in r{}\n", .{ @tagName(self), claim, src });
-        return offset + 3;
+        try writer.print("{s} claims=r{} <- members(<pop>) in r{}", .{ @tagName(self), claim, src });
+        return self.endMatchInstruction(chunk, writer, offset + 3);
     }
     fn matchClaimRestInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const dst = chunk.read(offset + 1);
@@ -1277,8 +1292,8 @@ pub const OpCode = enum(u8) {
         const dst = chunk.read(offset + 1);
         const pair_len = chunk.read(offset + 2);
         const claim = chunk.read(offset + 3);
-        try writer.print("{s} r{} <- len(r{}) + <pop> * {}\n", .{ @tagName(self), dst, claim, pair_len });
-        return offset + 4;
+        try writer.print("{s} r{} <- len(r{}) + <pop> * {}", .{ @tagName(self), dst, claim, pair_len });
+        return self.endMatchInstruction(chunk, writer, offset + 4);
     }
 
     fn matchBoundInstruction(self: OpCode, chunk: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
@@ -1288,8 +1303,7 @@ pub const OpCode = enum(u8) {
         const arg = (@as(u16, @intCast(chunk.read(offset + 4))) << 8) | chunk.read(offset + 5);
         try writer.print("{s} r{} {s} ", .{ @tagName(self), reg, boundSideName(side) });
         try printRangeLimit(vm, module, writer, kind, arg);
-        try writer.print("\n", .{});
-        return offset + 6;
+        return self.endMatchInstruction(chunk, writer, offset + 6);
     }
 
     fn boundSideName(byte: u8) []const u8 {
@@ -1313,8 +1327,8 @@ pub const OpCode = enum(u8) {
     fn matchRangeBoundInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const slot = chunk.read(offset + 1);
         const side = chunk.read(offset + 2);
-        try writer.print("{s} r{} {s}\n", .{ @tagName(self), slot, boundSideName(side) });
-        return offset + 3;
+        try writer.print("{s} r{} {s}", .{ @tagName(self), slot, boundSideName(side) });
+        return self.endMatchInstruction(chunk, writer, offset + 3);
     }
 
     fn matchStrEndInstruction(self: OpCode, chunk: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
@@ -1327,8 +1341,7 @@ pub const OpCode = enum(u8) {
         var constant = module.getConstant(constant_idx);
         try writer.print("{s} r{} {s} ", .{ @tagName(self), register, end });
         try constant.print(vm, writer);
-        try writer.print("\n", .{});
-        return offset + 5;
+        return self.endMatchInstruction(chunk, writer, offset + 5);
     }
 
     fn matchKeyInstruction(self: OpCode, chunk: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
@@ -1338,8 +1351,8 @@ pub const OpCode = enum(u8) {
         var constant = module.getConstant(constant_idx);
         try writer.print("{s} r{} r{}[", .{ @tagName(self), dst, src });
         try constant.print(vm, writer);
-        try writer.print("]\n", .{});
-        return offset + 5;
+        try writer.writeAll("]");
+        return self.endMatchInstruction(chunk, writer, offset + 5);
     }
 
     fn matchMergeBoolInstruction(self: OpCode, chunk: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
@@ -1349,8 +1362,7 @@ pub const OpCode = enum(u8) {
         var constant = module.getConstant(constant_idx);
         try writer.print("{s} r{} r{} claim ", .{ @tagName(self), dst, src });
         try constant.print(vm, writer);
-        try writer.print("\n", .{});
-        return offset + 5;
+        return self.endMatchInstruction(chunk, writer, offset + 5);
     }
 
     fn matchMergeNumInstruction(self: OpCode, chunk: *Chunk, vm: VM, module: Module, writer: *Writer, offset: usize) !usize {
@@ -1362,8 +1374,7 @@ pub const OpCode = enum(u8) {
         try writer.print("{s} r{} r{} - ", .{ @tagName(self), dst, src });
         try constant.print(vm, writer);
         if (negate) try writer.writeAll(" neg");
-        try writer.print("\n", .{});
-        return offset + 6;
+        return self.endMatchInstruction(chunk, writer, offset + 6);
     }
 
     fn matchWindowEnterInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {

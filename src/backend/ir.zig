@@ -37,7 +37,8 @@ pub const Ir = struct {
 
     /// Typed instruction operands; runtime OpCode defines execution. Match registers
     /// are relative to the current window, except parent_src. Fallible match steps
-    /// use their innermost window's shared failure target.
+    /// use their innermost window's shared failure target, which writeTo appends
+    /// as each step's last operand.
     pub const Operand = union(enum) {
         none: OpCode,
         byte: struct { op: OpCode, byte: u8 },
@@ -197,6 +198,9 @@ pub const Ir = struct {
             offset += byteLength(insn.operand);
         }
         offsets[insns.len] = offset;
+
+        const fail_targets = try self.matchFailTargets(allocator);
+        defer allocator.free(fail_targets);
 
         for (insns, 0..) |insn, i| {
             const region = insn.region;
@@ -493,6 +497,12 @@ pub const Ir = struct {
                     try chunk.write(allocator, @intFromEnum(m.from), region);
                 },
             }
+            if (insn_op.failsToWindow()) {
+                const fail_target = fail_targets[i];
+                std.debug.assert(fail_target != unpatched_jump);
+                std.debug.assert(fail_target > i);
+                try self.writeShortDistance(chunk, allocator, offsets[fail_target] - offsets[i + 1], region);
+            }
         }
     }
 
@@ -544,6 +554,11 @@ pub const Ir = struct {
     }
 
     fn byteLength(operand: Operand) u32 {
+        const fail_offset_len: u32 = if (operandOp(operand).failsToWindow()) 2 else 0;
+        return operandByteLength(operand) + fail_offset_len;
+    }
+
+    fn operandByteLength(operand: Operand) u32 {
         return switch (operand) {
             .none => 1,
             .byte => 2,
@@ -1062,6 +1077,42 @@ test "jump distances are resolved from instruction indices" {
         @intFromEnum(OpCode.JumpBack),
         0x00,
         0x0A,
+        @intFromEnum(OpCode.End),
+    }, chunk.code.items);
+}
+
+test "failing match ops end with their window's fail offset" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 1, .target = 4 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(0), .class = .object } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .none = .MatchRefail }, testRegion(3));
+    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(4));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(5));
+
+    var chunk = Chunk{ .source_region = testRegion(0) };
+    defer chunk.deinit(allocator);
+    try ir.writeTo(allocator, &chunk);
+
+    try testing.expectEqualSlices(u8, &[_]u8{
+        @intFromEnum(OpCode.MatchWindowEnter),
+        1,
+        0x00,
+        0x0A,
+        @intFromEnum(OpCode.MatchScrutinee),
+        0,
+        @intFromEnum(OpCode.MatchType),
+        0,
+        @intFromEnum(MatchTypeClass.object),
+        0x00,
+        0x03,
+        @intFromEnum(OpCode.MatchRefail),
+        0x00,
+        0x00,
+        @intFromEnum(OpCode.MatchWindowExit),
         @intFromEnum(OpCode.End),
     }, chunk.code.items);
 }

@@ -418,17 +418,17 @@
   ========================================
   0000    | PushVar Str
   0002    | PushEmptyString
-  0003    | JumpIfFailure 3 -> 32
-  0006    | MatchWindowEnter 2 fail->30
+  0003    | JumpIfFailure 3 -> 36
+  0006    | MatchWindowEnter 2 fail->34
   0010    | MatchScrutinee r0
-  0012    | MatchType r0 string
-  0015    | MatchCount r0 >=0
-  0019    | MatchSlice r1 r0[0..^0]
-  0024    | MatchBind l0 r1
-  0027    | Jump 27 -> 31
-  0030    | MatchFail
-  0031    | MatchWindowExit
-  0032    | End
+  0012    | MatchType r0 string fail->34
+  0017    | MatchCount r0 >=0 fail->34
+  0023    | MatchSlice r1 r0[0..^0]
+  0028    | MatchBind l0 r1
+  0031    | Jump 31 -> 35
+  0034    | MatchFail
+  0035    | MatchWindowExit
+  0036    | End
   ========================================
 
   $ possum -p '"Hello %(int + word)"' -i ''
@@ -551,18 +551,18 @@
   ========================================
   0000    | PushVar N
   0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 28
-  0007    | MatchWindowEnter 2 fail->26
+  0004    | JumpIfFailure 4 -> 32
+  0007    | MatchWindowEnter 2 fail->30
   0011    | MatchScrutinee r0
-  0013    | MatchType r0 string
-  0016    | MatchCast r1 <- num r0
-  0020    | MatchBind l1 r1
-  0023    | Jump 23 -> 27
-  0026    | MatchFail
-  0027    | MatchWindowExit
-  0028    | TakeRight 28 -> 33
-  0031    | GetLocalMove l1
-  0033    | End
+  0013    | MatchType r0 string fail->30
+  0018    | MatchCast r1 <- num r0 fail->30
+  0024    | MatchBind l1 r1
+  0027    | Jump 27 -> 31
+  0030    | MatchFail
+  0031    | MatchWindowExit
+  0032    | TakeRight 32 -> 37
+  0035    | GetLocalMove l1
+  0037    | End
   ========================================
   
   ===============6:integer================
