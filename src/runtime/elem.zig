@@ -1454,14 +1454,6 @@ pub const Elem = packed union {
                 return eqlStrings(self.dyn.elem(), other.elem(), vm);
             }
 
-            pub fn concat(self: *String, vm: *VM, other: *String) !void {
-                try self.repr.leaf.concat(vm, other.bytes());
-            }
-
-            pub fn concatByte(self: *String, other: u8) !void {
-                try self.repr.leaf.concat(&[_]u8{other});
-            }
-
             pub fn concatBytes(self: *String, vm: *VM, other: []const u8) !void {
                 try self.repr.leaf.concat(vm.gc.allocator(), other);
             }
