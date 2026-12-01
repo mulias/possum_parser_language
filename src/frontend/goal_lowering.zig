@@ -879,6 +879,17 @@ fn evaluableExpr(self: GoalLowering, ast: *const Ast, id: Ast.NodeId) bool {
             for (call.args) |arg| if (!self.evaluableExpr(ast, arg)) return false;
             return true;
         },
-        .alt, .seq, .match, .lambda, .repeat, .range => false,
+        .seq => |seq| {
+            for (seq.goals.items) |goal| if (!self.evaluableExpr(ast, goal)) return false;
+            return true;
+        },
+        .alt => |arms| {
+            for (arms.items) |arm| {
+                if (arm.guard) |guard| if (!self.evaluableExpr(ast, guard)) return false;
+                if (arm.body) |body| if (!self.evaluableExpr(ast, body)) return false;
+            }
+            return true;
+        },
+        .match, .lambda, .repeat, .range => false,
     };
 }
