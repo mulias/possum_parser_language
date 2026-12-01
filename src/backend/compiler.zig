@@ -2007,40 +2007,22 @@ const PatternScope = struct {
 
     const RangeDescriptor = struct { kind: RangeLimitKind, arg: u16 };
 
-    // Encode one range bound for the MatchRepeatRange operand. A constant
-    // bound is validated as a range bound at compile time; an evaluable
-    // bound is reported through `eval_out` (its descriptor stays `.none`),
-    // though repeat ranges assert no evaluable bounds occur.
+    // Encode one range bound for the MatchRepeatRange operand. Lowering
+    // admits only open ends, bound reads, and constant expressions.
     fn rangeDescriptor(
         self: *PatternScope,
         limit: Ast.Limit,
         region: Region,
-        eval_out: *?Ast.NodeId,
     ) Error!RangeDescriptor {
         switch (limit) {
             .none => return .{ .kind = .none, .arg = 0 },
-            .bind => |ls| return .{ .kind = .bind, .arg = ls.slot },
             .read => |ls| return .{ .kind = .read, .arg = ls.slot },
-            .global => |name| {
-                const global = self.compiler.resolveGlobal(self.module_id, name) orelse {
-                    try self.compiler.printError(self.module_id, region, "undefined variable '{s}'", .{self.compiler.frontend.pathString(name)});
-                    return Error.UndefinedVariable;
-                };
-                if (global.isDynType(.Function)) {
-                    try self.compiler.requireZeroArity(self.module_id, global.asDyn().asFunction(), region);
-                }
-                const constant = try self.makeConstantU16(global, region);
-                return .{ .kind = .global, .arg = constant };
-            },
             // Rejected by repeatRangeLimitSupported.
-            .local, .solve => unreachable,
+            .bind, .local, .global, .solve => unreachable,
             .expr => |id| {
-                if (self.ast.constPatternNode(id)) {
-                    const constant = try self.rangeBoundConstant(id, region);
-                    return .{ .kind = .const_elem, .arg = constant };
-                }
-                eval_out.* = id;
-                return .{ .kind = .none, .arg = 0 };
+                std.debug.assert(self.ast.constPatternNode(id));
+                const constant = try self.rangeBoundConstant(id, region);
+                return .{ .kind = .const_elem, .arg = constant };
             },
         }
     }
@@ -2347,11 +2329,8 @@ const PatternScope = struct {
                         // against it.
                         .range => |shape| {
                             const rc = shape.limits;
-                            var lower_eval: ?Ast.NodeId = null;
-                            var upper_eval: ?Ast.NodeId = null;
-                            const lower_desc = try self.rangeDescriptor(rc.lower, step_region, &lower_eval);
-                            const upper_desc = try self.rangeDescriptor(rc.upper, step_region, &upper_eval);
-                            std.debug.assert(lower_eval == null and upper_eval == null);
+                            const lower_desc = try self.rangeDescriptor(rc.lower, step_region);
+                            const upper_desc = try self.rangeDescriptor(rc.upper, step_region);
                             const count_reg = try self.newReg();
                             _ = try self.push(.{ .match_repeat_range = .{
                                 .op = .MatchRepeatRange,
@@ -2894,11 +2873,8 @@ const PatternScope = struct {
             try self.emitRepeatScalarDivide(factors, r.index, solvable_index, reg, region);
             const rc = r.limits;
             if (solvable_index) |s| {
-                var lower_eval: ?Ast.NodeId = null;
-                var upper_eval: ?Ast.NodeId = null;
-                const lower_desc = try self.rangeDescriptor(rc.lower, region, &lower_eval);
-                const upper_desc = try self.rangeDescriptor(rc.upper, region, &upper_eval);
-                std.debug.assert(lower_eval == null and upper_eval == null);
+                const lower_desc = try self.rangeDescriptor(rc.lower, region);
+                const upper_desc = try self.rangeDescriptor(rc.upper, region);
                 _ = try self.push(.{ .match_repeat_range = .{
                     .op = .MatchRepeatRangeDivide,
                     .src = reg,

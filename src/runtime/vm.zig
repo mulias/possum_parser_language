@@ -2792,7 +2792,6 @@ pub const VM = struct {
             .none => return null,
             .read => try self.getBoundLocal(arg),
             .const_elem => self.getConstant(arg),
-            .global, .bind => unreachable,
         };
         return numberFloatOf(limit, self.strings) orelse
             self.runtimeError("Repeat count range bound must be a number", .{});
@@ -2806,7 +2805,6 @@ pub const VM = struct {
             .none => return null,
             .read => try self.getBoundLocal(arg),
             .const_elem => self.getConstant(arg),
-            .global, .bind => unreachable,
         };
         if (try limit.stringBytes(self)) |bytes| {
             return parsing.utf8Decode(bytes);
