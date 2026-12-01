@@ -10,20 +10,20 @@
   0003    | GetConstant 0: Is.Number
   0005    | GetLocal l0
   0007    | CallFunction 1
-  0009    | Or 9 -> 43
+  0009    | Or 9 -> 47
   0012    | GetLocalMove l0
-  0014    | JumpIfFailure 14 -> 38
-  0017    | MatchWindowEnter 2 fail->36
+  0014    | JumpIfFailure 14 -> 42
+  0017    | MatchWindowEnter 2 fail->40
   0021    | MatchScrutinee r0
-  0023    | MatchType r0 string
-  0026    | MatchCast r1 <- num r0
-  0030    | MatchBind l1 r1
-  0033    | Jump 33 -> 37
-  0036    | MatchFail
-  0037    | MatchWindowExit
-  0038    | TakeRight 38 -> 43
-  0041    | GetLocalMove l1
-  0043    | End
+  0023    | MatchType r0 string fail->40
+  0028    | MatchCast r1 <- num r0 fail->40
+  0034    | MatchBind l1 r1
+  0037    | Jump 37 -> 41
+  0040    | MatchFail
+  0041    | MatchWindowExit
+  0042    | TakeRight 42 -> 47
+  0045    | GetLocalMove l1
+  0047    | End
   ========================================
   
   ==============1:As.String===============
@@ -39,12 +39,12 @@
   Is.Number(V) = V -> (0 + _)
   ========================================
   0000    | GetLocalMove l0
-  0002    | JumpIfFailure 2 -> 22
-  0005    | MatchWindowEnter 2 fail->20
+  0002    | JumpIfFailure 2 -> 24
+  0005    | MatchWindowEnter 2 fail->22
   0009    | MatchScrutinee r0
-  0011    | MatchMergeNum r1 r0 - 0
-  0017    | Jump 17 -> 21
-  0020    | MatchFail
-  0021    | MatchWindowExit
-  0022    | End
+  0011    | MatchMergeNum r1 r0 - 0 fail->22
+  0019    | Jump 19 -> 23
+  0022    | MatchFail
+  0023    | MatchWindowExit
+  0024    | End
   ========================================

@@ -312,22 +312,22 @@
     }
   ========================================
   0000    | CallFunctionConstant 6: passport
-  0002    | JumpIfFailure 2 -> 58
-  0005    | MatchWindowEnter 2 fail->56
+  0002    | JumpIfFailure 2 -> 76
+  0005    | MatchWindowEnter 2 fail->74
   0009    | MatchScrutinee r0
-  0011    | MatchType r0 object
-  0014    | MatchCount r0 >=7
-  0018    | MatchKey r1 r0["byr"]
-  0023    | MatchKey r1 r0["iyr"]
-  0028    | MatchKey r1 r0["eyr"]
-  0033    | MatchKey r1 r0["hgt"]
-  0038    | MatchKey r1 r0["hcl"]
-  0043    | MatchKey r1 r0["ecl"]
-  0048    | MatchKey r1 r0["pid"]
-  0053    | Jump 53 -> 57
-  0056    | MatchFail
-  0057    | MatchWindowExit
-  0058    | End
+  0011    | MatchType r0 object fail->74
+  0016    | MatchCount r0 >=7 fail->74
+  0022    | MatchKey r1 r0["byr"] fail->74
+  0029    | MatchKey r1 r0["iyr"] fail->74
+  0036    | MatchKey r1 r0["eyr"] fail->74
+  0043    | MatchKey r1 r0["hgt"] fail->74
+  0050    | MatchKey r1 r0["hcl"] fail->74
+  0057    | MatchKey r1 r0["ecl"] fail->74
+  0064    | MatchKey r1 r0["pid"] fail->74
+  0071    | Jump 71 -> 75
+  0074    | MatchFail
+  0075    | MatchWindowExit
+  0076    | End
   ========================================
   
   =========2:count_valid_passport=========

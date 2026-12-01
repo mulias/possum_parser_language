@@ -7,19 +7,19 @@
   ========================================
   0000    | PushVar F
   0002    | GetLocalMove l0
-  0004    | JumpIfFailure 4 -> 33
-  0007    | MatchWindowEnter 2 fail->31
+  0004    | JumpIfFailure 4 -> 37
+  0007    | MatchWindowEnter 2 fail->35
   0011    | MatchScrutinee r0
-  0013    | MatchType r0 array
-  0016    | MatchCount r0 >=1
-  0020    | MatchElem r1 r0[0]
-  0025    | MatchBind l1 r1
-  0028    | Jump 28 -> 32
-  0031    | MatchFail
-  0032    | MatchWindowExit
-  0033    | TakeRight 33 -> 38
-  0036    | GetLocalMove l1
-  0038    | End
+  0013    | MatchType r0 array fail->35
+  0018    | MatchCount r0 >=1 fail->35
+  0024    | MatchElem r1 r0[0]
+  0029    | MatchBind l1 r1
+  0032    | Jump 32 -> 36
+  0035    | MatchFail
+  0036    | MatchWindowExit
+  0037    | TakeRight 37 -> 42
+  0040    | GetLocalMove l1
+  0042    | End
   ========================================
   
   ==============1:Array.Rest==============
@@ -27,19 +27,19 @@
   ========================================
   0000    | PushVar R
   0002    | GetLocalMove l0
-  0004    | JumpIfFailure 4 -> 33
-  0007    | MatchWindowEnter 2 fail->31
+  0004    | JumpIfFailure 4 -> 37
+  0007    | MatchWindowEnter 2 fail->35
   0011    | MatchScrutinee r0
-  0013    | MatchType r0 array
-  0016    | MatchCount r0 >=1
-  0020    | MatchSlice r1 r0[1..^0]
-  0025    | MatchBind l1 r1
-  0028    | Jump 28 -> 32
-  0031    | MatchFail
-  0032    | MatchWindowExit
-  0033    | TakeRight 33 -> 38
-  0036    | GetLocalMove l1
-  0038    | End
+  0013    | MatchType r0 array fail->35
+  0018    | MatchCount r0 >=1 fail->35
+  0024    | MatchSlice r1 r0[1..^0]
+  0029    | MatchBind l1 r1
+  0032    | Jump 32 -> 36
+  0035    | MatchFail
+  0036    | MatchWindowExit
+  0037    | TakeRight 37 -> 42
+  0040    | GetLocalMove l1
+  0042    | End
   ========================================
   
   =============1:Array.Length=============
@@ -47,18 +47,18 @@
   ========================================
   0000    | PushVar L
   0002    | GetLocalMove l0
-  0004    | JumpIfFailure 4 -> 29
-  0007    | MatchWindowEnter 3 fail->27
+  0004    | JumpIfFailure 4 -> 33
+  0007    | MatchWindowEnter 3 fail->31
   0011    | MatchScrutinee r0
-  0013    | MatchType r0 array
-  0016    | MatchRepeatInit r0 /1 n=r1 base=r2
-  0021    | MatchBind l1 r1
-  0024    | Jump 24 -> 28
-  0027    | MatchFail
-  0028    | MatchWindowExit
-  0029    | TakeRight 29 -> 34
-  0032    | GetLocalMove l1
-  0034    | End
+  0013    | MatchType r0 array fail->31
+  0018    | MatchRepeatInit r0 /1 n=r1 base=r2 fail->31
+  0025    | MatchBind l1 r1
+  0028    | Jump 28 -> 32
+  0031    | MatchFail
+  0032    | MatchWindowExit
+  0033    | TakeRight 33 -> 38
+  0036    | GetLocalMove l1
+  0038    | End
   ========================================
   
   ============1:Array.Reverse=============
@@ -79,31 +79,31 @@
   0002    | PushVar Rest
   0004    | SetInputMark
   0005    | GetLocalMove l0
-  0007    | JumpIfFailure 7 -> 44
-  0010    | MatchWindowEnter 3 fail->42
+  0007    | JumpIfFailure 7 -> 48
+  0010    | MatchWindowEnter 3 fail->46
   0014    | MatchScrutinee r0
-  0016    | MatchType r0 array
-  0019    | MatchCount r0 >=1
-  0023    | MatchElem r1 r0[0]
-  0028    | MatchBind l2 r1
-  0031    | MatchSlice r2 r0[1..^0]
-  0036    | MatchBind l3 r2
-  0039    | Jump 39 -> 43
-  0042    | MatchFail
-  0043    | MatchWindowExit
-  0044    | ConditionalThen 44 -> 68
-  0047    | GetConstant 0: _Array.Reverse
-  0049    | GetLocalMove l3
-  0051    | GetConstantMutable 1: [_]
-  0053    | GetLocalMove l2
-  0055    | InsertAtIndex 0
-  0057    | JumpIfFailure 57 -> 63
-  0060    | GetLocalMove l1
-  0062    | Merge
-  0063    | CallTailFunction 2
-  0065    | Jump 65 -> 70
-  0068    | GetLocalMove l1
-  0070    | End
+  0016    | MatchType r0 array fail->46
+  0021    | MatchCount r0 >=1 fail->46
+  0027    | MatchElem r1 r0[0]
+  0032    | MatchBind l2 r1
+  0035    | MatchSlice r2 r0[1..^0]
+  0040    | MatchBind l3 r2
+  0043    | Jump 43 -> 47
+  0046    | MatchFail
+  0047    | MatchWindowExit
+  0048    | ConditionalThen 48 -> 72
+  0051    | GetConstant 0: _Array.Reverse
+  0053    | GetLocalMove l3
+  0055    | GetConstantMutable 1: [_]
+  0057    | GetLocalMove l2
+  0059    | InsertAtIndex 0
+  0061    | JumpIfFailure 61 -> 67
+  0064    | GetLocalMove l1
+  0066    | Merge
+  0067    | CallTailFunction 2
+  0069    | Jump 69 -> 74
+  0072    | GetLocalMove l1
+  0074    | End
   ========================================
   
   ==============1:Array.Map===============
@@ -125,37 +125,37 @@
   0002    | PushVar Rest
   0004    | SetInputMark
   0005    | GetLocalMove l0
-  0007    | JumpIfFailure 7 -> 44
-  0010    | MatchWindowEnter 3 fail->42
+  0007    | JumpIfFailure 7 -> 48
+  0010    | MatchWindowEnter 3 fail->46
   0014    | MatchScrutinee r0
-  0016    | MatchType r0 array
-  0019    | MatchCount r0 >=1
-  0023    | MatchElem r1 r0[0]
-  0028    | MatchBind l3 r1
-  0031    | MatchSlice r2 r0[1..^0]
-  0036    | MatchBind l4 r2
-  0039    | Jump 39 -> 43
-  0042    | MatchFail
-  0043    | MatchWindowExit
-  0044    | ConditionalThen 44 -> 79
-  0047    | GetConstant 2: _Array.Map
-  0049    | GetLocalMove l4
-  0051    | GetLocal l1
-  0053    | PushEmptyArray
-  0054    | JumpIfFailure 54 -> 60
-  0057    | GetLocalMove l2
-  0059    | Merge
-  0060    | JumpIfFailure 60 -> 74
-  0063    | GetConstantMutable 3: [_]
-  0065    | GetLocalMove l1
-  0067    | GetLocalMove l3
-  0069    | CallFunction 1
-  0071    | InsertAtIndex 0
-  0073    | Merge
-  0074    | CallTailFunction 3
-  0076    | Jump 76 -> 81
-  0079    | GetLocalMove l2
-  0081    | End
+  0016    | MatchType r0 array fail->46
+  0021    | MatchCount r0 >=1 fail->46
+  0027    | MatchElem r1 r0[0]
+  0032    | MatchBind l3 r1
+  0035    | MatchSlice r2 r0[1..^0]
+  0040    | MatchBind l4 r2
+  0043    | Jump 43 -> 47
+  0046    | MatchFail
+  0047    | MatchWindowExit
+  0048    | ConditionalThen 48 -> 83
+  0051    | GetConstant 2: _Array.Map
+  0053    | GetLocalMove l4
+  0055    | GetLocal l1
+  0057    | PushEmptyArray
+  0058    | JumpIfFailure 58 -> 64
+  0061    | GetLocalMove l2
+  0063    | Merge
+  0064    | JumpIfFailure 64 -> 78
+  0067    | GetConstantMutable 3: [_]
+  0069    | GetLocalMove l1
+  0071    | GetLocalMove l3
+  0073    | CallFunction 1
+  0075    | InsertAtIndex 0
+  0077    | Merge
+  0078    | CallTailFunction 3
+  0080    | Jump 80 -> 85
+  0083    | GetLocalMove l2
+  0085    | End
   ========================================
   
   =============1:Array.Filter=============
@@ -179,42 +179,42 @@
   0002    | PushVar Rest
   0004    | SetInputMark
   0005    | GetLocalMove l0
-  0007    | JumpIfFailure 7 -> 44
-  0010    | MatchWindowEnter 3 fail->42
+  0007    | JumpIfFailure 7 -> 48
+  0010    | MatchWindowEnter 3 fail->46
   0014    | MatchScrutinee r0
-  0016    | MatchType r0 array
-  0019    | MatchCount r0 >=1
-  0023    | MatchElem r1 r0[0]
-  0028    | MatchBind l3 r1
-  0031    | MatchSlice r2 r0[1..^0]
-  0036    | MatchBind l4 r2
-  0039    | Jump 39 -> 43
-  0042    | MatchFail
-  0043    | MatchWindowExit
-  0044    | ConditionalThen 44 -> 90
-  0047    | GetConstant 4: _Array.Filter
-  0049    | GetLocalMove l4
-  0051    | GetLocal l1
-  0053    | SetInputMark
-  0054    | GetLocalMove l1
-  0056    | GetLocal l3
-  0058    | CallFunction 1
-  0060    | ConditionalThen 60 -> 83
-  0063    | PushEmptyArray
-  0064    | JumpIfFailure 64 -> 70
-  0067    | GetLocalMove l2
-  0069    | Merge
-  0070    | JumpIfFailure 70 -> 80
-  0073    | GetConstantMutable 5: [_]
-  0075    | GetLocalMove l3
-  0077    | InsertAtIndex 0
-  0079    | Merge
-  0080    | Jump 80 -> 85
-  0083    | GetLocalMove l2
-  0085    | CallTailFunction 3
-  0087    | Jump 87 -> 92
-  0090    | GetLocalMove l2
-  0092    | End
+  0016    | MatchType r0 array fail->46
+  0021    | MatchCount r0 >=1 fail->46
+  0027    | MatchElem r1 r0[0]
+  0032    | MatchBind l3 r1
+  0035    | MatchSlice r2 r0[1..^0]
+  0040    | MatchBind l4 r2
+  0043    | Jump 43 -> 47
+  0046    | MatchFail
+  0047    | MatchWindowExit
+  0048    | ConditionalThen 48 -> 94
+  0051    | GetConstant 4: _Array.Filter
+  0053    | GetLocalMove l4
+  0055    | GetLocal l1
+  0057    | SetInputMark
+  0058    | GetLocalMove l1
+  0060    | GetLocal l3
+  0062    | CallFunction 1
+  0064    | ConditionalThen 64 -> 87
+  0067    | PushEmptyArray
+  0068    | JumpIfFailure 68 -> 74
+  0071    | GetLocalMove l2
+  0073    | Merge
+  0074    | JumpIfFailure 74 -> 84
+  0077    | GetConstantMutable 5: [_]
+  0079    | GetLocalMove l3
+  0081    | InsertAtIndex 0
+  0083    | Merge
+  0084    | Jump 84 -> 89
+  0087    | GetLocalMove l2
+  0089    | CallTailFunction 3
+  0091    | Jump 91 -> 96
+  0094    | GetLocalMove l2
+  0096    | End
   ========================================
   
   =============1:Array.Reject=============
@@ -238,42 +238,42 @@
   0002    | PushVar Rest
   0004    | SetInputMark
   0005    | GetLocalMove l0
-  0007    | JumpIfFailure 7 -> 44
-  0010    | MatchWindowEnter 3 fail->42
+  0007    | JumpIfFailure 7 -> 48
+  0010    | MatchWindowEnter 3 fail->46
   0014    | MatchScrutinee r0
-  0016    | MatchType r0 array
-  0019    | MatchCount r0 >=1
-  0023    | MatchElem r1 r0[0]
-  0028    | MatchBind l3 r1
-  0031    | MatchSlice r2 r0[1..^0]
-  0036    | MatchBind l4 r2
-  0039    | Jump 39 -> 43
-  0042    | MatchFail
-  0043    | MatchWindowExit
-  0044    | ConditionalThen 44 -> 90
-  0047    | GetConstant 6: _Array.Reject
-  0049    | GetLocalMove l4
-  0051    | GetLocal l1
-  0053    | SetInputMark
-  0054    | GetLocalMove l1
-  0056    | GetLocal l3
-  0058    | CallFunction 1
-  0060    | ConditionalThen 60 -> 68
-  0063    | GetLocalMove l2
-  0065    | Jump 65 -> 85
-  0068    | PushEmptyArray
-  0069    | JumpIfFailure 69 -> 75
-  0072    | GetLocalMove l2
-  0074    | Merge
-  0075    | JumpIfFailure 75 -> 85
-  0078    | GetConstantMutable 7: [_]
-  0080    | GetLocalMove l3
-  0082    | InsertAtIndex 0
-  0084    | Merge
-  0085    | CallTailFunction 3
-  0087    | Jump 87 -> 92
-  0090    | GetLocalMove l2
-  0092    | End
+  0016    | MatchType r0 array fail->46
+  0021    | MatchCount r0 >=1 fail->46
+  0027    | MatchElem r1 r0[0]
+  0032    | MatchBind l3 r1
+  0035    | MatchSlice r2 r0[1..^0]
+  0040    | MatchBind l4 r2
+  0043    | Jump 43 -> 47
+  0046    | MatchFail
+  0047    | MatchWindowExit
+  0048    | ConditionalThen 48 -> 94
+  0051    | GetConstant 6: _Array.Reject
+  0053    | GetLocalMove l4
+  0055    | GetLocal l1
+  0057    | SetInputMark
+  0058    | GetLocalMove l1
+  0060    | GetLocal l3
+  0062    | CallFunction 1
+  0064    | ConditionalThen 64 -> 72
+  0067    | GetLocalMove l2
+  0069    | Jump 69 -> 89
+  0072    | PushEmptyArray
+  0073    | JumpIfFailure 73 -> 79
+  0076    | GetLocalMove l2
+  0078    | Merge
+  0079    | JumpIfFailure 79 -> 89
+  0082    | GetConstantMutable 7: [_]
+  0084    | GetLocalMove l3
+  0086    | InsertAtIndex 0
+  0088    | Merge
+  0089    | CallTailFunction 3
+  0091    | Jump 91 -> 96
+  0094    | GetLocalMove l2
+  0096    | End
   ========================================
   
   =============1:Array.Merge==============
@@ -294,29 +294,29 @@
   0002    | PushVar Rest
   0004    | SetInputMark
   0005    | GetLocalMove l0
-  0007    | JumpIfFailure 7 -> 44
-  0010    | MatchWindowEnter 3 fail->42
+  0007    | JumpIfFailure 7 -> 48
+  0010    | MatchWindowEnter 3 fail->46
   0014    | MatchScrutinee r0
-  0016    | MatchType r0 array
-  0019    | MatchCount r0 >=1
-  0023    | MatchElem r1 r0[0]
-  0028    | MatchBind l2 r1
-  0031    | MatchSlice r2 r0[1..^0]
-  0036    | MatchBind l3 r2
-  0039    | Jump 39 -> 43
-  0042    | MatchFail
-  0043    | MatchWindowExit
-  0044    | ConditionalThen 44 -> 64
-  0047    | GetConstant 8: _Array.Merge
-  0049    | GetLocalMove l3
-  0051    | GetLocalMove l1
-  0053    | JumpIfFailure 53 -> 59
-  0056    | GetLocalMove l2
-  0058    | Merge
-  0059    | CallTailFunction 2
-  0061    | Jump 61 -> 66
-  0064    | GetLocalMove l1
-  0066    | End
+  0016    | MatchType r0 array fail->46
+  0021    | MatchCount r0 >=1 fail->46
+  0027    | MatchElem r1 r0[0]
+  0032    | MatchBind l2 r1
+  0035    | MatchSlice r2 r0[1..^0]
+  0040    | MatchBind l3 r2
+  0043    | Jump 43 -> 47
+  0046    | MatchFail
+  0047    | MatchWindowExit
+  0048    | ConditionalThen 48 -> 68
+  0051    | GetConstant 8: _Array.Merge
+  0053    | GetLocalMove l3
+  0055    | GetLocalMove l1
+  0057    | JumpIfFailure 57 -> 63
+  0060    | GetLocalMove l2
+  0062    | Merge
+  0063    | CallTailFunction 2
+  0065    | Jump 65 -> 70
+  0068    | GetLocalMove l1
+  0070    | End
   ========================================
   
   ============1:Array.MapMerge============
@@ -338,32 +338,32 @@
   0002    | PushVar Rest
   0004    | SetInputMark
   0005    | GetLocalMove l0
-  0007    | JumpIfFailure 7 -> 44
-  0010    | MatchWindowEnter 3 fail->42
+  0007    | JumpIfFailure 7 -> 48
+  0010    | MatchWindowEnter 3 fail->46
   0014    | MatchScrutinee r0
-  0016    | MatchType r0 array
-  0019    | MatchCount r0 >=1
-  0023    | MatchElem r1 r0[0]
-  0028    | MatchBind l3 r1
-  0031    | MatchSlice r2 r0[1..^0]
-  0036    | MatchBind l4 r2
-  0039    | Jump 39 -> 43
-  0042    | MatchFail
-  0043    | MatchWindowExit
-  0044    | ConditionalThen 44 -> 70
-  0047    | GetConstant 9: _Array.MapMerge
-  0049    | GetLocalMove l4
-  0051    | GetLocal l1
-  0053    | GetLocalMove l2
-  0055    | JumpIfFailure 55 -> 65
-  0058    | GetLocalMove l1
-  0060    | GetLocalMove l3
-  0062    | CallFunction 1
-  0064    | Merge
-  0065    | CallTailFunction 3
-  0067    | Jump 67 -> 72
-  0070    | GetLocalMove l2
-  0072    | End
+  0016    | MatchType r0 array fail->46
+  0021    | MatchCount r0 >=1 fail->46
+  0027    | MatchElem r1 r0[0]
+  0032    | MatchBind l3 r1
+  0035    | MatchSlice r2 r0[1..^0]
+  0040    | MatchBind l4 r2
+  0043    | Jump 43 -> 47
+  0046    | MatchFail
+  0047    | MatchWindowExit
+  0048    | ConditionalThen 48 -> 74
+  0051    | GetConstant 9: _Array.MapMerge
+  0053    | GetLocalMove l4
+  0055    | GetLocal l1
+  0057    | GetLocalMove l2
+  0059    | JumpIfFailure 59 -> 69
+  0062    | GetLocalMove l1
+  0064    | GetLocalMove l3
+  0066    | CallFunction 1
+  0068    | Merge
+  0069    | CallTailFunction 3
+  0071    | Jump 71 -> 76
+  0074    | GetLocalMove l2
+  0076    | End
   ========================================
   
   =============1:Array.Reduce=============
@@ -374,30 +374,30 @@
   0002    | PushVar Rest
   0004    | SetInputMark
   0005    | GetLocalMove l0
-  0007    | JumpIfFailure 7 -> 44
-  0010    | MatchWindowEnter 3 fail->42
+  0007    | JumpIfFailure 7 -> 48
+  0010    | MatchWindowEnter 3 fail->46
   0014    | MatchScrutinee r0
-  0016    | MatchType r0 array
-  0019    | MatchCount r0 >=1
-  0023    | MatchElem r1 r0[0]
-  0028    | MatchBind l3 r1
-  0031    | MatchSlice r2 r0[1..^0]
-  0036    | MatchBind l4 r2
-  0039    | Jump 39 -> 43
-  0042    | MatchFail
-  0043    | MatchWindowExit
-  0044    | ConditionalThen 44 -> 66
-  0047    | GetConstant 10: Array.Reduce
-  0049    | GetLocalMove l4
-  0051    | GetLocal l1
-  0053    | GetLocalMove l1
-  0055    | GetLocalMove l2
-  0057    | GetLocalMove l3
-  0059    | CallFunction 2
-  0061    | CallTailFunction 3
-  0063    | Jump 63 -> 68
-  0066    | GetLocalMove l2
-  0068    | End
+  0016    | MatchType r0 array fail->46
+  0021    | MatchCount r0 >=1 fail->46
+  0027    | MatchElem r1 r0[0]
+  0032    | MatchBind l3 r1
+  0035    | MatchSlice r2 r0[1..^0]
+  0040    | MatchBind l4 r2
+  0043    | Jump 43 -> 47
+  0046    | MatchFail
+  0047    | MatchWindowExit
+  0048    | ConditionalThen 48 -> 70
+  0051    | GetConstant 10: Array.Reduce
+  0053    | GetLocalMove l4
+  0055    | GetLocal l1
+  0057    | GetLocalMove l1
+  0059    | GetLocalMove l2
+  0061    | GetLocalMove l3
+  0063    | CallFunction 2
+  0065    | CallTailFunction 3
+  0067    | Jump 67 -> 72
+  0070    | GetLocalMove l2
+  0072    | End
   ========================================
   
   ===========1:Array.ZipObject============
@@ -423,50 +423,50 @@
   0009    | PushVar2 VsRest
   0012    | SetInputMark
   0013    | GetLocalMove l0
-  0015    | JumpIfFailure 15 -> 52
-  0018    | MatchWindowEnter 3 fail->50
+  0015    | JumpIfFailure 15 -> 56
+  0018    | MatchWindowEnter 3 fail->54
   0022    | MatchScrutinee r0
-  0024    | MatchType r0 array
-  0027    | MatchCount r0 >=1
-  0031    | MatchElem r1 r0[0]
-  0036    | MatchBind l3 r1
-  0039    | MatchSlice r2 r0[1..^0]
-  0044    | MatchBind l4 r2
-  0047    | Jump 47 -> 51
-  0050    | MatchFail
-  0051    | MatchWindowExit
-  0052    | TakeRight 52 -> 94
-  0055    | GetLocalMove l1
-  0057    | JumpIfFailure 57 -> 94
-  0060    | MatchWindowEnter 3 fail->92
-  0064    | MatchScrutinee r0
-  0066    | MatchType r0 array
-  0069    | MatchCount r0 >=1
-  0073    | MatchElem r1 r0[0]
-  0078    | MatchBind l5 r1
-  0081    | MatchSlice r2 r0[1..^0]
-  0086    | MatchBind l6 r2
-  0089    | Jump 89 -> 93
-  0092    | MatchFail
-  0093    | MatchWindowExit
-  0094    | ConditionalThen 94 -> 127
-  0097    | GetConstant 11: _Array.ZipObject
-  0099    | GetLocalMove l4
-  0101    | GetLocalMove l6
-  0103    | PushEmptyObject
-  0104    | JumpIfFailure 104 -> 110
-  0107    | GetLocalMove l2
-  0109    | Merge
-  0110    | JumpIfFailure 110 -> 122
-  0113    | GetConstantMutable 12: {_0_}
-  0115    | GetLocalMove l3
-  0117    | GetLocalMove l5
-  0119    | InsertKeyVal 0
-  0121    | Merge
-  0122    | CallTailFunction 3
-  0124    | Jump 124 -> 129
-  0127    | GetLocalMove l2
-  0129    | End
+  0024    | MatchType r0 array fail->54
+  0029    | MatchCount r0 >=1 fail->54
+  0035    | MatchElem r1 r0[0]
+  0040    | MatchBind l3 r1
+  0043    | MatchSlice r2 r0[1..^0]
+  0048    | MatchBind l4 r2
+  0051    | Jump 51 -> 55
+  0054    | MatchFail
+  0055    | MatchWindowExit
+  0056    | TakeRight 56 -> 102
+  0059    | GetLocalMove l1
+  0061    | JumpIfFailure 61 -> 102
+  0064    | MatchWindowEnter 3 fail->100
+  0068    | MatchScrutinee r0
+  0070    | MatchType r0 array fail->100
+  0075    | MatchCount r0 >=1 fail->100
+  0081    | MatchElem r1 r0[0]
+  0086    | MatchBind l5 r1
+  0089    | MatchSlice r2 r0[1..^0]
+  0094    | MatchBind l6 r2
+  0097    | Jump 97 -> 101
+  0100    | MatchFail
+  0101    | MatchWindowExit
+  0102    | ConditionalThen 102 -> 135
+  0105    | GetConstant 11: _Array.ZipObject
+  0107    | GetLocalMove l4
+  0109    | GetLocalMove l6
+  0111    | PushEmptyObject
+  0112    | JumpIfFailure 112 -> 118
+  0115    | GetLocalMove l2
+  0117    | Merge
+  0118    | JumpIfFailure 118 -> 130
+  0121    | GetConstantMutable 12: {_0_}
+  0123    | GetLocalMove l3
+  0125    | GetLocalMove l5
+  0127    | InsertKeyVal 0
+  0129    | Merge
+  0130    | CallTailFunction 3
+  0132    | Jump 132 -> 137
+  0135    | GetLocalMove l2
+  0137    | End
   ========================================
   
   ============1:Array.ZipPairs============
@@ -492,53 +492,53 @@
   0009    | PushVar2 Rest2
   0012    | SetInputMark
   0013    | GetLocalMove l0
-  0015    | JumpIfFailure 15 -> 52
-  0018    | MatchWindowEnter 3 fail->50
+  0015    | JumpIfFailure 15 -> 56
+  0018    | MatchWindowEnter 3 fail->54
   0022    | MatchScrutinee r0
-  0024    | MatchType r0 array
-  0027    | MatchCount r0 >=1
-  0031    | MatchElem r1 r0[0]
-  0036    | MatchBind l3 r1
-  0039    | MatchSlice r2 r0[1..^0]
-  0044    | MatchBind l4 r2
-  0047    | Jump 47 -> 51
-  0050    | MatchFail
-  0051    | MatchWindowExit
-  0052    | TakeRight 52 -> 94
-  0055    | GetLocalMove l1
-  0057    | JumpIfFailure 57 -> 94
-  0060    | MatchWindowEnter 3 fail->92
-  0064    | MatchScrutinee r0
-  0066    | MatchType r0 array
-  0069    | MatchCount r0 >=1
-  0073    | MatchElem r1 r0[0]
-  0078    | MatchBind l5 r1
-  0081    | MatchSlice r2 r0[1..^0]
-  0086    | MatchBind l6 r2
-  0089    | Jump 89 -> 93
-  0092    | MatchFail
-  0093    | MatchWindowExit
-  0094    | ConditionalThen 94 -> 133
-  0097    | GetConstant 13: _Array.ZipPairs
-  0099    | GetLocalMove l4
-  0101    | GetLocalMove l6
-  0103    | PushEmptyArray
-  0104    | JumpIfFailure 104 -> 110
-  0107    | GetLocalMove l2
-  0109    | Merge
-  0110    | JumpIfFailure 110 -> 128
-  0113    | GetConstantMutable 14: [_]
-  0115    | GetConstantMutable 15: [_, _]
-  0117    | GetLocalMove l3
-  0119    | InsertAtIndex 0
-  0121    | GetLocalMove l5
-  0123    | InsertAtIndex 1
-  0125    | InsertAtIndex 0
-  0127    | Merge
-  0128    | CallTailFunction 3
-  0130    | Jump 130 -> 135
-  0133    | GetLocalMove l2
-  0135    | End
+  0024    | MatchType r0 array fail->54
+  0029    | MatchCount r0 >=1 fail->54
+  0035    | MatchElem r1 r0[0]
+  0040    | MatchBind l3 r1
+  0043    | MatchSlice r2 r0[1..^0]
+  0048    | MatchBind l4 r2
+  0051    | Jump 51 -> 55
+  0054    | MatchFail
+  0055    | MatchWindowExit
+  0056    | TakeRight 56 -> 102
+  0059    | GetLocalMove l1
+  0061    | JumpIfFailure 61 -> 102
+  0064    | MatchWindowEnter 3 fail->100
+  0068    | MatchScrutinee r0
+  0070    | MatchType r0 array fail->100
+  0075    | MatchCount r0 >=1 fail->100
+  0081    | MatchElem r1 r0[0]
+  0086    | MatchBind l5 r1
+  0089    | MatchSlice r2 r0[1..^0]
+  0094    | MatchBind l6 r2
+  0097    | Jump 97 -> 101
+  0100    | MatchFail
+  0101    | MatchWindowExit
+  0102    | ConditionalThen 102 -> 141
+  0105    | GetConstant 13: _Array.ZipPairs
+  0107    | GetLocalMove l4
+  0109    | GetLocalMove l6
+  0111    | PushEmptyArray
+  0112    | JumpIfFailure 112 -> 118
+  0115    | GetLocalMove l2
+  0117    | Merge
+  0118    | JumpIfFailure 118 -> 136
+  0121    | GetConstantMutable 14: [_]
+  0123    | GetConstantMutable 15: [_, _]
+  0125    | GetLocalMove l3
+  0127    | InsertAtIndex 0
+  0129    | GetLocalMove l5
+  0131    | InsertAtIndex 1
+  0133    | InsertAtIndex 0
+  0135    | Merge
+  0136    | CallTailFunction 3
+  0138    | Jump 138 -> 143
+  0141    | GetLocalMove l2
+  0143    | End
   ========================================
   
   ============1:Array.AppendN=============
@@ -613,38 +613,38 @@
   0003    | PushVar Rest
   0005    | PushVar2 VeryFirst
   0008    | GetLocalMove l0
-  0010    | JumpIfFailure 10 -> 47
-  0013    | MatchWindowEnter 3 fail->45
+  0010    | JumpIfFailure 10 -> 51
+  0013    | MatchWindowEnter 3 fail->49
   0017    | MatchScrutinee r0
-  0019    | MatchType r0 array
-  0022    | MatchCount r0 >=1
-  0026    | MatchElem r1 r0[0]
-  0031    | MatchBind l1 r1
-  0034    | MatchSlice r2 r0[1..^0]
-  0039    | MatchBind l2 r2
-  0042    | Jump 42 -> 46
-  0045    | MatchFail
-  0046    | MatchWindowExit
-  0047    | TakeRight 47 -> 81
-  0050    | GetLocalMove l1
-  0052    | JumpIfFailure 52 -> 81
-  0055    | MatchWindowEnter 2 fail->79
-  0059    | MatchScrutinee r0
-  0061    | MatchType r0 array
-  0064    | MatchCount r0 >=1
-  0068    | MatchElem r1 r0[0]
-  0073    | MatchBind l3 r1
-  0076    | Jump 76 -> 80
-  0079    | MatchFail
-  0080    | MatchWindowExit
-  0081    | TakeRight 81 -> 96
-  0084    | GetConstant 21: __Table.FirstPerRow
-  0086    | GetLocalMove l2
-  0088    | GetConstantMutable 22: [_]
-  0090    | GetLocalMove l3
-  0092    | InsertAtIndex 0
-  0094    | CallTailFunction 2
-  0096    | End
+  0019    | MatchType r0 array fail->49
+  0024    | MatchCount r0 >=1 fail->49
+  0030    | MatchElem r1 r0[0]
+  0035    | MatchBind l1 r1
+  0038    | MatchSlice r2 r0[1..^0]
+  0043    | MatchBind l2 r2
+  0046    | Jump 46 -> 50
+  0049    | MatchFail
+  0050    | MatchWindowExit
+  0051    | TakeRight 51 -> 89
+  0054    | GetLocalMove l1
+  0056    | JumpIfFailure 56 -> 89
+  0059    | MatchWindowEnter 2 fail->87
+  0063    | MatchScrutinee r0
+  0065    | MatchType r0 array fail->87
+  0070    | MatchCount r0 >=1 fail->87
+  0076    | MatchElem r1 r0[0]
+  0081    | MatchBind l3 r1
+  0084    | Jump 84 -> 88
+  0087    | MatchFail
+  0088    | MatchWindowExit
+  0089    | TakeRight 89 -> 104
+  0092    | GetConstant 21: __Table.FirstPerRow
+  0094    | GetLocalMove l2
+  0096    | GetConstantMutable 22: [_]
+  0098    | GetLocalMove l3
+  0100    | InsertAtIndex 0
+  0102    | CallTailFunction 2
+  0104    | End
   ========================================
   
   =========1:__Table.FirstPerRow==========
@@ -658,46 +658,46 @@
   0005    | PushVar First
   0007    | SetInputMark
   0008    | GetLocalMove l0
-  0010    | JumpIfFailure 10 -> 47
-  0013    | MatchWindowEnter 3 fail->45
+  0010    | JumpIfFailure 10 -> 51
+  0013    | MatchWindowEnter 3 fail->49
   0017    | MatchScrutinee r0
-  0019    | MatchType r0 array
-  0022    | MatchCount r0 >=1
-  0026    | MatchElem r1 r0[0]
-  0031    | MatchBind l2 r1
-  0034    | MatchSlice r2 r0[1..^0]
-  0039    | MatchBind l3 r2
-  0042    | Jump 42 -> 46
-  0045    | MatchFail
-  0046    | MatchWindowExit
-  0047    | TakeRight 47 -> 81
-  0050    | GetLocalMove l2
-  0052    | JumpIfFailure 52 -> 81
-  0055    | MatchWindowEnter 2 fail->79
-  0059    | MatchScrutinee r0
-  0061    | MatchType r0 array
-  0064    | MatchCount r0 >=1
-  0068    | MatchElem r1 r0[0]
-  0073    | MatchBind l4 r1
-  0076    | Jump 76 -> 80
-  0079    | MatchFail
-  0080    | MatchWindowExit
-  0081    | ConditionalThen 81 -> 110
-  0084    | GetConstant 21: __Table.FirstPerRow
-  0086    | GetLocalMove l3
-  0088    | PushEmptyArray
-  0089    | JumpIfFailure 89 -> 95
-  0092    | GetLocalMove l1
-  0094    | Merge
-  0095    | JumpIfFailure 95 -> 105
-  0098    | GetConstantMutable 23: [_]
-  0100    | GetLocalMove l4
-  0102    | InsertAtIndex 0
-  0104    | Merge
-  0105    | CallTailFunction 2
-  0107    | Jump 107 -> 112
-  0110    | GetLocalMove l1
-  0112    | End
+  0019    | MatchType r0 array fail->49
+  0024    | MatchCount r0 >=1 fail->49
+  0030    | MatchElem r1 r0[0]
+  0035    | MatchBind l2 r1
+  0038    | MatchSlice r2 r0[1..^0]
+  0043    | MatchBind l3 r2
+  0046    | Jump 46 -> 50
+  0049    | MatchFail
+  0050    | MatchWindowExit
+  0051    | TakeRight 51 -> 89
+  0054    | GetLocalMove l2
+  0056    | JumpIfFailure 56 -> 89
+  0059    | MatchWindowEnter 2 fail->87
+  0063    | MatchScrutinee r0
+  0065    | MatchType r0 array fail->87
+  0070    | MatchCount r0 >=1 fail->87
+  0076    | MatchElem r1 r0[0]
+  0081    | MatchBind l4 r1
+  0084    | Jump 84 -> 88
+  0087    | MatchFail
+  0088    | MatchWindowExit
+  0089    | ConditionalThen 89 -> 118
+  0092    | GetConstant 21: __Table.FirstPerRow
+  0094    | GetLocalMove l3
+  0096    | PushEmptyArray
+  0097    | JumpIfFailure 97 -> 103
+  0100    | GetLocalMove l1
+  0102    | Merge
+  0103    | JumpIfFailure 103 -> 113
+  0106    | GetConstantMutable 23: [_]
+  0108    | GetLocalMove l4
+  0110    | InsertAtIndex 0
+  0112    | Merge
+  0113    | CallTailFunction 2
+  0115    | Jump 115 -> 120
+  0118    | GetLocalMove l1
+  0120    | End
   ========================================
   
   ==========1:_Table.RestPerRow===========
@@ -724,58 +724,58 @@
   0005    | PushVar2 RowRest
   0008    | SetInputMark
   0009    | GetLocalMove l0
-  0011    | JumpIfFailure 11 -> 48
-  0014    | MatchWindowEnter 3 fail->46
+  0011    | JumpIfFailure 11 -> 52
+  0014    | MatchWindowEnter 3 fail->50
   0018    | MatchScrutinee r0
-  0020    | MatchType r0 array
-  0023    | MatchCount r0 >=1
-  0027    | MatchElem r1 r0[0]
-  0032    | MatchBind l2 r1
-  0035    | MatchSlice r2 r0[1..^0]
-  0040    | MatchBind l3 r2
-  0043    | Jump 43 -> 47
-  0046    | MatchFail
-  0047    | MatchWindowExit
-  0048    | ConditionalThen 48 -> 134
-  0051    | SetInputMark
-  0052    | GetLocalMove l2
-  0054    | JumpIfFailure 54 -> 83
-  0057    | MatchWindowEnter 2 fail->81
-  0061    | MatchScrutinee r0
-  0063    | MatchType r0 array
-  0066    | MatchCount r0 >=1
-  0070    | MatchSlice r1 r0[1..^0]
-  0075    | MatchBind l4 r1
-  0078    | Jump 78 -> 82
-  0081    | MatchFail
-  0082    | MatchWindowExit
-  0083    | ConditionalThen 83 -> 112
-  0086    | GetConstant 24: __Table.RestPerRow
-  0088    | GetLocalMove l3
-  0090    | PushEmptyArray
-  0091    | JumpIfFailure 91 -> 97
-  0094    | GetLocalMove l1
-  0096    | Merge
-  0097    | JumpIfFailure 97 -> 107
-  0100    | GetConstantMutable 25: [_]
-  0102    | GetLocalMove l4
-  0104    | InsertAtIndex 0
-  0106    | Merge
-  0107    | CallTailFunction 2
-  0109    | Jump 109 -> 131
-  0112    | GetConstant 24: __Table.RestPerRow
-  0114    | GetLocalMove l3
-  0116    | PushEmptyArray
-  0117    | JumpIfFailure 117 -> 123
-  0120    | GetLocalMove l1
-  0122    | Merge
-  0123    | JumpIfFailure 123 -> 129
-  0126    | GetConstant 26: [[]]
-  0128    | Merge
-  0129    | CallTailFunction 2
-  0131    | Jump 131 -> 136
-  0134    | GetLocalMove l1
-  0136    | End
+  0020    | MatchType r0 array fail->50
+  0025    | MatchCount r0 >=1 fail->50
+  0031    | MatchElem r1 r0[0]
+  0036    | MatchBind l2 r1
+  0039    | MatchSlice r2 r0[1..^0]
+  0044    | MatchBind l3 r2
+  0047    | Jump 47 -> 51
+  0050    | MatchFail
+  0051    | MatchWindowExit
+  0052    | ConditionalThen 52 -> 142
+  0055    | SetInputMark
+  0056    | GetLocalMove l2
+  0058    | JumpIfFailure 58 -> 91
+  0061    | MatchWindowEnter 2 fail->89
+  0065    | MatchScrutinee r0
+  0067    | MatchType r0 array fail->89
+  0072    | MatchCount r0 >=1 fail->89
+  0078    | MatchSlice r1 r0[1..^0]
+  0083    | MatchBind l4 r1
+  0086    | Jump 86 -> 90
+  0089    | MatchFail
+  0090    | MatchWindowExit
+  0091    | ConditionalThen 91 -> 120
+  0094    | GetConstant 24: __Table.RestPerRow
+  0096    | GetLocalMove l3
+  0098    | PushEmptyArray
+  0099    | JumpIfFailure 99 -> 105
+  0102    | GetLocalMove l1
+  0104    | Merge
+  0105    | JumpIfFailure 105 -> 115
+  0108    | GetConstantMutable 25: [_]
+  0110    | GetLocalMove l4
+  0112    | InsertAtIndex 0
+  0114    | Merge
+  0115    | CallTailFunction 2
+  0117    | Jump 117 -> 139
+  0120    | GetConstant 24: __Table.RestPerRow
+  0122    | GetLocalMove l3
+  0124    | PushEmptyArray
+  0125    | JumpIfFailure 125 -> 131
+  0128    | GetLocalMove l1
+  0130    | Merge
+  0131    | JumpIfFailure 131 -> 137
+  0134    | GetConstant 26: [[]]
+  0136    | Merge
+  0137    | CallTailFunction 2
+  0139    | Jump 139 -> 144
+  0142    | GetLocalMove l1
+  0144    | End
   ========================================
   
   ========1:Table.RotateClockwise=========
@@ -822,36 +822,36 @@
   0003    | PushVar Rest
   0005    | SetInputMark
   0006    | GetLocalMove l1
-  0008    | JumpIfFailure 8 -> 45
-  0011    | MatchWindowEnter 3 fail->43
+  0008    | JumpIfFailure 8 -> 49
+  0011    | MatchWindowEnter 3 fail->47
   0015    | MatchScrutinee r0
-  0017    | MatchType r0 array
-  0020    | MatchCount r0 >=1
-  0024    | MatchElem r1 r0[0]
-  0029    | MatchBind l3 r1
-  0032    | MatchSlice r2 r0[1..^0]
-  0037    | MatchBind l4 r2
-  0040    | Jump 40 -> 44
-  0043    | MatchFail
-  0044    | MatchWindowExit
-  0045    | ConditionalThen 45 -> 82
-  0048    | GetConstant 30: _Table.ZipObjects
-  0050    | GetLocal l0
-  0052    | GetLocalMove l4
-  0054    | PushEmptyArray
-  0055    | JumpIfFailure 55 -> 61
-  0058    | GetLocalMove l2
-  0060    | Merge
-  0061    | JumpIfFailure 61 -> 77
-  0064    | GetConstantMutable 31: [_]
-  0066    | GetConstant 32: Array.ZipObject
-  0068    | GetLocalMove l0
-  0070    | GetLocalMove l3
-  0072    | CallFunction 2
-  0074    | InsertAtIndex 0
-  0076    | Merge
-  0077    | CallTailFunction 3
-  0079    | Jump 79 -> 84
-  0082    | GetLocalMove l2
-  0084    | End
+  0017    | MatchType r0 array fail->47
+  0022    | MatchCount r0 >=1 fail->47
+  0028    | MatchElem r1 r0[0]
+  0033    | MatchBind l3 r1
+  0036    | MatchSlice r2 r0[1..^0]
+  0041    | MatchBind l4 r2
+  0044    | Jump 44 -> 48
+  0047    | MatchFail
+  0048    | MatchWindowExit
+  0049    | ConditionalThen 49 -> 86
+  0052    | GetConstant 30: _Table.ZipObjects
+  0054    | GetLocal l0
+  0056    | GetLocalMove l4
+  0058    | PushEmptyArray
+  0059    | JumpIfFailure 59 -> 65
+  0062    | GetLocalMove l2
+  0064    | Merge
+  0065    | JumpIfFailure 65 -> 81
+  0068    | GetConstantMutable 31: [_]
+  0070    | GetConstant 32: Array.ZipObject
+  0072    | GetLocalMove l0
+  0074    | GetLocalMove l3
+  0076    | CallFunction 2
+  0078    | InsertAtIndex 0
+  0080    | Merge
+  0081    | CallTailFunction 3
+  0083    | Jump 83 -> 88
+  0086    | GetLocalMove l2
+  0088    | End
   ========================================

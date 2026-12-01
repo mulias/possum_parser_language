@@ -318,18 +318,18 @@
   ========================================
   0000    | PushVar2 N
   0003    | CallFunctionLocal l0
-  0005    | JumpIfFailure 5 -> 29
-  0008    | MatchWindowEnter 2 fail->27
+  0005    | JumpIfFailure 5 -> 33
+  0008    | MatchWindowEnter 2 fail->31
   0012    | MatchScrutinee r0
-  0014    | MatchType r0 string
-  0017    | MatchCast r1 <- num r0
-  0021    | MatchBind l1 r1
-  0024    | Jump 24 -> 28
-  0027    | MatchFail
-  0028    | MatchWindowExit
-  0029    | TakeRight 29 -> 34
-  0032    | GetLocalMove l1
-  0034    | End
+  0014    | MatchType r0 string fail->31
+  0019    | MatchCast r1 <- num r0 fail->31
+  0025    | MatchBind l1 r1
+  0028    | Jump 28 -> 32
+  0031    | MatchFail
+  0032    | MatchWindowExit
+  0033    | TakeRight 33 -> 38
+  0036    | GetLocalMove l1
+  0038    | End
   ========================================
   
   ==============1:as_string===============
