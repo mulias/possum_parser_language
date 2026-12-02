@@ -5116,3 +5116,66 @@ then the cursor scheduler continues.
   0156    | InsertAtIndex 1
   0158    | End
   ========================================
+
+A number merge subtracts each known term whose sign matches the
+leftover's and adds the others. `B` is the leftover; `A` and the call
+are negated terms, so both are added. The call's negation becomes the
+term's sign rather than a `NegateNumber`.
+
+  $ possum -p 'const([2, 5]) -> [A, B - A - Num.Inc(0)] $ B' -i ''
+  
+  =================0:@Add=================
+  0000    | GetLocal l0
+  0002    | GetLocal l1
+  0004    | NativeCode 1: addNative
+  0006    | End
+  ========================================
+  
+  ================4:const=================
+  const(C) = "" $ C
+  ========================================
+  0000    | GetLocalMove l0
+  0002    | End
+  ========================================
+  
+  ===============9:Num.Inc================
+  Num.Inc(N) = @Add(N, 1)
+  ========================================
+  0000    | GetConstant 0: @Add
+  0002    | GetLocalMove l0
+  0004    | PushInteger 1
+  0006    | CallTailFunction 2
+  0008    | End
+  ========================================
+  
+  ================2:@main=================
+  const([2, 5]) -> [A, B - A - Num.Inc(0)] $ B
+  ========================================
+  0000    | PushVar A
+  0002    | PushVar B
+  0004    | MatchReserve 4
+  0006    | GetConstant 0: const
+  0008    | GetConstant 1: [2, 5]
+  0010    | CallFunction 1
+  0012    | JumpIfFailure 12 -> 77
+  0015    | MatchScrutinee r2
+  0017    | MatchType r2 array fail->73
+  0022    | MatchCount r2 ==2 fail->73
+  0028    | MatchElem r3 r2[0]
+  0033    | MatchBind l0 r3
+  0036    | MatchElem r4 r2[1]
+  0041    | MatchMergeNum r5 r4 - 0 fail->73
+  0049    | GetLocalMove l0
+  0051    | MatchAddEval r5 <- r5 + <pop> fail->73
+  0056    | GetConstant 3: Num.Inc
+  0058    | PushInteger 0
+  0060    | CallFunction 1
+  0062    | MatchAddEval r5 <- r5 + <pop> fail->73
+  0067    | MatchBind l1 r5
+  0070    | Jump 70 -> 74
+  0073    | MatchFail
+  0074    | MatchRelease r2 4
+  0077    | TakeRight 77 -> 82
+  0080    | GetLocalMove l1
+  0082    | End
+  ========================================

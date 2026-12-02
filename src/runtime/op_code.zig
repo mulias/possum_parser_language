@@ -139,6 +139,7 @@ pub const OpCode = enum(u8) {
     MatchStrLit,
     MatchSubScrutinee,
     MatchSubtractEval,
+    MatchAddEval,
     MatchMergeEval,
     MatchType,
     MatchWindowEnter,
@@ -334,6 +335,7 @@ pub const OpCode = enum(u8) {
             .MatchRepeatValue,
             .MatchSpanVal,
             .MatchSubtractEval,
+            .MatchAddEval,
             .MatchMergeEval,
             .MatchDivideEval,
             => .{ .fixed = .{ .pops = 1, .pushes = 0 } },
@@ -567,6 +569,7 @@ pub const OpCode = enum(u8) {
             .MatchRepeatValue,
             .MatchSpanVal,
             .MatchSubtractEval,
+            .MatchAddEval,
             // Release evaluated parts and transfer the residual into its register.
             .MatchMergeEval,
             .MatchDivideEval,
@@ -653,6 +656,7 @@ pub const OpCode = enum(u8) {
             .MatchRepeatValue,
             .MatchRepeatChunk,
             .MatchSubtractEval,
+            .MatchAddEval,
             .MatchMergeEval,
             .MatchDivideEval,
             .MatchRefail,
@@ -831,9 +835,10 @@ pub const OpCode = enum(u8) {
             .MatchType => self.matchTypeInstruction(chunk, writer, offset),
             .MatchCount => self.matchCountInstruction(chunk, writer, offset),
             .MatchEval => self.matchEvalInstruction(chunk, writer, offset),
-            .MatchSubtractEval => self.matchSubtractEvalInstruction(chunk, writer, offset),
+            .MatchSubtractEval => self.matchArithmeticEvalInstruction(chunk, writer, offset, "-"),
+            .MatchAddEval => self.matchArithmeticEvalInstruction(chunk, writer, offset, "+"),
             .MatchMergeEval => self.matchMergeEvalInstruction(chunk, writer, offset),
-            .MatchDivideEval => self.matchDivideEvalInstruction(chunk, writer, offset),
+            .MatchDivideEval => self.matchArithmeticEvalInstruction(chunk, writer, offset, "/"),
             .MatchRepeatChunk,
             .MatchRepeatValue,
             => self.matchRepeatInstruction(chunk, writer, offset),
@@ -1173,17 +1178,10 @@ pub const OpCode = enum(u8) {
         return self.endMatchInstruction(chunk, writer, offset + 2);
     }
 
-    fn matchSubtractEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
+    fn matchArithmeticEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize, operator: []const u8) !usize {
         const dst = chunk.read(offset + 1);
         const src = chunk.read(offset + 2);
-        try writer.print("{s} r{} <- r{} - <pop>", .{ @tagName(self), dst, src });
-        return self.endMatchInstruction(chunk, writer, offset + 3);
-    }
-
-    fn matchDivideEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
-        const dst = chunk.read(offset + 1);
-        const src = chunk.read(offset + 2);
-        try writer.print("{s} r{} <- r{} / <pop>", .{ @tagName(self), dst, src });
+        try writer.print("{s} r{} <- r{} {s} <pop>", .{ @tagName(self), dst, src, operator });
         return self.endMatchInstruction(chunk, writer, offset + 3);
     }
 

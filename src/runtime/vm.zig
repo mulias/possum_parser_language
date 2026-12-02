@@ -1281,25 +1281,8 @@ pub const VM = struct {
                 const residual = if (negate) sum - src_float else src_float - sum;
                 self.storeScratch(dst, Elem.numberFloat(residual));
             },
-            .MatchSubtractEval => {
-                const dst = self.readByte();
-                const src = self.readByte();
-                const fail_ip = self.readFailTarget();
-                const part = self.pop();
-                const src_value = self.getScratch(src);
-                if (numberFloatOf(src_value, self.strings)) |src_float| {
-                    if (numberFloatOf(part, self.strings)) |part_float| {
-                        self.storeScratch(dst, Elem.numberFloat(src_float - part_float));
-                        part.release();
-                    } else {
-                        part.release();
-                        self.cur_frame.ip = fail_ip;
-                    }
-                } else {
-                    part.release();
-                    self.cur_frame.ip = fail_ip;
-                }
-            },
+            .MatchSubtractEval => self.matchResidualArithmetic(.subtract),
+            .MatchAddEval => self.matchResidualArithmetic(.add),
             .MatchMergeEval => {
                 const dst = self.readByte();
                 const src = self.readByte();
@@ -2382,6 +2365,29 @@ pub const VM = struct {
     fn storeScratchDerived(self: *VM, slot: usize, elem: Elem) void {
         elem.retain();
         self.storeScratch(slot, elem);
+    }
+
+    // Add or subtract a popped value into a numeric residual. A non-number fails
+    // the match.
+    fn matchResidualArithmetic(self: *VM, operation: enum { add, subtract }) void {
+        const dst = self.readByte();
+        const src = self.readByte();
+        const fail_ip = self.readFailTarget();
+        const part = self.pop();
+        defer part.release();
+        const src_float = numberFloatOf(self.getScratch(src), self.strings) orelse {
+            self.cur_frame.ip = fail_ip;
+            return;
+        };
+        const part_float = numberFloatOf(part, self.strings) orelse {
+            self.cur_frame.ip = fail_ip;
+            return;
+        };
+        const residual = switch (operation) {
+            .add => src_float + part_float,
+            .subtract => src_float - part_float,
+        };
+        self.storeScratch(dst, Elem.numberFloat(residual));
     }
 
     // Cursors, counts, and claim targets are held as float numbers.

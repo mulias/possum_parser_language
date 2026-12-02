@@ -2787,7 +2787,7 @@ const PatternScope = struct {
             .number => |step| step,
             .boolean => |step| return self.emitBoolMergeSolve(step, src_reg, region),
         };
-        if (step.has_runtime_part) {
+        if (step.terms.len > 0) {
             try self.emitNumMergeRuntime(parts, step, src_reg, region);
             return;
         }
@@ -2840,8 +2840,9 @@ const PatternScope = struct {
         }
     }
 
-    // Subtract constant and runtime parts from a numeric scrutinee, then match
-    // the leftover against the residual.
+    // Subtract the constant parts from a numeric scrutinee, then subtract each term
+    // whose sign matches the leftover's and add the others. Match the leftover
+    // against the residual.
     fn emitNumMergeRuntime(
         self: *PatternScope,
         parts: []const Ast.Part,
@@ -2866,17 +2867,15 @@ const PatternScope = struct {
             .dst = residual,
             .src = src_reg,
             .constant = constant,
-            .negate = false,
+            .negate = step.negate,
         } }, region);
-        for (parts, 0..) |part, i| {
-            if (i == step.part_index) continue;
-            const is_const = switch (part) {
-                .expr => |id| self.ast.constNumberNode(id),
-                else => false,
-            };
-            if (is_const) continue;
-            try self.emitEvaluablePartValue(part, region);
-            _ = try self.push(.{ .match_residual_eval = .{ .op = .MatchSubtractEval, .dst = residual, .src = residual } }, region);
+        for (step.terms) |term| {
+            try self.emitEvaluablePartValue(term.part, region);
+            _ = try self.push(.{ .match_residual_eval = .{
+                .op = if (term.negate == step.negate) .MatchSubtractEval else .MatchAddEval,
+                .dst = residual,
+                .src = residual,
+            } }, region);
         }
         try self.emitNumMergeLeftover(step, residual, region);
     }

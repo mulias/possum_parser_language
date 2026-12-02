@@ -482,13 +482,19 @@ pub const MergeStep = union(enum) {
     boolean: BoolMergeStep,
 };
 
-/// Numeric residual strategy. Runtime parts are subtracted after folded constants;
+/// Numeric residual strategy. Terms are added or subtracted after folded constants;
 /// negate reverses the residual sign before matching the leftover.
 pub const NumMergeStep = struct {
     part_index: usize,
     negate: bool,
     leftover: Leftover,
-    has_runtime_part: bool,
+    terms: []const Term,
+
+    /// A known part evaluated at match time: a read, a global, or an expression.
+    pub const Term = struct {
+        part: Part,
+        negate: bool,
+    };
 
     /// The numeric residual's consumer. A sub-pattern receives it in a child window.
     pub const Leftover = union(enum) {

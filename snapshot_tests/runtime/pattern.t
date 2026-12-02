@@ -314,6 +314,113 @@ A negated function call in a merge is an evaluated part, like the call.
   $ possum -p 'const([2, 5]) -> [A, 7 - A] $ A' -i ''
   2
 
+A number merge accepts any mix of signs. Known parts other than constants
+are added or subtracted at match time, by whether their sign matches the
+leftover's. A non-number part fails the match.
+
+  $ possum -p 'const([2, 5]) -> [A, B - A] $ B' -i ''
+  7
+
+  $ possum -p 'const([2, 5]) -> [A, -A + B] $ B' -i ''
+  7
+
+  $ possum -p 'const([1, 7]) -> [B, 10 - A - B] $ A' -i ''
+  2
+
+  $ possum -p 'const([2, 5]) -> [A, 7 - A - Num.Inc(-1)] $ A' -i ''
+  2
+
+  $ possum -p 'const([2, 4]) -> [A, 7 - A - Num.Inc(0)] $ A' -i ''
+  2
+
+  $ possum -p 'const([2, 9]) -> [A, 7 - A - Num.Inc(0)] $ A' -i ''
+  
+  Parse Failure: value [2, 9] did not match pattern [A, 7 - A - Num.Inc(0)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:17-40:
+  
+  1 \xe2\x96\x8f const([2, 9]) -> [A, 7 - A - Num.Inc(0)] $ A (esc)
+    \xe2\x96\x8f                  ^^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($7) -> (10 - A - Num.Inc(0)) $ A' -i ''
+  2
+
+  $ possum -p 'const(["x", 5]) -> [A, B - A] $ B' -i ''
+  
+  Parse Failure: value ["x", 5] did not match pattern [A, B - A]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:19-29:
+  
+  1 \xe2\x96\x8f const(["x", 5]) -> [A, B - A] $ B (esc)
+    \xe2\x96\x8f                    ^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'S(X) = "a" ; const($7) -> (A - S(0)) $ A' -i ''
+  
+  Parse Failure: value 7 did not match pattern (A - S(0))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:26-36:
+  
+  1 \xe2\x96\x8f S(X) = "a" ; const($7) -> (A - S(0)) $ A (esc)
+    \xe2\x96\x8f                           ^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const([2, "x7"]) -> [A, "x%(B - A)"] $ B' -i ''
+  9
+
+  $ possum -p 'const([2, "x-1"]) -> [A, "x%(B - A - Num.Inc(0))"] $ B' -i ''
+  2
+
+  $ possum -p 'const([2, 5]) -> [A, B + A] $ B' -i ''
+  3
+
+  $ possum -p 'const(["x", 5]) -> [A, B + A] $ B' -i ''
+  
+  Parse Failure: value ["x", 5] did not match pattern [A, B + A]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:19-29:
+  
+  1 \xe2\x96\x8f const(["x", 5]) -> [A, B + A] $ B (esc)
+    \xe2\x96\x8f                    ^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
 A string merge whose parts match substrings in place — string constants,
 template sub-patterns — takes the span-cursor path: fixed parts chomp
 from both ends and the solvable binds the residual span. A template

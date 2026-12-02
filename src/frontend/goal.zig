@@ -2856,7 +2856,7 @@ fn printNumMergeStep(writer: *Writer, step: Ast.NumMergeStep) Writer.Error!void 
         .placeholder => {},
     }
     if (step.negate) try writer.writeAll(" negate");
-    if (step.has_runtime_part) try writer.writeAll(" runtime");
+    if (step.terms.len > 0) try writer.writeAll(" runtime");
 }
 
 fn printBoolMergeStep(writer: *Writer, step: Ast.BoolMergeStep) Writer.Error!void {
