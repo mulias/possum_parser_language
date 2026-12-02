@@ -254,7 +254,7 @@ const Analyzer = struct {
             .ident => |*ident| try self.readIdent(env, ident, rnode.region),
             .call => |call| {
                 try self.analyzeGoal(env, call.callee);
-                for (call.args) |arg| try self.analyzeGoal(env, arg);
+                for (call.args) |arg| try self.analyzeOperand(env, arg);
             },
             .lambda => |*lambda| try self.analyzeLambda(env, lambda, rnode.region),
             .seq => |seq| for (seq.goals.items) |goal| try self.analyzeGoal(env, goal),
@@ -268,8 +268,8 @@ const Analyzer = struct {
             },
             .neg, .to_string => |inner| try self.analyzeGoal(env, inner),
             .range => |range| {
-                if (range.lower) |lower| try self.analyzeGoal(env, lower);
-                if (range.upper) |upper| try self.analyzeGoal(env, upper);
+                if (range.lower) |lower| try self.analyzeOperand(env, lower);
+                if (range.upper) |upper| try self.analyzeOperand(env, upper);
             },
             .array => |elems| for (elems.items) |elem| try self.analyzeGoal(env, elem),
             .object => |pairs| for (pairs.items) |pair| {
@@ -280,6 +280,16 @@ const Analyzer = struct {
             .match => |*match| try self.analyzeMatch(env, match),
             .repeat => |*repeat| try self.analyzeRepeat(env, repeat),
         }
+    }
+
+    // Evaluation continues past a failed call argument or range bound, so its
+    // bindings stay inside it.
+    fn analyzeOperand(self: *Analyzer, env: *Env, id: Ast.NodeId) Allocator.Error!void {
+        if (!self.ast.containsBind(id)) return self.analyzeGoal(env, id);
+        var operand_env = env.*;
+        try self.analyzeGoal(&operand_env, id);
+        const before = env.*;
+        markStaleBinds(env, &before, &operand_env);
     }
 
     fn analyzeLambda(self: *Analyzer, env: *Env, lambda: *Ast.Lambda, region: Region) !void {

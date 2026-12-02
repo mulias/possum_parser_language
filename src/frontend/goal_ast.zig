@@ -84,6 +84,36 @@ fn bareIdentName(self: *const Goal, id: NodeId) ?PathTable.Id {
     };
 }
 
+/// Whether evaluating the goal may bind a local. Lambdas are separate frames.
+pub fn containsBind(self: *const Goal, id: NodeId) bool {
+    return switch (self.goals.items[id].node) {
+        .true, .false, .null, .string, .number_string, .number_float, .ident, .lambda => false,
+        .match => true,
+        .repeat => |repeat| repeat.count_test != null or self.containsBind(repeat.body),
+        .call => |call| self.containsBind(call.callee) or for (call.args) |arg| {
+            if (self.containsBind(arg)) break true;
+        } else false,
+        .seq => |seq| for (seq.goals.items) |goal| {
+            if (self.containsBind(goal)) break true;
+        } else false,
+        .merge => |merge| self.containsBind(merge.left) or self.containsBind(merge.right),
+        .mult => |mult| self.containsBind(mult.left) or self.containsBind(mult.right),
+        .neg, .to_string => |inner| self.containsBind(inner),
+        .range => |range| (if (range.lower) |lower| self.containsBind(lower) else false) or
+            (if (range.upper) |upper| self.containsBind(upper) else false),
+        .array => |elems| for (elems.items) |elem| {
+            if (self.containsBind(elem)) break true;
+        } else false,
+        .object => |pairs| for (pairs.items) |pair| {
+            if (self.containsBind(pair.key) or self.containsBind(pair.value)) break true;
+        } else false,
+        .alt => |arms| for (arms.items) |arm| {
+            if (arm.guard) |guard| if (self.containsBind(guard)) break true;
+            if (arm.body) |body| if (self.containsBind(body)) break true;
+        } else false,
+    };
+}
+
 pub const GoalType = enum {
     alt,
     seq,

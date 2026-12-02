@@ -245,3 +245,27 @@ destructure left unbound.
 
   $ possum -p '("a" -> A) + ("b" $ A)' -i 'ab'
   "aa"
+
+A call argument is a scope. A bind used inside its own argument works,
+and a later destructure of the same name binds again.
+
+  $ possum -p 'K(X) = X ; "" $ K((([2] -> [B]) $ B))' -i ''
+  2
+
+  $ possum -p 'K(X) = X ; "" $ (K([2] -> [B]) & ([3] -> [B]) $ B)' -i ''
+  3
+
+  $ possum -p '"" $ (([1, 2] -> [A, B]) $ [B, A])' -i ''
+  [2, 1]
+
+  $ possum -p '"" $ (([1] -> [A]) ? A : 0)' -i ''
+  1
+
+  $ possum -p '"" $ ((([1] -> [A]) -> [B]) $ [A, B])' -i ''
+  [1, 1]
+
+  $ possum -p '"" $ {...({"x": 1} -> {"x": X} ? {"y": X} : {})}' -i ''
+  {"y": 1}
+
+  $ possum -p '("a" -> A) | ("b" -> A) $ A' -i 'b'
+  "b"

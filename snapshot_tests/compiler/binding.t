@@ -122,6 +122,79 @@ read a variable bound by a later element.
   [UnboundVariable]
   [1]
 
+
+
+
+A call argument and a range bound are scopes: a failed argument is still
+passed to the callee, so a variable bound inside an argument is out of
+scope in later arguments and after the call.
+
+  $ possum -p 'K(X) = 5 ; "" $ (K([2] -> [B, C]) $ B)' -i ''
+  
+  Program Error: variable 'B' is unbound here: its binding is out of scope
+  
+  program:1:36-37:
+  1 \xe2\x96\x8f K(X) = 5 ; "" $ (K([2] -> [B, C]) $ B) (esc)
+    \xe2\x96\x8f                                     ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'K(X) = 5 ; "" $ (K([2] -> [B]) $ B)' -i ''
+  
+  Program Error: variable 'B' is unbound here: its binding is out of scope
+  
+  program:1:33-34:
+  1 \xe2\x96\x8f K(X) = 5 ; "" $ (K([2] -> [B]) $ B) (esc)
+    \xe2\x96\x8f                                  ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'K(X, Y) = 5 ; "" $ K([2] -> [B, C], B)' -i ''
+  
+  Program Error: variable 'B' is unbound here: its binding is out of scope
+  
+  program:1:36-37:
+  1 \xe2\x96\x8f K(X, Y) = 5 ; "" $ K([2] -> [B, C], B) (esc)
+    \xe2\x96\x8f                                     ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'K(X) = 5 ; "" $ [K([2] -> [B, C]), B]' -i ''
+  
+  Program Error: variable 'B' is unbound here: its binding is out of scope
+  
+  program:1:35-36:
+  1 \xe2\x96\x8f K(X) = 5 ; "" $ [K([2] -> [B, C]), B] (esc)
+    \xe2\x96\x8f                                    ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'k(V) = "" $ 5 ; k([2] -> [B]) $ B' -i ''
+  
+  Program Error: variable 'B' is unbound here: its binding is out of scope
+  
+  program:1:32-33:
+  1 \xe2\x96\x8f k(V) = "" $ 5 ; k([2] -> [B]) $ B (esc)
+    \xe2\x96\x8f                                 ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'L = "a" ; (("a" -> A) $ L).."z" $ A' -i 'b'
+  
+  Program Error: variable 'A' is unbound here: its binding is out of scope
+  
+  program:1:34-35:
+  1 \xe2\x96\x8f L = "a" ; (("a" -> A) $ L).."z" $ A (esc)
+    \xe2\x96\x8f                                   ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
 The pattern solver can solve for at most one unbound part per merge, so a
 merge with a second unbound part is a compile error.
 

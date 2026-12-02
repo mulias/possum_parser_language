@@ -119,7 +119,9 @@ Patterns can contain variables that are both bound and unbound. Variables must b
 A binding made inside a parser that fails is out of scope afterward:
   - The right side of `|` and the else branch of `?:` run only after the left side or condition failed, so they do not see its bindings and may bind the same variable fresh.
   - A variable bound in every branch of an alternation is bound afterward. A variable bound in only some branches is neither bound nor unbound on the paths that follow; using it there is a compile error.
-  - Reading a variable that has no binding in scope — never bound, bound only in a failed alternative, or bound only inside a repeat body — is a compile error.
+  - Reading a variable that has no binding in scope — never bound, bound only in a failed alternative, bound only inside a repeat body, or bound only inside a function call argument — is a compile error.
+
+A destructure inside a value binds left to right: a variable bound in one operand of an array, object, merge, template, or `*` is bound in later operands and after the value. When the destructure fails, the value fails and its later operands do not run. A function call argument is a scope instead. A failed argument is still passed to the function, so a variable bound inside an argument is out of scope in later arguments and after the call: `K([2] -> [B]) $ B` is a compile error, while `([2] -> [B]) $ K(B)` is not.
 
 | Destructured Value      | Description                                               |
 | ----------------------- | --------------------------------------------------------- |
