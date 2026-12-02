@@ -913,8 +913,10 @@ pub const Compiler = struct {
             },
             .mult => |mult| {
                 try self.writeGoal(module_id, ast, mult.left);
+                const jumpIndex = if (containsBind(ast, mult.left)) try self.emitJump(.JumpIfFailure, region) else null;
                 try self.writeGoal(module_id, ast, mult.right);
                 try self.emitOp(.RepeatValue, region);
+                if (jumpIndex) |index| self.patchJump(index);
             },
             .neg => |inner| {
                 // Parser negation changes the parser literal; value negation changes its result.
@@ -1226,6 +1228,9 @@ pub const Compiler = struct {
         const constant_index = self.ir().nextIndex();
         try self.writeConstant(module_id, array.dyn.elem(), region);
 
+        var end_jumps = ArrayList(Ir.Index).empty;
+        defer end_jumps.deinit(self.vm.allocator);
+
         var mutated = false;
         for (elems, 0..) |elem_id, index| {
             var literal = try self.goalValueToElem(ast, elem_id);
@@ -1242,10 +1247,14 @@ pub const Compiler = struct {
             } else {
                 try self.writeGoal(module_id, ast, elem_id);
                 try self.emitUnaryOp(.InsertAtIndex, @intCast(index), ast.goals.items[elem_id].region);
+                if (containsBind(ast, elem_id)) {
+                    try end_jumps.append(self.vm.allocator, try self.emitJump(.JumpIfFailure, region));
+                }
                 try array.append(self.vm, try self.placeholderVar());
                 mutated = true;
             }
         }
+        for (end_jumps.items) |jumpIndex| self.patchJump(jumpIndex);
         if (mutated) self.ir().patchConstantMutable(constant_index);
     }
 
@@ -1257,6 +1266,9 @@ pub const Compiler = struct {
         var object = try Elem.DynElem.Object.create(self.vm, 0);
         const constant_index = self.ir().nextIndex();
         try self.writeConstant(module_id, object.dyn.elem(), region);
+
+        var end_jumps = ArrayList(Ir.Index).empty;
+        defer end_jumps.deinit(self.vm.allocator);
 
         var mutated = false;
         for (pairs, 0..) |pair, index| {
@@ -1273,12 +1285,26 @@ pub const Compiler = struct {
                 std.debug.assert(index <= 255);
                 const pos: u8 = @intCast(index);
                 try object.putReservedId(self.vm, pos, try self.placeholderVar());
+                const key_binds = containsBind(ast, pair.key);
                 try self.writeGoal(module_id, ast, pair.key);
-                try self.writeGoal(module_id, ast, pair.value);
+                if (key_binds) {
+                    const skip_value = try self.emitJump(.JumpIfFailure, region);
+                    try self.writeGoal(module_id, ast, pair.value);
+                    const insert = try self.emitJump(.Jump, region);
+                    self.patchJump(skip_value);
+                    try self.emitOp(.PushNull, region);
+                    self.patchJump(insert);
+                } else {
+                    try self.writeGoal(module_id, ast, pair.value);
+                }
                 try self.emitUnaryOp(.InsertKeyVal, pos, ast.goals.items[pair.key].region);
+                if (key_binds or containsBind(ast, pair.value)) {
+                    try end_jumps.append(self.vm.allocator, try self.emitJump(.JumpIfFailure, region));
+                }
                 mutated = true;
             }
         }
+        for (end_jumps.items) |jumpIndex| self.patchJump(jumpIndex);
         if (mutated) self.ir().patchConstantMutable(constant_index);
     }
 
@@ -1772,6 +1798,37 @@ pub const Compiler = struct {
         self.patchJump(skipJump);
     }
 };
+
+// Whether evaluating the goal may bind a local, so a later operand could read it
+// unbound when the goal fails. Lambdas are separate frames.
+fn containsBind(ast: *const Ast, id: Ast.NodeId) bool {
+    return switch (ast.goals.items[id].node) {
+        .true, .false, .null, .string, .number_string, .number_float, .ident, .lambda => false,
+        .match => true,
+        .repeat => |repeat| repeat.count_test != null or containsBind(ast, repeat.body),
+        .call => |call| containsBind(ast, call.callee) or for (call.args) |arg| {
+            if (containsBind(ast, arg)) break true;
+        } else false,
+        .seq => |seq| for (seq.goals.items) |goal| {
+            if (containsBind(ast, goal)) break true;
+        } else false,
+        .merge => |merge| containsBind(ast, merge.left) or containsBind(ast, merge.right),
+        .mult => |mult| containsBind(ast, mult.left) or containsBind(ast, mult.right),
+        .neg, .to_string => |inner| containsBind(ast, inner),
+        .range => |range| (if (range.lower) |lower| containsBind(ast, lower) else false) or
+            (if (range.upper) |upper| containsBind(ast, upper) else false),
+        .array => |elems| for (elems.items) |elem| {
+            if (containsBind(ast, elem)) break true;
+        } else false,
+        .object => |pairs| for (pairs.items) |pair| {
+            if (containsBind(ast, pair.key) or containsBind(ast, pair.value)) break true;
+        } else false,
+        .alt => |arms| for (arms.items) |arm| {
+            if (arm.guard) |guard| if (containsBind(ast, guard)) break true;
+            if (arm.body) |body| if (containsBind(ast, body)) break true;
+        } else false,
+    };
+}
 
 // A pattern compiled against one value in its own register window. Nested scopes
 // route failure to their parent or retry a search candidate. Claim arrays track

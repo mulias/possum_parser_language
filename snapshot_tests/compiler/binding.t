@@ -108,6 +108,20 @@ unbound use in the function is reported.
   [UnboundVariable]
   [1]
 
+Binds flow left to right through array elements, so an element can't
+read a variable bound by a later element.
+
+  $ possum -p '"" $ [B, ([2] -> [B])]' -i ''
+  
+  Program Error: variable 'B' is unbound here
+  
+  program:1:6-7:
+  1 \xe2\x96\x8f "" $ [B, ([2] -> [B])] (esc)
+    \xe2\x96\x8f       ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
 The pattern solver can solve for at most one unbound part per merge, so a
 merge with a second unbound part is a compile error.
 
