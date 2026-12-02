@@ -112,7 +112,7 @@ fn liveOut(insns: []const Ir.Insn, live_in: []const SlotSet, fail_targets: []con
         return out;
     }
     switch (op.stackEffect()) {
-        .fixed, .call => return live_in[i + 1],
+        .fixed, .call, .reserve => return live_in[i + 1],
         .branch => |branch| {
             const target = switch (operand) {
                 .jump => |j| j.target,

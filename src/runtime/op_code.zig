@@ -126,6 +126,7 @@ pub const OpCode = enum(u8) {
     MatchRepeatRange,
     MatchRepeatRangeDivide,
     MatchRepeatValue,
+    MatchReserve,
     MatchScrutinee,
     MatchIterInit,
     MatchSlice,
@@ -193,10 +194,12 @@ pub const OpCode = enum(u8) {
     /// Value-stack effects used for IR verification. Inspected values count as both
     /// popped and pushed. Calls consume the callee and arguments; even tail calls may
     /// fall through when invoking builtins or literal parsers. Branches specify both
-    /// paths, with null fallthrough for unconditional jumps. NativeCode is opaque.
+    /// paths, with null fallthrough for unconditional jumps. A reservation pushes
+    /// the count in its operand. NativeCode is opaque.
     pub const StackEffect = union(enum) {
         fixed: PopPush,
         call,
+        reserve,
         branch: struct { fallthrough: ?PopPush, jump: PopPush },
         terminal,
         unknown,
@@ -293,6 +296,8 @@ pub const OpCode = enum(u8) {
             => .{ .fixed = .{ .pops = 0, .pushes = 0 } },
 
             .MatchScrutinee => .{ .fixed = .{ .pops = 1, .pushes = 1 } },
+
+            .MatchReserve => .reserve,
 
             .BindLocal => .{ .fixed = .{ .pops = 1, .pushes = 1 } },
 
@@ -441,6 +446,8 @@ pub const OpCode = enum(u8) {
             .MatchWindowEnter,
             .MatchWindowExit,
             .MatchRefail,
+            // Reserved registers start as the immortal placeholder.
+            .MatchReserve,
             => .{ .operands = .none, .result = .none },
 
             .CallFunctionLocal,
@@ -701,6 +708,7 @@ pub const OpCode = enum(u8) {
             .MatchSlice,
             .MatchSpanInit,
             .MatchSpanRest,
+            .MatchReserve,
             .MatchSubScrutinee,
             .MatchWindowEnter,
             .MatchWindowExit,
@@ -869,6 +877,7 @@ pub const OpCode = enum(u8) {
             .CreateClosure,
             .InsertAtIndex,
             .InsertKeyVal,
+            .MatchReserve,
             .MatchWindowEnter,
             => self.byteInstruction(chunk, writer, offset),
             .ParseChar,

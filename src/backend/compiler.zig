@@ -53,11 +53,12 @@ pub const Compiler = struct {
 
     const DeclNode = *Frontend.DependencyGraphNode;
 
-    // A function's match registers: the most in use at once, and the pattern
-    // scopes open while emitting.
+    // A function's match registers: the most in use at once, the pattern
+    // scopes open while emitting, and the prologue's reservation.
     const MatchRegisters = struct {
         count: u8 = 0,
         open_scopes: u8 = 0,
+        reserve_index: ?Ir.Index = null,
     };
 
     // How a parameterless declaration resolves: to an inlined value, to
@@ -402,6 +403,7 @@ pub const Compiler = struct {
         const goal_decl = goalDeclaration(ast, decl_key.name);
 
         try self.pushLocalPlaceholders(module_id, function.arity, goal_decl.region);
+        try self.pushMatchReserve(goal_decl.region);
 
         try self.writeGoal(module_id, ast, goal_decl.body);
 
@@ -425,6 +427,12 @@ pub const Compiler = struct {
             const underscored = bytes.len > 0 and bytes[0] == '_';
             try self.writeConstant(module_id, Elem.valueVar(try self.internForRuntime(sid), underscored), region);
         }
+    }
+
+    // Reserve match registers above the locals; finishFunctionIr patches the count.
+    fn pushMatchReserve(self: *Compiler, region: Region) !void {
+        const index = try self.ir().push(self.vm.allocator, .{ .match_reserve = .{ .count = 0 } }, region);
+        self.matchRegisters().reserve_index = index;
     }
 
     fn writeConstant(self: *Compiler, module_id: Module.Id, elem: Elem, region: Region) !void {
@@ -620,6 +628,7 @@ pub const Compiler = struct {
         defer function_ir.deinit(self.vm.allocator);
         const match_registers = self.match_registers.pop().?;
         std.debug.assert(match_registers.open_scopes == 0);
+        function_ir.patchReserveCount(match_registers.reserve_index.?, match_registers.count);
 
         function_ir.markTailCalls();
 
@@ -861,6 +870,7 @@ pub const Compiler = struct {
         try self.beginFunctionIr();
 
         try self.pushLocalPlaceholders(module_id, function.arity, region);
+        try self.pushMatchReserve(region);
 
         if (captures_count > 0) {
             try self.emitOp(.SetClosureCaptures, region);

@@ -1604,6 +1604,10 @@ pub const VM = struct {
                 _ = self.popConsumed(.MatchFail);
                 try self.pushFailure();
             },
+            .MatchReserve => {
+                const count = self.readByte();
+                try self.stack.appendNTimes(self.allocator, self.singleton_underscore_var, count);
+            },
             .MatchWindowEnter => {
                 const width = self.readByte();
                 try self.window_bases.append(self.allocator, self.current_window_base);

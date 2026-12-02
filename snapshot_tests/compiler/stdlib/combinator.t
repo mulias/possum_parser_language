@@ -317,19 +317,20 @@
   as_number(p) = p -> "%(0 + N)" $ N
   ========================================
   0000    | PushVar2 N
-  0003    | CallFunctionLocal l0
-  0005    | JumpIfFailure 5 -> 31
-  0008    | MatchWindowEnter 2
-  0010    | MatchScrutinee r0
-  0012    | MatchType r0 string fail->29
-  0017    | MatchCast r1 <- num r0 fail->29
-  0023    | MatchBind l1 r1
-  0026    | Jump 26 -> 30
-  0029    | MatchFail
-  0030    | MatchWindowExit
-  0031    | TakeRight 31 -> 36
-  0034    | GetLocalMove l1
-  0036    | End
+  0003    | MatchReserve 2
+  0005    | CallFunctionLocal l0
+  0007    | JumpIfFailure 7 -> 33
+  0010    | MatchWindowEnter 2
+  0012    | MatchScrutinee r0
+  0014    | MatchType r0 string fail->31
+  0019    | MatchCast r1 <- num r0 fail->31
+  0025    | MatchBind l1 r1
+  0028    | Jump 28 -> 32
+  0031    | MatchFail
+  0032    | MatchWindowExit
+  0033    | TakeRight 33 -> 38
+  0036    | GetLocalMove l1
+  0038    | End
   ========================================
   
   ==============1:as_string===============

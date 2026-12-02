@@ -5,49 +5,51 @@
   ===============1:Obj.Has================
   Obj.Has(O, K) = O -> {K: _, ..._}
   ========================================
-  0000    | GetLocalMove l0
-  0002    | JumpIfFailure 2 -> 47
-  0005    | MatchWindowEnter 4
-  0007    | MatchScrutinee r0
-  0009    | MatchClaimSeed r1 <- []
-  0013    | MatchType r0 object fail->45
-  0018    | MatchCount r0 >=1 fail->45
-  0024    | GetLocalMove l1
-  0026    | MatchClaimKey key=r2 val=r3 src=r0 claims=r1 fail->45
-  0033    | MatchWindowEnter 1
-  0035    | MatchSubScrutinee r0 ^r3
-  0038    | MatchWindowExit
-  0039    | MatchClaimAdd r1 r2
-  0042    | Jump 42 -> 46
-  0045    | MatchFail
-  0046    | MatchWindowExit
-  0047    | End
+  0000    | MatchReserve 5
+  0002    | GetLocalMove l0
+  0004    | JumpIfFailure 4 -> 49
+  0007    | MatchWindowEnter 4
+  0009    | MatchScrutinee r0
+  0011    | MatchClaimSeed r1 <- []
+  0015    | MatchType r0 object fail->47
+  0020    | MatchCount r0 >=1 fail->47
+  0026    | GetLocalMove l1
+  0028    | MatchClaimKey key=r2 val=r3 src=r0 claims=r1 fail->47
+  0035    | MatchWindowEnter 1
+  0037    | MatchSubScrutinee r0 ^r3
+  0040    | MatchWindowExit
+  0041    | MatchClaimAdd r1 r2
+  0044    | Jump 44 -> 48
+  0047    | MatchFail
+  0048    | MatchWindowExit
+  0049    | End
   ========================================
   
   ===============1:Obj.Get================
   Obj.Get(O, K) = O -> {K: V, ..._} & V
   ========================================
   0000    | PushVar V
-  0002    | GetLocalMove l0
-  0004    | JumpIfFailure 4 -> 52
-  0007    | MatchWindowEnter 4
-  0009    | MatchScrutinee r0
-  0011    | MatchClaimSeed r1 <- []
-  0015    | MatchType r0 object fail->50
-  0020    | MatchCount r0 >=1 fail->50
-  0026    | GetLocalMove l1
-  0028    | MatchClaimKey key=r2 val=r3 src=r0 claims=r1 fail->50
-  0035    | MatchWindowEnter 1
-  0037    | MatchSubScrutinee r0 ^r3
-  0040    | MatchBind l2 r0
-  0043    | MatchWindowExit
-  0044    | MatchClaimAdd r1 r2
-  0047    | Jump 47 -> 51
-  0050    | MatchFail
-  0051    | MatchWindowExit
-  0052    | TakeRight 52 -> 57
-  0055    | GetLocalMove l2
-  0057    | End
+  0002    | MatchReserve 5
+  0004    | GetLocalMove l0
+  0006    | JumpIfFailure 6 -> 54
+  0009    | MatchWindowEnter 4
+  0011    | MatchScrutinee r0
+  0013    | MatchClaimSeed r1 <- []
+  0017    | MatchType r0 object fail->52
+  0022    | MatchCount r0 >=1 fail->52
+  0028    | GetLocalMove l1
+  0030    | MatchClaimKey key=r2 val=r3 src=r0 claims=r1 fail->52
+  0037    | MatchWindowEnter 1
+  0039    | MatchSubScrutinee r0 ^r3
+  0042    | MatchBind l2 r0
+  0045    | MatchWindowExit
+  0046    | MatchClaimAdd r1 r2
+  0049    | Jump 49 -> 53
+  0052    | MatchFail
+  0053    | MatchWindowExit
+  0054    | TakeRight 54 -> 59
+  0057    | GetLocalMove l2
+  0059    | End
   ========================================
   
   ===============1:Obj.Put================
@@ -70,19 +72,20 @@
   Obj.Size(O) = O -> ({_: _} * S) & S
   ========================================
   0000    | PushVar S
-  0002    | GetLocalMove l0
-  0004    | JumpIfFailure 4 -> 31
-  0007    | MatchWindowEnter 3
-  0009    | MatchScrutinee r0
-  0011    | MatchType r0 object fail->29
-  0016    | MatchRepeatInit r0 /1 n=r1 base=r2 fail->29
-  0023    | MatchBind l1 r1
-  0026    | Jump 26 -> 30
-  0029    | MatchFail
-  0030    | MatchWindowExit
-  0031    | TakeRight 31 -> 36
-  0034    | GetLocalMove l1
-  0036    | End
+  0002    | MatchReserve 3
+  0004    | GetLocalMove l0
+  0006    | JumpIfFailure 6 -> 33
+  0009    | MatchWindowEnter 3
+  0011    | MatchScrutinee r0
+  0013    | MatchType r0 object fail->31
+  0018    | MatchRepeatInit r0 /1 n=r1 base=r2 fail->31
+  0025    | MatchBind l1 r1
+  0028    | Jump 28 -> 32
+  0031    | MatchFail
+  0032    | MatchWindowExit
+  0033    | TakeRight 33 -> 38
+  0036    | GetLocalMove l1
+  0038    | End
   ========================================
   
   ===============1:Obj.Keys===============
@@ -100,42 +103,43 @@
   ========================================
   0000    | PushVar K
   0002    | PushVar Rest
-  0004    | SetInputMark
-  0005    | GetLocalMove l0
-  0007    | JumpIfFailure 7 -> 63
-  0010    | MatchWindowEnter 6
-  0012    | MatchScrutinee r0
-  0014    | MatchClaimSeed r2 <- []
-  0018    | MatchType r0 object fail->61
-  0023    | MatchCount r0 >=1 fail->61
-  0029    | MatchIterInit r5
-  0031    | MatchClaimScan key=r3 val=r4 src=r0 cursor=r5 claims=r2 fail->61
-  0039    | MatchBind l2 r3
-  0042    | MatchWindowEnter 1
-  0044    | MatchSubScrutinee r0 ^r4
-  0047    | MatchWindowExit
-  0048    | MatchClaimAdd r2 r3
-  0051    | MatchClaimRest r1 <- r0 \ claims=r2
-  0055    | MatchBind l3 r1
-  0058    | Jump 58 -> 62
-  0061    | MatchFail
-  0062    | MatchWindowExit
-  0063    | ConditionalThen 63 -> 92
-  0066    | GetConstant 3: _Obj.Keys
-  0068    | GetLocalMove l3
-  0070    | PushEmptyArray
-  0071    | JumpIfFailure 71 -> 77
-  0074    | GetLocalMove l1
-  0076    | Merge
-  0077    | JumpIfFailure 77 -> 87
-  0080    | GetConstantMutable 5: [_]
-  0082    | GetLocalMove l2
-  0084    | InsertAtIndex 0
-  0086    | Merge
-  0087    | CallTailFunction 2
-  0089    | Jump 89 -> 94
-  0092    | GetLocalMove l1
-  0094    | End
+  0004    | MatchReserve 7
+  0006    | SetInputMark
+  0007    | GetLocalMove l0
+  0009    | JumpIfFailure 9 -> 65
+  0012    | MatchWindowEnter 6
+  0014    | MatchScrutinee r0
+  0016    | MatchClaimSeed r2 <- []
+  0020    | MatchType r0 object fail->63
+  0025    | MatchCount r0 >=1 fail->63
+  0031    | MatchIterInit r5
+  0033    | MatchClaimScan key=r3 val=r4 src=r0 cursor=r5 claims=r2 fail->63
+  0041    | MatchBind l2 r3
+  0044    | MatchWindowEnter 1
+  0046    | MatchSubScrutinee r0 ^r4
+  0049    | MatchWindowExit
+  0050    | MatchClaimAdd r2 r3
+  0053    | MatchClaimRest r1 <- r0 \ claims=r2
+  0057    | MatchBind l3 r1
+  0060    | Jump 60 -> 64
+  0063    | MatchFail
+  0064    | MatchWindowExit
+  0065    | ConditionalThen 65 -> 94
+  0068    | GetConstant 3: _Obj.Keys
+  0070    | GetLocalMove l3
+  0072    | PushEmptyArray
+  0073    | JumpIfFailure 73 -> 79
+  0076    | GetLocalMove l1
+  0078    | Merge
+  0079    | JumpIfFailure 79 -> 89
+  0082    | GetConstantMutable 5: [_]
+  0084    | GetLocalMove l2
+  0086    | InsertAtIndex 0
+  0088    | Merge
+  0089    | CallTailFunction 2
+  0091    | Jump 91 -> 96
+  0094    | GetLocalMove l1
+  0096    | End
   ========================================
   
   ==============1:Obj.Values==============
@@ -153,40 +157,41 @@
   ========================================
   0000    | PushVar V
   0002    | PushVar Rest
-  0004    | SetInputMark
-  0005    | GetLocalMove l0
-  0007    | JumpIfFailure 7 -> 63
-  0010    | MatchWindowEnter 6
-  0012    | MatchScrutinee r0
-  0014    | MatchClaimSeed r2 <- []
-  0018    | MatchType r0 object fail->61
-  0023    | MatchCount r0 >=1 fail->61
-  0029    | MatchIterInit r5
-  0031    | MatchClaimScan key=r3 val=r4 src=r0 cursor=r5 claims=r2 fail->61
-  0039    | MatchWindowEnter 1
-  0041    | MatchSubScrutinee r0 ^r4
-  0044    | MatchBind l2 r0
-  0047    | MatchWindowExit
-  0048    | MatchClaimAdd r2 r3
-  0051    | MatchClaimRest r1 <- r0 \ claims=r2
-  0055    | MatchBind l3 r1
-  0058    | Jump 58 -> 62
-  0061    | MatchFail
-  0062    | MatchWindowExit
-  0063    | ConditionalThen 63 -> 92
-  0066    | GetConstant 6: _Obj.Values
-  0068    | GetLocalMove l3
-  0070    | PushEmptyArray
-  0071    | JumpIfFailure 71 -> 77
-  0074    | GetLocalMove l1
-  0076    | Merge
-  0077    | JumpIfFailure 77 -> 87
-  0080    | GetConstantMutable 8: [_]
-  0082    | GetLocalMove l2
-  0084    | InsertAtIndex 0
-  0086    | Merge
-  0087    | CallTailFunction 2
-  0089    | Jump 89 -> 94
-  0092    | GetLocalMove l1
-  0094    | End
+  0004    | MatchReserve 7
+  0006    | SetInputMark
+  0007    | GetLocalMove l0
+  0009    | JumpIfFailure 9 -> 65
+  0012    | MatchWindowEnter 6
+  0014    | MatchScrutinee r0
+  0016    | MatchClaimSeed r2 <- []
+  0020    | MatchType r0 object fail->63
+  0025    | MatchCount r0 >=1 fail->63
+  0031    | MatchIterInit r5
+  0033    | MatchClaimScan key=r3 val=r4 src=r0 cursor=r5 claims=r2 fail->63
+  0041    | MatchWindowEnter 1
+  0043    | MatchSubScrutinee r0 ^r4
+  0046    | MatchBind l2 r0
+  0049    | MatchWindowExit
+  0050    | MatchClaimAdd r2 r3
+  0053    | MatchClaimRest r1 <- r0 \ claims=r2
+  0057    | MatchBind l3 r1
+  0060    | Jump 60 -> 64
+  0063    | MatchFail
+  0064    | MatchWindowExit
+  0065    | ConditionalThen 65 -> 94
+  0068    | GetConstant 6: _Obj.Values
+  0070    | GetLocalMove l3
+  0072    | PushEmptyArray
+  0073    | JumpIfFailure 73 -> 79
+  0076    | GetLocalMove l1
+  0078    | Merge
+  0079    | JumpIfFailure 79 -> 89
+  0082    | GetConstantMutable 8: [_]
+  0084    | GetLocalMove l2
+  0086    | InsertAtIndex 0
+  0088    | Merge
+  0089    | CallTailFunction 2
+  0091    | Jump 91 -> 96
+  0094    | GetLocalMove l1
+  0096    | End
   ========================================

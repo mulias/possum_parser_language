@@ -52,6 +52,7 @@ pub const Ir = struct {
         call_tail_function_constant: u24,
         jump: struct { op: OpCode, target: Index },
         jump_back: struct { op: OpCode, target: Index },
+        match_reserve: struct { count: u8 },
         match_scrutinee: struct { dst: Reg },
         match_sub_scrutinee: struct { dst: Reg, parent_src: Reg },
         match_iter_init: struct { cursor: Reg },
@@ -178,6 +179,12 @@ pub const Ir = struct {
         self.instructions.items[index].operand.w_enter.width = width;
     }
 
+    /// Set the function's register reservation, known only once every
+    /// pattern in it has been emitted.
+    pub fn patchReserveCount(self: *Ir, index: Index, count: u8) void {
+        self.instructions.items[index].operand.match_reserve.count = count;
+    }
+
     pub fn lastByteRegion(self: *Ir) Region {
         const insn = self.instructions.getLast();
         return switch (insn.operand) {
@@ -236,6 +243,10 @@ pub const Ir = struct {
                     std.debug.assert(j.target <= i);
                     const distance = (offsets[i] + 3) - offsets[j.target];
                     try self.writeJumpOperand(chunk, allocator, j.op, distance, region);
+                },
+                .match_reserve => |m| if (m.count > 0) {
+                    try chunk.writeOp(allocator, insn_op, region);
+                    try chunk.write(allocator, m.count, region);
                 },
                 .match_scrutinee => |m| {
                     try chunk.writeOp(allocator, insn_op, region);
@@ -566,6 +577,7 @@ pub const Ir = struct {
             => |idx| indexedByteLength(idx),
             .push_string, .push_var => |sid| sidByteLength(sid),
             .jump, .jump_back => 3,
+            .match_reserve => |m| if (m.count > 0) 2 else 0,
             .match_scrutinee => 2,
             .match_sub_scrutinee => 3,
             .match_iter_init => 2,
@@ -634,11 +646,13 @@ pub const Ir = struct {
         LocalSlotOutOfRange,
         RegisterOutsideWindow,
         FailOutsideWindow,
+        MisplacedReserve,
         MissingEnd,
     };
 
     /// Verify reachability, jump targets, stack depth, local slots, and match-register
     /// windows before serialization. entry_depth includes the function and arguments.
+    /// A register reservation runs once, in the straight-line prologue.
     /// On failure, verify_failure identifies the offending instruction.
     pub fn verify(self: *Ir, allocator: Allocator, entry_depth: u32) (Allocator.Error || VerifyError)!void {
         const insns = self.instructions.items;
@@ -655,17 +669,21 @@ pub const Ir = struct {
         @memset(depths, null);
         depths[0] = entry_depth;
 
+        var in_prologue = true;
+        var reserve_index: ?Index = null;
+
         for (insns, 0..) |insn, i| {
             const index: Index = @intCast(i);
             const depth = depths[i] orelse return self.verifyFail(index, VerifyError.UnreachableInstruction);
             const op = operandOp(insn.operand);
+            const effect_kind = op.stackEffect();
 
             if (localSlotOperand(op, insn.operand)) |slot| {
                 // The value for slot N sits N + 1 above the function elem.
                 if (slot + 2 > depth) return self.verifyFail(index, VerifyError.LocalSlotOutOfRange);
             }
 
-            switch (op.stackEffect()) {
+            switch (effect_kind) {
                 .fixed => |effect| {
                     switch (insn.operand) {
                         .jump, .jump_back => return self.verifyFail(index, VerifyError.OperandKindMismatch),
@@ -687,6 +705,16 @@ pub const Ir = struct {
                     const next = try self.applyEffect(index, depth, .{ .pops = arg_count + 1, .pushes = 1 });
                     try self.flowTo(depths, index, i + 1, next);
                 },
+                .reserve => {
+                    const count = switch (insn.operand) {
+                        .match_reserve => |m| m.count,
+                        else => return self.verifyFail(index, VerifyError.OperandKindMismatch),
+                    };
+                    if (!in_prologue or reserve_index != null) return self.verifyFail(index, VerifyError.MisplacedReserve);
+                    reserve_index = index;
+                    const next = try self.applyEffect(index, depth, .{ .pops = 0, .pushes = count });
+                    try self.flowTo(depths, index, i + 1, next);
+                },
                 .branch => |branch| {
                     const forward_target: ?Index = switch (insn.operand) {
                         .jump => |j| j.target,
@@ -703,6 +731,9 @@ pub const Ir = struct {
                     } else target: {
                         const j = insn.operand.jump_back;
                         if (j.target > index) return self.verifyFail(index, VerifyError.InvalidJumpTarget);
+                        if (reserve_index) |reserve| {
+                            if (j.target <= reserve) return self.verifyFail(index, VerifyError.MisplacedReserve);
+                        }
                         break :target j.target;
                     };
                     const jump_depth = try self.applyEffect(index, depth, branch.jump);
@@ -717,6 +748,8 @@ pub const Ir = struct {
                 },
                 .unknown => return self.verifyFail(index, VerifyError.UnverifiableOp),
             }
+
+            in_prologue = in_prologue and effect_kind == .fixed and !op.failsToWindow();
         }
     }
 
@@ -789,6 +822,7 @@ pub const Ir = struct {
             .call_tail_function_constant,
             .jump,
             .jump_back,
+            .match_reserve,
             .w_enter,
             => .{},
             .match_scrutinee => |m| RegOperands.of(&.{m.dst}),
@@ -870,6 +904,7 @@ pub const Ir = struct {
             .jump => |j| j.op,
             .jump_back => |j| j.op,
             .w_enter => .MatchWindowEnter,
+            .match_reserve => .MatchReserve,
             .match_scrutinee => .MatchScrutinee,
             .match_sub_scrutinee => .MatchSubScrutinee,
             .match_iter_init => .MatchIterInit,
@@ -1110,6 +1145,41 @@ test "failing match ops end with their window's fail offset" {
     }, chunk.code.items);
 }
 
+test "a zero-byte instruction as a jump and fail target keeps offsets" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 1, .target = 4 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(0), .class = .object } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .jump = .{ .op = .Jump, .target = 4 } }, testRegion(3));
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 0 } }, testRegion(4));
+    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(5));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(6));
+
+    var chunk = Chunk{ .source_region = testRegion(0) };
+    defer chunk.deinit(allocator);
+    try ir.writeTo(allocator, &chunk);
+
+    try testing.expectEqualSlices(u8, &[_]u8{
+        @intFromEnum(OpCode.MatchWindowEnter),
+        1,
+        @intFromEnum(OpCode.MatchScrutinee),
+        0,
+        @intFromEnum(OpCode.MatchType),
+        0,
+        @intFromEnum(MatchTypeClass.object),
+        0x00,
+        0x03,
+        @intFromEnum(OpCode.Jump),
+        0x00,
+        0x00,
+        @intFromEnum(OpCode.MatchWindowExit),
+        @intFromEnum(OpCode.End),
+    }, chunk.code.items);
+}
+
 test "markTailCalls rewrites calls that fall through to End" {
     const allocator = testing.allocator;
     var ir = Ir{};
@@ -1195,6 +1265,60 @@ test "verify accepts a loop with a balanced body" {
     _ = try ir.push(allocator, .{ .none = .End }, testRegion(6));
 
     try ir.verify(allocator, 2);
+}
+
+test "verify counts a reservation's pushes as frame slots" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 2 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .byte = .{ .op = .GetLocal, .byte = 1 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .none = .Drop }, testRegion(2));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(3));
+
+    try ir.verify(allocator, 1);
+}
+
+test "verify rejects a reservation after a branch" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .get_constant = 0 }, testRegion(0));
+    const jump = try ir.push(allocator, .{ .jump = .{ .op = .JumpIfFailure, .target = Ir.unpatched_jump } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(2));
+    ir.patchJumpTarget(jump);
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(3));
+
+    try testing.expectError(Ir.VerifyError.MisplacedReserve, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+}
+
+test "verify rejects a second reservation" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(2));
+
+    try testing.expectError(Ir.VerifyError.MisplacedReserve, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 1), ir.verify_failure.?);
+}
+
+test "verify rejects a loop back to the reservation" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 0 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .jump_back = .{ .op = .JumpBack, .target = 0 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(2));
+
+    try testing.expectError(Ir.VerifyError.MisplacedReserve, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 1), ir.verify_failure.?);
 }
 
 test "verify rejects popping past the frame" {
