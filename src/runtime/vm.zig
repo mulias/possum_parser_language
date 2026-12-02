@@ -456,6 +456,14 @@ pub const VM = struct {
     }
 
     pub fn run(self: *VM) !void {
+        return self.runLoop(false, 0);
+    }
+
+    pub fn runBounded(self: *VM, instruction_limit: usize) !void {
+        return self.runLoop(true, instruction_limit);
+    }
+
+    fn runLoop(self: *VM, comptime bounded: bool, instruction_limit: usize) !void {
         if (self.frames.items.len == 0) {
             return Error.NoMainParser;
         }
@@ -464,7 +472,12 @@ pub const VM = struct {
             try self.cur_frame.function.disassemble(self.*, self.writers.debug);
         }
 
+        var remaining = instruction_limit;
         while (true) {
+            if (bounded) {
+                if (remaining == 0) return error.InstructionLimitExceeded;
+                remaining -= 1;
+            }
             if (self.config.printVM) try self.printDebug();
 
             const opCode = self.readOp();

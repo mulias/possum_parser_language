@@ -13,4 +13,5 @@ comptime {
     _ = @import("highlight.test.zig");
     _ = @import("frontend.test.zig");
     _ = @import("fuzz.test.zig");
+    _ = @import("vm_fuzz.test.zig");
 }

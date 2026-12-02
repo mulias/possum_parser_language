@@ -206,6 +206,19 @@ Some other helpful resources:
 [parser for possum's own syntax]: examples/possum/
 [Blog posts about Possum]: https://mulias.github.io/tags/possum/
 
+## VM fuzzing
+
+Run the pattern execution fuzzer with `zig build test -Dtest-filter=vm-patterns --fuzz=10000`.
+It generates a matching and a failing scrutinee for each pattern and checks
+the returned bindings with normal GC, stress GC, and RC fast paths disabled.
+The standard test suite runs the seed cases.
+
+On a crash or result mismatch, the fuzzer leaves a program and its input under `fuzz-failures/`.
+Replay them with `possum --no-stdlib fuzz-failures/vm-ID.possum fuzz-failures/vm-ID.input`.
+Set `STRESS_TEST_GC=true` or `DISABLE_RC_FAST_PATHS=true` to replay in those modes.
+A successful match returns its bindings in an array. A pattern mismatch
+returns `null`.
+
 ## `~~~(##)'>` Regarding Possums
 
 It's a well known fact that your computer is full of little guys who run around and make all the things you want happen. These little guys come in all shapes and sizes and are good at doing many different things. In this case the little guy making your program work is a possum. They rustle through your text files and forage for the bits of data you want to keep and store those in their pouch. Once they've carefully looked behind every stone and under each newline they arrange everything they've collected as nicely formatted JSON. What a helpful little guy!
