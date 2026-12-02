@@ -14,14 +14,13 @@
   0011    | Or 11 -> 47
   0014    | GetLocalMove l0
   0016    | JumpIfFailure 16 -> 42
-  0019    | MatchWindowEnter 2
-  0021    | MatchScrutinee r0
-  0023    | MatchType r0 string fail->40
-  0028    | MatchCast r1 <- num r0 fail->40
-  0034    | MatchBind l1 r1
-  0037    | Jump 37 -> 41
-  0040    | MatchFail
-  0041    | MatchWindowExit
+  0019    | MatchScrutinee r2
+  0021    | MatchType r2 string fail->38
+  0026    | MatchCast r3 <- num r2 fail->38
+  0032    | MatchBind l1 r3
+  0035    | Jump 35 -> 39
+  0038    | MatchFail
+  0039    | MatchRelease r2 2
   0042    | TakeRight 42 -> 47
   0045    | GetLocalMove l1
   0047    | End
@@ -42,11 +41,10 @@
   0000    | MatchReserve 2
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 24
-  0007    | MatchWindowEnter 2
-  0009    | MatchScrutinee r0
-  0011    | MatchMergeNum r1 r0 - 0 fail->22
-  0019    | Jump 19 -> 23
-  0022    | MatchFail
-  0023    | MatchWindowExit
+  0007    | MatchScrutinee r1
+  0009    | MatchMergeNum r2 r1 - 0 fail->20
+  0017    | Jump 17 -> 21
+  0020    | MatchFail
+  0021    | MatchRelease r1 2
   0024    | End
   ========================================

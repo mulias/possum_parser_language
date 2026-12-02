@@ -366,10 +366,6 @@ pub const GC = struct {
             self.markElem(value);
         }
 
-        for (self.vm.match_regs.items) |value| {
-            self.markElem(value);
-        }
-
         if (self.print_trace) {
             self.vm.writers.debug.print("    frames: {}\n", .{self.vm.frames.items.len}) catch {};
         }

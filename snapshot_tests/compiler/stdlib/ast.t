@@ -64,17 +64,16 @@
   0008    | SetInputMark
   0009    | CallFunctionLocal l1
   0011    | JumpIfFailure 11 -> 52
-  0014    | MatchWindowEnter 3
-  0016    | MatchScrutinee r0
-  0018    | MatchType r0 object fail->50
-  0023    | MatchCount r0 >=1 fail->50
-  0029    | MatchKey r1 r0["power"] fail->50
-  0036    | MatchBind l5 r1
-  0039    | MatchObjectRest r2 r0 \ ["power"]
-  0044    | MatchBind l6 r2
-  0047    | Jump 47 -> 51
-  0050    | MatchFail
-  0051    | MatchWindowExit
+  0014    | MatchScrutinee r8
+  0016    | MatchType r8 object fail->48
+  0021    | MatchCount r8 >=1 fail->48
+  0027    | MatchKey r9 r8["power"] fail->48
+  0034    | MatchBind l5 r9
+  0037    | MatchObjectRest r10 r8 \ ["power"]
+  0042    | MatchBind l6 r10
+  0045    | Jump 45 -> 49
+  0048    | MatchFail
+  0049    | MatchRelease r8 3
   0052    | ConditionalThen 52 -> 125
   0055    | GetConstant 0: _with_precedence_start
   0057    | GetLocal l0
@@ -158,17 +157,16 @@
   0012    | SetInputMark
   0013    | CallFunctionLocal l3
   0015    | JumpIfFailure 15 -> 56
-  0018    | MatchWindowEnter 3
-  0020    | MatchScrutinee r0
-  0022    | MatchType r0 object fail->54
-  0027    | MatchCount r0 >=1 fail->54
-  0033    | MatchKey r1 r0["power"] fail->54
-  0040    | MatchBind l6 r1
-  0043    | MatchObjectRest r2 r0 \ ["power"]
-  0048    | MatchBind l7 r2
-  0051    | Jump 51 -> 55
-  0054    | MatchFail
-  0055    | MatchWindowExit
+  0018    | MatchScrutinee r11
+  0020    | MatchType r11 object fail->52
+  0025    | MatchCount r11 >=1 fail->52
+  0031    | MatchKey r12 r11["power"] fail->52
+  0038    | MatchBind l6 r12
+  0041    | MatchObjectRest r13 r11 \ ["power"]
+  0046    | MatchBind l7 r13
+  0049    | Jump 49 -> 53
+  0052    | MatchFail
+  0053    | MatchRelease r11 3
   0056    | TakeRight 56 -> 71
   0059    | GetConstant 7: const
   0061    | GetConstant 8: Is.LessThan
@@ -204,22 +202,21 @@
   0122    | SetInputMark
   0123    | CallFunctionLocal l2
   0125    | JumpIfFailure 125 -> 190
-  0128    | MatchWindowEnter 5
-  0130    | MatchScrutinee r0
-  0132    | MatchType r0 object fail->188
-  0137    | MatchCount r0 >=1 fail->188
-  0143    | MatchKey r1 r0["power"] fail->188
-  0150    | MatchType r1 array fail->188
-  0155    | MatchCount r1 ==2 fail->188
-  0161    | MatchElem r2 r1[0]
-  0166    | MatchBind l6 r2
-  0169    | MatchElem r3 r1[1]
-  0174    | MatchBind l8 r3
-  0177    | MatchObjectRest r4 r0 \ ["power"]
-  0182    | MatchBind l9 r4
-  0185    | Jump 185 -> 189
-  0188    | MatchFail
-  0189    | MatchWindowExit
+  0128    | MatchScrutinee r11
+  0130    | MatchType r11 object fail->186
+  0135    | MatchCount r11 >=1 fail->186
+  0141    | MatchKey r12 r11["power"] fail->186
+  0148    | MatchType r12 array fail->186
+  0153    | MatchCount r12 ==2 fail->186
+  0159    | MatchElem r13 r12[0]
+  0164    | MatchBind l6 r13
+  0167    | MatchElem r14 r12[1]
+  0172    | MatchBind l8 r14
+  0175    | MatchObjectRest r15 r11 \ ["power"]
+  0180    | MatchBind l9 r15
+  0183    | Jump 183 -> 187
+  0186    | MatchFail
+  0187    | MatchRelease r11 5
   0190    | TakeRight 190 -> 205
   0193    | GetConstant 7: const
   0195    | GetConstant 8: Is.LessThan
@@ -460,15 +457,14 @@
   0012    | SetInputMark
   0013    | GetLocalMove l0
   0015    | JumpIfFailure 15 -> 48
-  0018    | MatchWindowEnter 2
-  0020    | MatchScrutinee r0
-  0022    | MatchType r0 object fail->46
-  0027    | MatchCount r0 >=1 fail->46
-  0033    | MatchKey r1 r0["startpos"] fail->46
-  0040    | MatchBind l2 r1
-  0043    | Jump 43 -> 47
-  0046    | MatchFail
-  0047    | MatchWindowExit
+  0018    | MatchScrutinee r4
+  0020    | MatchType r4 object fail->44
+  0025    | MatchCount r4 >=1 fail->44
+  0031    | MatchKey r5 r4["startpos"] fail->44
+  0038    | MatchBind l2 r5
+  0041    | Jump 41 -> 45
+  0044    | MatchFail
+  0045    | MatchRelease r4 2
   0048    | ConditionalThen 48 -> 63
   0051    | GetConstantMutable 13: {_0_}
   0053    | PushString2 "startpos"
@@ -481,15 +477,14 @@
   0068    | SetInputMark
   0069    | GetLocalMove l1
   0071    | JumpIfFailure 71 -> 104
-  0074    | MatchWindowEnter 2
-  0076    | MatchScrutinee r0
-  0078    | MatchType r0 object fail->102
-  0083    | MatchCount r0 >=1 fail->102
-  0089    | MatchKey r1 r0["endpos"] fail->102
-  0096    | MatchBind l3 r1
-  0099    | Jump 99 -> 103
-  0102    | MatchFail
-  0103    | MatchWindowExit
+  0074    | MatchScrutinee r4
+  0076    | MatchType r4 object fail->100
+  0081    | MatchCount r4 >=1 fail->100
+  0087    | MatchKey r5 r4["endpos"] fail->100
+  0094    | MatchBind l3 r5
+  0097    | Jump 97 -> 101
+  0100    | MatchFail
+  0101    | MatchRelease r4 2
   0104    | ConditionalThen 104 -> 119
   0107    | GetConstantMutable 15: {_0_}
   0109    | PushString2 "endpos"
@@ -515,23 +510,21 @@
   0002    | SetInputMark
   0003    | GetLocal l0
   0005    | JumpIfFailure 5 -> 24
-  0008    | MatchWindowEnter 1
-  0010    | MatchScrutinee r0
-  0012    | MatchCmp r0 == l1 fail->22
-  0019    | Jump 19 -> 23
-  0022    | MatchFail
-  0023    | MatchWindowExit
+  0008    | MatchScrutinee r2
+  0010    | MatchCmp r2 == l1 fail->20
+  0017    | Jump 17 -> 21
+  0020    | MatchFail
+  0021    | MatchRelease r2 1
   0024    | ConditionalThen 24 -> 32
   0027    | CallTailFunctionConstant 0: @Fail
   0029    | Jump 29 -> 59
   0032    | GetLocalMove l0
   0034    | JumpIfFailure 34 -> 59
-  0037    | MatchWindowEnter 1
-  0039    | MatchScrutinee r0
-  0041    | MatchType r0 num_or_codepoint fail->57
-  0046    | MatchBound r0 hi s1 fail->57
-  0054    | Jump 54 -> 58
-  0057    | MatchFail
-  0058    | MatchWindowExit
+  0037    | MatchScrutinee r2
+  0039    | MatchType r2 num_or_codepoint fail->55
+  0044    | MatchBound r2 hi s1 fail->55
+  0052    | Jump 52 -> 56
+  0055    | MatchFail
+  0056    | MatchRelease r2 1
   0059    | End
   ========================================

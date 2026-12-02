@@ -420,15 +420,14 @@
   0002    | MatchReserve 2
   0004    | PushEmptyString
   0005    | JumpIfFailure 5 -> 36
-  0008    | MatchWindowEnter 2
-  0010    | MatchScrutinee r0
-  0012    | MatchType r0 string fail->34
-  0017    | MatchCount r0 >=0 fail->34
-  0023    | MatchSlice r1 r0[0..^0]
-  0028    | MatchBind l0 r1
-  0031    | Jump 31 -> 35
-  0034    | MatchFail
-  0035    | MatchWindowExit
+  0008    | MatchScrutinee r1
+  0010    | MatchType r1 string fail->32
+  0015    | MatchCount r1 >=0 fail->32
+  0021    | MatchSlice r2 r1[0..^0]
+  0026    | MatchBind l0 r2
+  0029    | Jump 29 -> 33
+  0032    | MatchFail
+  0033    | MatchRelease r1 2
   0036    | End
   ========================================
 
@@ -554,14 +553,13 @@
   0002    | MatchReserve 2
   0004    | CallFunctionLocal l0
   0006    | JumpIfFailure 6 -> 32
-  0009    | MatchWindowEnter 2
-  0011    | MatchScrutinee r0
-  0013    | MatchType r0 string fail->30
-  0018    | MatchCast r1 <- num r0 fail->30
-  0024    | MatchBind l1 r1
-  0027    | Jump 27 -> 31
-  0030    | MatchFail
-  0031    | MatchWindowExit
+  0009    | MatchScrutinee r2
+  0011    | MatchType r2 string fail->28
+  0016    | MatchCast r3 <- num r2 fail->28
+  0022    | MatchBind l1 r3
+  0025    | Jump 25 -> 29
+  0028    | MatchFail
+  0029    | MatchRelease r2 2
   0032    | TakeRight 32 -> 37
   0035    | GetLocalMove l1
   0037    | End

@@ -56,6 +56,7 @@ pub const Compiler = struct {
     // A function's match registers: the most in use at once, the pattern
     // scopes open while emitting, and the prologue's reservation.
     const MatchRegisters = struct {
+        first: u16 = 0,
         count: u8 = 0,
         open_scopes: u8 = 0,
         reserve_index: ?Ir.Index = null,
@@ -430,9 +431,14 @@ pub const Compiler = struct {
     }
 
     // Reserve match registers above the locals; finishFunctionIr patches the count.
+    // Parameters are the first locals, so the registers start past the arguments.
     fn pushMatchReserve(self: *Compiler, region: Region) !void {
+        const first = self.currentDeclNode().locals().len;
+        std.debug.assert(first >= self.currentFunction().arity);
         const index = try self.ir().push(self.vm.allocator, .{ .match_reserve = .{ .count = 0 } }, region);
-        self.matchRegisters().reserve_index = index;
+        const registers = self.matchRegisters();
+        registers.first = @intCast(first);
+        registers.reserve_index = index;
     }
 
     fn writeConstant(self: *Compiler, module_id: Module.Id, elem: Elem, region: Region) !void {
@@ -1784,6 +1790,7 @@ const PatternScope = struct {
     bind_mode: BindMode,
     parent: ?*PatternScope,
     region: Region,
+    first: u16,
     base: u8,
     next_reg: u8,
     width: u8,
@@ -1797,7 +1804,8 @@ const PatternScope = struct {
     };
 
     // Reserve persistent registers for places and claim arrays before allocating
-    // per-constraint scratch registers. A place id is also its register number.
+    // per-constraint scratch registers. A place id is also its register index
+    // from the scope's base.
     fn init(
         compiler: *Compiler,
         module_id: Module.Id,
@@ -1827,6 +1835,7 @@ const PatternScope = struct {
             .bind_mode = bind_mode,
             .parent = parent,
             .region = region,
+            .first = compiler.matchRegisters().first,
             .base = if (parent) |p| p.base + p.next_reg else 0,
             .next_reg = 0,
             .width = 0,
@@ -1881,13 +1890,15 @@ const PatternScope = struct {
     }
 
     // Allocate a window register. Per-constraint scratch registers are released
-    // by writeSteps. A nested scope's registers sit above its parent's.
+    // by writeSteps. A nested scope's registers sit above its parent's. Registers
+    // share the frame's byte-addressed slots with locals, and the reservation
+    // count must fit in a byte, so the last usable slot is 254.
     fn newReg(self: *PatternScope) Error!Reg {
-        if (self.base + self.next_reg == std.math.maxInt(u8)) {
+        if (self.first + self.base + self.next_reg >= std.math.maxInt(u8)) {
             try self.compiler.printError(self.module_id, self.region, "Pattern too large to compile.", .{});
             return Error.MaxFunctionLocals;
         }
-        const reg: Reg = @enumFromInt(self.next_reg);
+        const reg = self.regAt(self.next_reg);
         self.next_reg += 1;
         self.width = @max(self.width, self.next_reg);
         return reg;
@@ -1997,8 +2008,13 @@ const PatternScope = struct {
     // locals (repeat chunks after the first).
     const BindMode = enum { bind, compare };
 
-    fn placeReg(place: Ast.PlaceId) Reg {
-        return @enumFromInt(@as(u8, @intCast(place)));
+    // The frame slot of the scope's register `index`, counted from its base.
+    fn regAt(self: *const PatternScope, index: u8) Reg {
+        return @enumFromInt(self.first + self.base + index);
+    }
+
+    fn placeReg(self: *const PatternScope, place: Ast.PlaceId) Reg {
+        return self.regAt(@intCast(place));
     }
 
     // The slot of a pattern that is one unbound variable over the whole
@@ -2018,18 +2034,19 @@ const PatternScope = struct {
         try self.close(scrutinee, enter_idx, region);
     }
 
-    // Open a window and load its scrutinee into register 0. Returns the entry
-    // instruction whose width and failure target close patches.
+    // Open a window and load its scrutinee into its first register. Returns the
+    // entry marker whose width and failure target close patches.
     fn open(self: *PatternScope, scrutinee: StepScrutinee, region: Region) Error!Ir.Index {
         self.compiler.matchRegisters().open_scopes += 1;
         const enter_idx = try self.push(.{ .w_enter = .{
+            .start = self.regAt(0),
             .width = 0,
             .target = Ir.unpatched_jump,
         } }, region);
 
         switch (scrutinee) {
-            .input => _ = try self.push(.{ .match_scrutinee = .{ .dst = placeReg(0) } }, region),
-            .sub => |s| _ = try self.push(.{ .match_sub_scrutinee = .{ .dst = placeReg(0), .parent_src = s.src_reg } }, region),
+            .input => _ = try self.push(.{ .match_scrutinee = .{ .dst = self.placeReg(0) } }, region),
+            .sub => |s| _ = try self.push(.{ .match_sub_scrutinee = .{ .dst = self.placeReg(0), .parent_src = s.src_reg } }, region),
         }
         self.materialized[0] = true;
         return enter_idx;
@@ -2062,12 +2079,12 @@ const PatternScope = struct {
                         .string => .string,
                         else => unreachable,
                     };
-                    _ = try self.push(.{ .match_type = .{ .reg = placeReg(c.place), .class = class } }, step_region);
+                    _ = try self.push(.{ .match_type = .{ .reg = self.placeReg(c.place), .class = class } }, step_region);
                 },
                 .len_eq => |c| {
                     try self.ensurePlace(c.place, step_region);
                     _ = try self.push(.{ .match_count = .{
-                        .reg = placeReg(c.place),
+                        .reg = self.placeReg(c.place),
                         .n = @intCast(c.len),
                         .mode = .equal,
                     } }, step_region);
@@ -2075,7 +2092,7 @@ const PatternScope = struct {
                 .len_min => |c| {
                     try self.ensurePlace(c.place, step_region);
                     _ = try self.push(.{ .match_count = .{
-                        .reg = placeReg(c.place),
+                        .reg = self.placeReg(c.place),
                         .n = @intCast(c.len),
                         .mode = .at_least,
                     } }, step_region);
@@ -2084,18 +2101,18 @@ const PatternScope = struct {
                     try self.ensurePlace(c.place, step_region);
                     const sid = try self.compiler.vm.strings.insert(c.literal);
                     const constant = try self.makeConstantU16(Elem.string(sid), step_region);
-                    _ = try self.push(.{ .match_str_end = .{ .reg = placeReg(c.place), .from = .front, .literal = constant } }, step_region);
+                    _ = try self.push(.{ .match_str_end = .{ .reg = self.placeReg(c.place), .from = .front, .literal = constant } }, step_region);
                 },
                 .str_suffix => |c| {
                     try self.ensurePlace(c.place, step_region);
                     const sid = try self.compiler.vm.strings.insert(c.literal);
                     const constant = try self.makeConstantU16(Elem.string(sid), step_region);
-                    _ = try self.push(.{ .match_str_end = .{ .reg = placeReg(c.place), .from = .back, .literal = constant } }, step_region);
+                    _ = try self.push(.{ .match_str_end = .{ .reg = self.placeReg(c.place), .from = .back, .literal = constant } }, step_region);
                 },
                 .keys_exact => |c| {
                     try self.ensurePlace(c.place, step_region);
                     _ = try self.push(.{ .match_count = .{
-                        .reg = placeReg(c.place),
+                        .reg = self.placeReg(c.place),
                         .n = @intCast(c.count),
                         .mode = .equal,
                     } }, step_region);
@@ -2103,7 +2120,7 @@ const PatternScope = struct {
                 .keys_min => |c| {
                     try self.ensurePlace(c.place, step_region);
                     _ = try self.push(.{ .match_count = .{
-                        .reg = placeReg(c.place),
+                        .reg = self.placeReg(c.place),
                         .n = @intCast(c.count),
                         .mode = .at_least,
                     } }, step_region);
@@ -2115,32 +2132,32 @@ const PatternScope = struct {
                     var dst: ?Reg = null;
                     for (self.places, 0..) |def, i| switch (def) {
                         .key => |k| if (k.src == c.place and k.sid == c.sid) {
-                            dst = placeReg(@intCast(i));
+                            dst = self.placeReg(@intCast(i));
                             self.materialized[i] = true;
                         },
                         else => {},
                     };
-                    _ = try self.push(.{ .match_key = .{ .dst = dst orelse try self.newReg(), .src = placeReg(c.place), .key = constant } }, step_region);
+                    _ = try self.push(.{ .match_key = .{ .dst = dst orelse try self.newReg(), .src = self.placeReg(c.place), .key = constant } }, step_region);
                 },
                 .eq_const, .eq_global, .bind, .eq_slot, .in_range => {
                     const place = Ast.constraintPrimaryPlace(constraint.kind).?;
                     try self.ensurePlace(place, step_region);
-                    try self.emitLeafStep(constraint.kind, placeReg(place), self.bind_mode, step_region);
+                    try self.emitLeafStep(constraint.kind, self.placeReg(place), self.bind_mode, step_region);
                 },
                 // Dependency scheduling guarantees that all expression reads are bound.
                 .eval_eq => |c| {
                     try self.ensurePlace(c.place, step_region);
                     try self.compiler.writeGoal(self.module_id, ast, c.expr);
-                    _ = try self.push(.{ .match_eval = .{ .reg = placeReg(c.place) } }, step_region);
+                    _ = try self.push(.{ .match_eval = .{ .reg = self.placeReg(c.place) } }, step_region);
                 },
                 .negated => |c| {
                     try self.ensurePlace(c.place, step_region);
-                    const reg = placeReg(c.place);
+                    const reg = self.placeReg(c.place);
                     try self.emitNegatedStep(c.count, c.part, reg, step_region);
                 },
                 .match_template => |c| {
                     try self.ensurePlace(c.place, step_region);
-                    const reg = placeReg(c.place);
+                    const reg = self.placeReg(c.place);
                     switch (lowering.template) {
                         .static => try self.emitTemplateStatic(c.segments.items, reg, step_region),
                         .cursor => |segs| try self.emitTemplateCursor(segs, reg, step_region),
@@ -2148,7 +2165,7 @@ const PatternScope = struct {
                 },
                 .solve_merge => |c| {
                     try self.ensurePlace(c.place, step_region);
-                    const reg = placeReg(c.place);
+                    const reg = self.placeReg(c.place);
                     switch (lowering.merge) {
                         .array_span => |roles| try self.emitArrayMergeSolve(c.parts.items, roles, c.solvable_index, reg, step_region),
                         .object_claim => |roles| try self.emitObjectMergeSolve(
@@ -2167,7 +2184,7 @@ const PatternScope = struct {
                 },
                 .search_key => |c| {
                     try self.ensurePlace(c.place, step_region);
-                    const src_reg = placeReg(c.place);
+                    const src_reg = self.placeReg(c.place);
                     const group = findClaimGroup(self.search_groups, c.place).?;
                     const key_reg = try self.newReg();
                     const value_reg = try self.newReg();
@@ -2203,7 +2220,7 @@ const PatternScope = struct {
                 },
                 .solve_repeat => |c| {
                     try self.ensurePlace(c.place, step_region);
-                    const src_reg = placeReg(c.place);
+                    const src_reg = self.placeReg(c.place);
                     switch (lowering.repeat) {
                         .value => |count| {
                             try self.emitEvaluablePartValue(c.pattern, step_region);
@@ -2305,7 +2322,7 @@ const PatternScope = struct {
                 // by a rest use a known count and leave the remaining members to the rest.
                 .claim_members => |c| {
                     try self.ensurePlace(c.place, step_region);
-                    const src_reg = placeReg(c.place);
+                    const src_reg = self.placeReg(c.place);
                     const chunk_set_id = c.pattern.sub;
                     const shape = lowering.claim;
                     const pair_len = shape.pair_len;
@@ -2349,6 +2366,14 @@ const PatternScope = struct {
         }
     }
 
+    // Reclaim the scope's registers so finished patterns hold no handles.
+    fn emitRelease(self: *PatternScope, region: Region) Error!void {
+        _ = try self.compiler.ir().push(self.compiler.vm.allocator, .{ .match_release = .{
+            .start = self.regAt(0),
+            .count = self.width,
+        } }, region);
+    }
+
     // Close the window and patch its width and shared failure target. A root
     // mismatch yields failure; a nested mismatch retries or cascades to its parent.
     fn close(self: *PatternScope, scrutinee: StepScrutinee, enter_idx: Ir.Index, region: Region) Error!void {
@@ -2360,7 +2385,7 @@ const PatternScope = struct {
         if (!self.fallible) {
             // Even an infallible window needs an in-bounds failure target.
             compiler.patchJump(enter_idx);
-            try compiler.emitOp(.MatchWindowExit, region);
+            try self.emitRelease(region);
             return;
         }
         const okJump = try compiler.emitJump(.Jump, region);
@@ -2369,16 +2394,16 @@ const PatternScope = struct {
             .input => {
                 try compiler.emitOp(.MatchFail, region);
                 compiler.patchJump(okJump);
-                try compiler.emitOp(.MatchWindowExit, region);
+                try self.emitRelease(region);
             },
             .sub => |s| {
-                try compiler.emitOp(.MatchWindowExit, region);
+                try self.emitRelease(region);
                 switch (s.on_fail) {
                     .retry => |target| try compiler.emitJumpBack(.JumpBack, target, region),
                     .parent => _ = try self.parent.?.push(.{ .none = .MatchRefail }, region),
                 }
                 compiler.patchJump(okJump);
-                try compiler.emitOp(.MatchWindowExit, region);
+                try self.emitRelease(region);
             },
         }
     }
@@ -3591,8 +3616,8 @@ const PatternScope = struct {
             .elem => |e| {
                 try self.ensurePlace(e.src, region);
                 _ = try self.push(.{ .match_elem = .{
-                    .dst = placeReg(place),
-                    .src = placeReg(e.src),
+                    .dst = self.placeReg(place),
+                    .src = self.placeReg(e.src),
                     .index = @intCast(e.index),
                     .from = .front,
                 } }, region);
@@ -3600,8 +3625,8 @@ const PatternScope = struct {
             .elem_back => |e| {
                 try self.ensurePlace(e.src, region);
                 _ = try self.push(.{ .match_elem = .{
-                    .dst = placeReg(place),
-                    .src = placeReg(e.src),
+                    .dst = self.placeReg(place),
+                    .src = self.placeReg(e.src),
                     .index = @intCast(e.index),
                     .from = .back,
                 } }, region);
@@ -3609,8 +3634,8 @@ const PatternScope = struct {
             .slice => |s| {
                 try self.ensurePlace(s.src, region);
                 _ = try self.push(.{ .match_slice = .{
-                    .dst = placeReg(place),
-                    .src = placeReg(s.src),
+                    .dst = self.placeReg(place),
+                    .src = self.placeReg(s.src),
                     .front = @intCast(s.front),
                     .back = @intCast(s.back),
                 } }, region);
@@ -3621,15 +3646,15 @@ const PatternScope = struct {
                     findClaimGroup(self.search_groups, r.src);
                 if (claim) |group| {
                     _ = try self.push(.{ .match_claim_rest = .{
-                        .dst = placeReg(place),
-                        .src = placeReg(r.src),
+                        .dst = self.placeReg(place),
+                        .src = self.placeReg(r.src),
                         .claim = group.reg,
                     } }, region);
                     self.materialized[place] = true;
                     return;
                 }
                 const constant = try self.keyListConstant(self.objectKeys(r.src), region);
-                _ = try self.push(.{ .match_object_rest = .{ .dst = placeReg(place), .src = placeReg(r.src), .keys = constant } }, region);
+                _ = try self.push(.{ .match_object_rest = .{ .dst = self.placeReg(place), .src = self.placeReg(r.src), .keys = constant } }, region);
             },
             // Key places materialize at their has_key constraint.
             .key => @panic("Internal Error: key place used before its has_key constraint"),

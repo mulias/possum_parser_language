@@ -22,13 +22,12 @@
   0007    | GetConstant 0: const
   0009    | GetLocal l0
   0011    | JumpIfFailure 11 -> 36
-  0014    | MatchWindowEnter 1
-  0016    | MatchScrutinee r0
-  0018    | MatchType r0 num_or_codepoint fail->34
-  0023    | MatchBound r0 hi 1 fail->34
-  0031    | Jump 31 -> 35
-  0034    | MatchFail
-  0035    | MatchWindowExit
+  0014    | MatchScrutinee r3
+  0016    | MatchType r3 num_or_codepoint fail->32
+  0021    | MatchBound r3 hi 1 fail->32
+  0029    | Jump 29 -> 33
+  0032    | MatchFail
+  0033    | MatchRelease r3 1
   0036    | CallFunction 1
   0038    | ConditionalThen 38 -> 50
   0041    | GetConstant 0: const
@@ -67,13 +66,12 @@
   0002    | SetInputMark
   0003    | GetLocal l0
   0005    | JumpIfFailure 5 -> 30
-  0008    | MatchWindowEnter 1
-  0010    | MatchScrutinee r0
-  0012    | MatchType r0 num_or_codepoint fail->28
-  0017    | MatchBound r0 hi 1 fail->28
-  0025    | Jump 25 -> 29
-  0028    | MatchFail
-  0029    | MatchWindowExit
+  0008    | MatchScrutinee r1
+  0010    | MatchType r1 num_or_codepoint fail->26
+  0015    | MatchBound r1 hi 1 fail->26
+  0023    | Jump 23 -> 27
+  0026    | MatchFail
+  0027    | MatchRelease r1 1
   0030    | Or 30 -> 61
   0033    | GetConstant 3: Fib
   0035    | GetLocal l0
@@ -106,14 +104,13 @@
   0017    | GetLocal l0
   0019    | CallFunction 1
   0021    | JumpIfFailure 21 -> 43
-  0024    | MatchWindowEnter 1
-  0026    | MatchScrutinee r0
-  0028    | GetConstant 3: Fib
-  0030    | GetLocalMove l0
-  0032    | CallFunction 1
-  0034    | MatchEval r0 fail->41
-  0038    | Jump 38 -> 42
-  0041    | MatchFail
-  0042    | MatchWindowExit
+  0024    | MatchScrutinee r1
+  0026    | GetConstant 3: Fib
+  0028    | GetLocalMove l0
+  0030    | CallFunction 1
+  0032    | MatchEval r1 fail->39
+  0036    | Jump 36 -> 40
+  0039    | MatchFail
+  0040    | MatchRelease r1 1
   0043    | End
   ========================================

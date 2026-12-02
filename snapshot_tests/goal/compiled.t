@@ -19,19 +19,18 @@ tail swaps the scrutinee for the failure const.
   ========================================
   0008    | CallFunctionConstant 0: @main
   0010    | JumpIfFailure 10 -> 61
-  0013    | MatchWindowEnter 4
-  0015    | MatchScrutinee r0
-  0017    | MatchType r0 array fail->59
-  0022    | MatchCount r0 ==3 fail->59
-  0028    | MatchElem r1 r0[0]
-  0033    | MatchBind l0 r1
-  0036    | MatchElem r2 r0[1]
-  0041    | MatchCmp r2 == 2 fail->59
-  0048    | MatchElem r3 r0[2]
-  0053    | MatchBind l1 r3
-  0056    | Jump 56 -> 60
-  0059    | MatchFail
-  0060    | MatchWindowExit
+  0013    | MatchScrutinee r2
+  0015    | MatchType r2 array fail->57
+  0020    | MatchCount r2 ==3 fail->57
+  0026    | MatchElem r3 r2[0]
+  0031    | MatchBind l0 r3
+  0034    | MatchElem r4 r2[1]
+  0039    | MatchCmp r4 == 2 fail->57
+  0046    | MatchElem r5 r2[2]
+  0051    | MatchBind l1 r5
+  0054    | Jump 54 -> 58
+  0057    | MatchFail
+  0058    | MatchRelease r2 4
   0061    | TakeRight 61 -> 74
   0064    | GetConstantMutable 2: [_, _]
   0066    | GetLocalMove l1

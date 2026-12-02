@@ -13,13 +13,12 @@
   0000    | MatchReserve 1
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 27
-  0007    | MatchWindowEnter 1
-  0009    | MatchScrutinee r0
-  0011    | MatchType r0 string fail->25
-  0016    | MatchCount r0 >=0 fail->25
-  0022    | Jump 22 -> 26
-  0025    | MatchFail
-  0026    | MatchWindowExit
+  0007    | MatchScrutinee r1
+  0009    | MatchType r1 string fail->23
+  0014    | MatchCount r1 >=0 fail->23
+  0020    | Jump 20 -> 24
+  0023    | MatchFail
+  0024    | MatchRelease r1 1
   0027    | End
   ========================================
   
@@ -29,12 +28,11 @@
   0000    | MatchReserve 2
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 24
-  0007    | MatchWindowEnter 2
-  0009    | MatchScrutinee r0
-  0011    | MatchMergeNum r1 r0 - 0 fail->22
-  0019    | Jump 19 -> 23
-  0022    | MatchFail
-  0023    | MatchWindowExit
+  0007    | MatchScrutinee r1
+  0009    | MatchMergeNum r2 r1 - 0 fail->20
+  0017    | Jump 17 -> 21
+  0020    | MatchFail
+  0021    | MatchRelease r1 2
   0024    | End
   ========================================
   
@@ -44,12 +42,11 @@
   0000    | MatchReserve 2
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 23
-  0007    | MatchWindowEnter 2
-  0009    | MatchScrutinee r0
-  0011    | MatchMergeBool r1 r0 claim false fail->21
-  0018    | Jump 18 -> 22
-  0021    | MatchFail
-  0022    | MatchWindowExit
+  0007    | MatchScrutinee r1
+  0009    | MatchMergeBool r2 r1 claim false fail->19
+  0016    | Jump 16 -> 20
+  0019    | MatchFail
+  0020    | MatchRelease r1 2
   0023    | End
   ========================================
   
@@ -59,12 +56,11 @@
   0000    | MatchReserve 1
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 23
-  0007    | MatchWindowEnter 1
-  0009    | MatchScrutinee r0
-  0011    | MatchCmp r0 == null fail->21
-  0018    | Jump 18 -> 22
-  0021    | MatchFail
-  0022    | MatchWindowExit
+  0007    | MatchScrutinee r1
+  0009    | MatchCmp r1 == null fail->19
+  0016    | Jump 16 -> 20
+  0019    | MatchFail
+  0020    | MatchRelease r1 1
   0023    | End
   ========================================
   
@@ -74,13 +70,12 @@
   0000    | MatchReserve 1
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 27
-  0007    | MatchWindowEnter 1
-  0009    | MatchScrutinee r0
-  0011    | MatchType r0 array fail->25
-  0016    | MatchCount r0 >=0 fail->25
-  0022    | Jump 22 -> 26
-  0025    | MatchFail
-  0026    | MatchWindowExit
+  0007    | MatchScrutinee r1
+  0009    | MatchType r1 array fail->23
+  0014    | MatchCount r1 >=0 fail->23
+  0020    | Jump 20 -> 24
+  0023    | MatchFail
+  0024    | MatchRelease r1 1
   0027    | End
   ========================================
   
@@ -90,12 +85,11 @@
   0000    | MatchReserve 1
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 21
-  0007    | MatchWindowEnter 1
-  0009    | MatchScrutinee r0
-  0011    | MatchType r0 object fail->19
-  0016    | Jump 16 -> 20
-  0019    | MatchFail
-  0020    | MatchWindowExit
+  0007    | MatchScrutinee r1
+  0009    | MatchType r1 object fail->17
+  0014    | Jump 14 -> 18
+  0017    | MatchFail
+  0018    | MatchRelease r1 1
   0021    | End
   ========================================
   
@@ -105,12 +99,11 @@
   0000    | MatchReserve 1
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 23
-  0007    | MatchWindowEnter 1
-  0009    | MatchScrutinee r0
-  0011    | MatchCmp r0 == l1 fail->21
-  0018    | Jump 18 -> 22
-  0021    | MatchFail
-  0022    | MatchWindowExit
+  0007    | MatchScrutinee r2
+  0009    | MatchCmp r2 == l1 fail->19
+  0016    | Jump 16 -> 20
+  0019    | MatchFail
+  0020    | MatchRelease r2 1
   0023    | End
   ========================================
   
@@ -121,24 +114,22 @@
   0002    | SetInputMark
   0003    | GetLocal l0
   0005    | JumpIfFailure 5 -> 24
-  0008    | MatchWindowEnter 1
-  0010    | MatchScrutinee r0
-  0012    | MatchCmp r0 == l1 fail->22
-  0019    | Jump 19 -> 23
-  0022    | MatchFail
-  0023    | MatchWindowExit
+  0008    | MatchScrutinee r2
+  0010    | MatchCmp r2 == l1 fail->20
+  0017    | Jump 17 -> 21
+  0020    | MatchFail
+  0021    | MatchRelease r2 1
   0024    | ConditionalThen 24 -> 32
   0027    | CallTailFunctionConstant 3: @Fail
   0029    | Jump 29 -> 59
   0032    | GetLocalMove l0
   0034    | JumpIfFailure 34 -> 59
-  0037    | MatchWindowEnter 1
-  0039    | MatchScrutinee r0
-  0041    | MatchType r0 num_or_codepoint fail->57
-  0046    | MatchBound r0 hi s1 fail->57
-  0054    | Jump 54 -> 58
-  0057    | MatchFail
-  0058    | MatchWindowExit
+  0037    | MatchScrutinee r2
+  0039    | MatchType r2 num_or_codepoint fail->55
+  0044    | MatchBound r2 hi s1 fail->55
+  0052    | Jump 52 -> 56
+  0055    | MatchFail
+  0056    | MatchRelease r2 1
   0059    | End
   ========================================
   
@@ -148,13 +139,12 @@
   0000    | MatchReserve 1
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 29
-  0007    | MatchWindowEnter 1
-  0009    | MatchScrutinee r0
-  0011    | MatchType r0 num_or_codepoint fail->27
-  0016    | MatchBound r0 hi s1 fail->27
-  0024    | Jump 24 -> 28
-  0027    | MatchFail
-  0028    | MatchWindowExit
+  0007    | MatchScrutinee r2
+  0009    | MatchType r2 num_or_codepoint fail->25
+  0014    | MatchBound r2 hi s1 fail->25
+  0022    | Jump 22 -> 26
+  0025    | MatchFail
+  0026    | MatchRelease r2 1
   0029    | End
   ========================================
   
@@ -165,24 +155,22 @@
   0002    | SetInputMark
   0003    | GetLocal l0
   0005    | JumpIfFailure 5 -> 24
-  0008    | MatchWindowEnter 1
-  0010    | MatchScrutinee r0
-  0012    | MatchCmp r0 == l1 fail->22
-  0019    | Jump 19 -> 23
-  0022    | MatchFail
-  0023    | MatchWindowExit
+  0008    | MatchScrutinee r2
+  0010    | MatchCmp r2 == l1 fail->20
+  0017    | Jump 17 -> 21
+  0020    | MatchFail
+  0021    | MatchRelease r2 1
   0024    | ConditionalThen 24 -> 32
   0027    | CallTailFunctionConstant 3: @Fail
   0029    | Jump 29 -> 59
   0032    | GetLocalMove l0
   0034    | JumpIfFailure 34 -> 59
-  0037    | MatchWindowEnter 1
-  0039    | MatchScrutinee r0
-  0041    | MatchType r0 num_or_codepoint fail->57
-  0046    | MatchBound r0 lo s1 fail->57
-  0054    | Jump 54 -> 58
-  0057    | MatchFail
-  0058    | MatchWindowExit
+  0037    | MatchScrutinee r2
+  0039    | MatchType r2 num_or_codepoint fail->55
+  0044    | MatchBound r2 lo s1 fail->55
+  0052    | Jump 52 -> 56
+  0055    | MatchFail
+  0056    | MatchRelease r2 1
   0059    | End
   ========================================
   
@@ -192,12 +180,11 @@
   0000    | MatchReserve 1
   0002    | GetLocalMove l0
   0004    | JumpIfFailure 4 -> 29
-  0007    | MatchWindowEnter 1
-  0009    | MatchScrutinee r0
-  0011    | MatchType r0 num_or_codepoint fail->27
-  0016    | MatchBound r0 lo s1 fail->27
-  0024    | Jump 24 -> 28
-  0027    | MatchFail
-  0028    | MatchWindowExit
+  0007    | MatchScrutinee r2
+  0009    | MatchType r2 num_or_codepoint fail->25
+  0014    | MatchBound r2 lo s1 fail->25
+  0022    | Jump 22 -> 26
+  0025    | MatchFail
+  0026    | MatchRelease r2 1
   0029    | End
   ========================================

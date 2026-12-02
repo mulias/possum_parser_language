@@ -364,13 +364,12 @@
   0062    | Merge
   0063    | Merge
   0064    | JumpIfFailure 64 -> 91
-  0067    | MatchWindowEnter 2
-  0069    | MatchScrutinee r0
-  0071    | MatchMergeNum r1 r0 - -1 fail->89
-  0079    | MatchCmp r1 == l2 fail->89
-  0086    | Jump 86 -> 90
-  0089    | MatchFail
-  0090    | MatchWindowExit
+  0067    | MatchScrutinee r3
+  0069    | MatchMergeNum r4 r3 - -1 fail->87
+  0077    | MatchCmp r4 == l2 fail->87
+  0084    | Jump 84 -> 88
+  0087    | MatchFail
+  0088    | MatchRelease r3 2
   0091    | Drop
   0092    | Merge
   0093    | End
@@ -443,15 +442,14 @@
   0018    | CaptureLocal l2
   0020    | CallFunction 1
   0022    | JumpIfFailure 22 -> 53
-  0025    | MatchWindowEnter 2
-  0027    | MatchScrutinee r0
-  0029    | MatchType r0 array fail->51
-  0034    | MatchCount r0 ==2 fail->51
-  0040    | MatchElem r1 r0[0]
-  0045    | MatchBind l4 r1
-  0048    | Jump 48 -> 52
-  0051    | MatchFail
-  0052    | MatchWindowExit
+  0025    | MatchScrutinee r6
+  0027    | MatchType r6 array fail->49
+  0032    | MatchCount r6 ==2 fail->49
+  0038    | MatchElem r7 r6[0]
+  0043    | MatchBind l4 r7
+  0046    | Jump 46 -> 50
+  0049    | MatchFail
+  0050    | MatchRelease r6 2
   0053    | TakeRight 53 -> 63
   0056    | CallFunctionLocal l0
   0058    | JumpIfFailure 58 -> 63
@@ -946,29 +944,27 @@
   0009    | MatchReserve 3
   0011    | GetLocalMove l0
   0013    | JumpIfFailure 13 -> 52
-  0016    | MatchWindowEnter 3
-  0018    | MatchScrutinee r0
-  0020    | MatchType r0 array fail->50
-  0025    | MatchCount r0 >=1 fail->50
-  0031    | MatchElem r1 r0[0]
-  0036    | MatchBind l1 r1
-  0039    | MatchSlice r2 r0[1..^0]
-  0044    | MatchBind l2 r2
-  0047    | Jump 47 -> 51
-  0050    | MatchFail
-  0051    | MatchWindowExit
+  0016    | MatchScrutinee r4
+  0018    | MatchType r4 array fail->48
+  0023    | MatchCount r4 >=1 fail->48
+  0029    | MatchElem r5 r4[0]
+  0034    | MatchBind l1 r5
+  0037    | MatchSlice r6 r4[1..^0]
+  0042    | MatchBind l2 r6
+  0045    | Jump 45 -> 49
+  0048    | MatchFail
+  0049    | MatchRelease r4 3
   0052    | TakeRight 52 -> 88
   0055    | GetLocalMove l1
   0057    | JumpIfFailure 57 -> 88
-  0060    | MatchWindowEnter 2
-  0062    | MatchScrutinee r0
-  0064    | MatchType r0 array fail->86
-  0069    | MatchCount r0 >=1 fail->86
-  0075    | MatchElem r1 r0[0]
-  0080    | MatchBind l3 r1
-  0083    | Jump 83 -> 87
-  0086    | MatchFail
-  0087    | MatchWindowExit
+  0060    | MatchScrutinee r4
+  0062    | MatchType r4 array fail->84
+  0067    | MatchCount r4 >=1 fail->84
+  0073    | MatchElem r5 r4[0]
+  0078    | MatchBind l3 r5
+  0081    | Jump 81 -> 85
+  0084    | MatchFail
+  0085    | MatchRelease r4 2
   0088    | TakeRight 88 -> 103
   0091    | GetConstant 5: __Table.FirstPerRow
   0093    | GetLocalMove l2
@@ -992,29 +988,27 @@
   0011    | SetInputMark
   0012    | GetLocalMove l0
   0014    | JumpIfFailure 14 -> 53
-  0017    | MatchWindowEnter 3
-  0019    | MatchScrutinee r0
-  0021    | MatchType r0 array fail->51
-  0026    | MatchCount r0 >=1 fail->51
-  0032    | MatchElem r1 r0[0]
-  0037    | MatchBind l2 r1
-  0040    | MatchSlice r2 r0[1..^0]
-  0045    | MatchBind l3 r2
-  0048    | Jump 48 -> 52
-  0051    | MatchFail
-  0052    | MatchWindowExit
+  0017    | MatchScrutinee r5
+  0019    | MatchType r5 array fail->49
+  0024    | MatchCount r5 >=1 fail->49
+  0030    | MatchElem r6 r5[0]
+  0035    | MatchBind l2 r6
+  0038    | MatchSlice r7 r5[1..^0]
+  0043    | MatchBind l3 r7
+  0046    | Jump 46 -> 50
+  0049    | MatchFail
+  0050    | MatchRelease r5 3
   0053    | TakeRight 53 -> 89
   0056    | GetLocalMove l2
   0058    | JumpIfFailure 58 -> 89
-  0061    | MatchWindowEnter 2
-  0063    | MatchScrutinee r0
-  0065    | MatchType r0 array fail->87
-  0070    | MatchCount r0 >=1 fail->87
-  0076    | MatchElem r1 r0[0]
-  0081    | MatchBind l4 r1
-  0084    | Jump 84 -> 88
-  0087    | MatchFail
-  0088    | MatchWindowExit
+  0061    | MatchScrutinee r5
+  0063    | MatchType r5 array fail->85
+  0068    | MatchCount r5 >=1 fail->85
+  0074    | MatchElem r6 r5[0]
+  0079    | MatchBind l4 r6
+  0082    | Jump 82 -> 86
+  0085    | MatchFail
+  0086    | MatchRelease r5 2
   0089    | ConditionalThen 89 -> 118
   0092    | GetConstant 5: __Table.FirstPerRow
   0094    | GetLocalMove l3
@@ -1059,30 +1053,28 @@
   0011    | SetInputMark
   0012    | GetLocalMove l0
   0014    | JumpIfFailure 14 -> 53
-  0017    | MatchWindowEnter 3
-  0019    | MatchScrutinee r0
-  0021    | MatchType r0 array fail->51
-  0026    | MatchCount r0 >=1 fail->51
-  0032    | MatchElem r1 r0[0]
-  0037    | MatchBind l2 r1
-  0040    | MatchSlice r2 r0[1..^0]
-  0045    | MatchBind l3 r2
-  0048    | Jump 48 -> 52
-  0051    | MatchFail
-  0052    | MatchWindowExit
+  0017    | MatchScrutinee r5
+  0019    | MatchType r5 array fail->49
+  0024    | MatchCount r5 >=1 fail->49
+  0030    | MatchElem r6 r5[0]
+  0035    | MatchBind l2 r6
+  0038    | MatchSlice r7 r5[1..^0]
+  0043    | MatchBind l3 r7
+  0046    | Jump 46 -> 50
+  0049    | MatchFail
+  0050    | MatchRelease r5 3
   0053    | ConditionalThen 53 -> 141
   0056    | SetInputMark
   0057    | GetLocalMove l2
   0059    | JumpIfFailure 59 -> 90
-  0062    | MatchWindowEnter 2
-  0064    | MatchScrutinee r0
-  0066    | MatchType r0 array fail->88
-  0071    | MatchCount r0 >=1 fail->88
-  0077    | MatchSlice r1 r0[1..^0]
-  0082    | MatchBind l4 r1
-  0085    | Jump 85 -> 89
-  0088    | MatchFail
-  0089    | MatchWindowExit
+  0062    | MatchScrutinee r5
+  0064    | MatchType r5 array fail->86
+  0069    | MatchCount r5 >=1 fail->86
+  0075    | MatchSlice r6 r5[1..^0]
+  0080    | MatchBind l4 r6
+  0083    | Jump 83 -> 87
+  0086    | MatchFail
+  0087    | MatchRelease r5 2
   0090    | ConditionalThen 90 -> 119
   0093    | GetConstant 8: __Table.RestPerRow
   0095    | GetLocalMove l3
@@ -1129,13 +1121,12 @@
   0002    | SetInputMark
   0003    | GetLocal l0
   0005    | JumpIfFailure 5 -> 30
-  0008    | MatchWindowEnter 1
-  0010    | MatchScrutinee r0
-  0012    | MatchType r0 num_or_codepoint fail->28
-  0017    | MatchBound r0 lo s1 fail->28
-  0025    | Jump 25 -> 29
-  0028    | MatchFail
-  0029    | MatchWindowExit
+  0008    | MatchScrutinee r2
+  0010    | MatchType r2 num_or_codepoint fail->26
+  0015    | MatchBound r2 lo s1 fail->26
+  0023    | Jump 23 -> 27
+  0026    | MatchFail
+  0027    | MatchRelease r2 1
   0030    | ConditionalThen 30 -> 38
   0033    | GetLocalMove l0
   0035    | Jump 35 -> 40

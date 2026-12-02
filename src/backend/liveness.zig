@@ -9,15 +9,15 @@ pub const SlotSet = std.bit_set.StaticBitSet(max_locals);
 
 /// Last-use analysis for frame-local slots over verified IR. deaths[i] contains
 /// slots whose final read on every reachable path occurs at instruction i.
-/// Definitions kill prior liveness; match scratch registers are a separate address
-/// space. Bindings only overwrite slots unbound or out of scope on every incoming
+/// Definitions kill prior liveness; match registers sit in frame slots above the
+/// locals and are not tracked. Bindings only overwrite slots unbound or out of scope on every incoming
 /// path, so they kill liveness even when the match fails. Paths that skip remaining
 /// reads retain the slot conservatively.
 pub const Liveness = struct {
     deaths: []SlotSet,
 
     /// Compute local-slot deaths for verified IR. Only frame-local operands count;
-    /// match scratch registers use a separate address space.
+    /// match registers are not tracked.
     pub fn analyze(allocator: Allocator, ir: *const Ir) Allocator.Error!Liveness {
         const insns = ir.instructions.items;
 

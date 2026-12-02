@@ -194,10 +194,10 @@ pub const RcStats = struct {
     husks_reused: u64 = 0,
 };
 
-/// Execute bytecode with separate value and match-register stacks. Match windows
-/// save their parent base; frame unwind restores it. Failing match steps jump to
-/// the fail target in their last operand. Trace
-/// events pair root destructures by window base. Position queries use a memoized
+/// Execute bytecode on one value stack. Match registers are frame slots reserved
+/// above a function's locals; failing match steps jump to the fail target in
+/// their last operand. Trace events pair root destructures by the stack index of
+/// their first register. Position queries use a memoized
 /// line scan. A file-backed main seeds the loader's cache and import directory.
 pub const VM = struct {
     allocator: Allocator,
@@ -209,9 +209,6 @@ pub const VM = struct {
     compiler: ?*const Compiler,
     stack: ArrayList(Elem),
     frames: ArrayList(CallFrame),
-    match_regs: ArrayList(Elem),
-    window_bases: ArrayList(usize),
-    current_window_base: usize,
     cur_frame: *CallFrame,
     cur_code: []const u8,
     temp_dyns: ArrayList(*Elem.DynElem),
@@ -237,14 +234,10 @@ pub const VM = struct {
     singleton_three: Elem,
     pos_memo: Pos,
 
-    // A call frame saves match-stack depth and window state so return and error
-    // unwind preserve any open caller window.
     const CallFrame = struct {
         function: *Elem.DynElem.Function,
         ip: usize,
         elemsOffset: usize,
-        match_regs_base: usize,
-        saved_window_base: usize,
     };
 
     pub const Error = error{
@@ -273,9 +266,6 @@ pub const VM = struct {
             .compiler = undefined,
             .stack = undefined,
             .frames = undefined,
-            .match_regs = undefined,
-            .window_bases = undefined,
-            .current_window_base = undefined,
             .cur_frame = undefined,
             .cur_code = undefined,
             .temp_dyns = undefined,
@@ -316,9 +306,6 @@ pub const VM = struct {
         self.compiler = null;
         self.stack = ArrayList(Elem).empty;
         self.frames = ArrayList(CallFrame).empty;
-        self.match_regs = ArrayList(Elem).empty;
-        self.window_bases = ArrayList(usize).empty;
-        self.current_window_base = 0;
         self.cur_frame = undefined;
         self.cur_code = undefined;
         self.temp_dyns = ArrayList(*Elem.DynElem).empty;
@@ -355,8 +342,6 @@ pub const VM = struct {
         self.loader.deinit();
         self.stack.deinit(self.allocator);
         self.frames.deinit(self.allocator);
-        self.match_regs.deinit(self.allocator);
-        self.window_bases.deinit(self.allocator);
         self.temp_dyns.deinit(self.allocator);
         self.inputMarks.deinit(self.allocator);
         self.explain_events.deinit(self.allocator);
@@ -612,12 +597,6 @@ pub const VM = struct {
 
                 try self.stack.resize(self.allocator, prevFrame.elemsOffset);
 
-                for (self.match_regs.items[prevFrame.match_regs_base..]) |reg| {
-                    self.reclaimElem(reg);
-                }
-                self.match_regs.shrinkRetainingCapacity(prevFrame.match_regs_base);
-                self.current_window_base = prevFrame.saved_window_base;
-
                 try self.pushTransferred(.End, result);
             },
             .PushFail => {
@@ -793,17 +772,17 @@ pub const VM = struct {
                 const region = self.cur_frame.function.chunk.regions.items[self.cur_frame.ip];
                 const slot = self.readByte();
                 self.storeScratchDerived(slot, self.peek(0));
-                // Only root scrutinees begin trace events; remember their window base
-                // to pair the matching exit.
+                // Only root scrutinees begin trace events; remember the stack index
+                // of their first register to pair the matching release.
                 if (self.config.explain) {
                     try self.emitExplainDestructureBegin(region);
-                    try self.explain_open.append(self.allocator, self.current_window_base);
+                    try self.explain_open.append(self.allocator, self.scratchIndex(slot));
                 }
             },
             .MatchSubScrutinee => {
                 const dst = self.readByte();
                 const src = self.readByte();
-                self.storeScratchDerived(dst, self.match_regs.items[self.window_bases.getLast() + src]);
+                self.storeScratchDerived(dst, self.getScratch(src));
             },
             .MatchType => {
                 const slot = self.readByte();
@@ -1608,25 +1587,22 @@ pub const VM = struct {
                 const count = self.readByte();
                 try self.stack.appendNTimes(self.allocator, self.singleton_underscore_var, count);
             },
-            .MatchWindowEnter => {
-                const width = self.readByte();
-                try self.window_bases.append(self.allocator, self.current_window_base);
-                self.current_window_base = self.match_regs.items.len;
-                try self.match_regs.appendNTimes(self.allocator, self.singleton_underscore_var, width);
-            },
-            .MatchWindowExit => {
+            // Window entry is an IR marker that writes no bytes.
+            .MatchWindowEnter => unreachable,
+            .MatchRelease => {
+                const start = self.readByte();
+                const count = self.readByte();
                 if (self.config.explain and
                     self.explain_open.items.len > 0 and
-                    self.explain_open.getLast() == self.current_window_base)
+                    self.explain_open.getLast() == self.scratchIndex(start))
                 {
                     _ = self.explain_open.pop();
                     try self.emitExplainDestructureEnd(self.peek(0).isFailure());
                 }
-                for (self.match_regs.items[self.current_window_base..]) |reg| {
-                    self.reclaimElem(reg);
+                for (start..@as(usize, start) + count) |slot| {
+                    self.reclaimElem(self.getScratch(slot));
+                    self.setScratch(slot, self.singleton_underscore_var);
                 }
-                self.match_regs.shrinkRetainingCapacity(self.current_window_base);
-                self.current_window_base = self.window_bases.pop().?;
             },
             .MatchRefail => {
                 self.cur_frame.ip = self.readFailTarget();
@@ -2042,7 +2018,6 @@ pub const VM = struct {
         try self.printInput();
         try self.printFrames();
         try self.printElems();
-        try self.printPattern();
 
         if (self.frames.items.len > 0) {
             const module = self.currentFunctionModule();
@@ -2295,8 +2270,6 @@ pub const VM = struct {
             .function = function,
             .ip = 0,
             .elemsOffset = self.stack.items.len - function.arity - 1,
-            .match_regs_base = self.match_regs.items.len,
-            .saved_window_base = self.current_window_base,
         });
         self.syncCurrentFrame();
     }
@@ -2384,14 +2357,18 @@ pub const VM = struct {
         self.stack.items[self.cur_frame.elemsOffset + slot + 1] = elem;
     }
 
-    /// Borrow a scratch value from the innermost match window. Frame-local bindings
-    /// use getLocal/setLocal instead.
+    /// Borrow a match register's value. Registers are frame slots above the
+    /// locals, addressed like getLocal/setLocal.
     pub fn getScratch(self: *VM, slot: usize) Elem {
-        return self.match_regs.items[self.current_window_base + slot];
+        return self.stack.items[self.scratchIndex(slot)];
     }
 
     pub fn setScratch(self: *VM, slot: usize, elem: Elem) void {
-        self.match_regs.items[self.current_window_base + slot] = elem;
+        self.stack.items[self.scratchIndex(slot)] = elem;
+    }
+
+    fn scratchIndex(self: *VM, slot: usize) usize {
+        return self.cur_frame.elemsOffset + slot + 1;
     }
 
     // Replace a scratch register, releasing its old handle and transferring ownership
@@ -2963,15 +2940,6 @@ pub const VM = struct {
         for (self.stack.items, 0..) |e, idx| {
             e.print(self.*, self.writers.debug) catch {};
             if (idx < self.stack.items.len - 1) try self.writers.debug.print(", ", .{});
-        }
-        try self.writers.debug.print("\n", .{});
-    }
-
-    fn printPattern(self: *VM) !void {
-        try self.writers.debug.print("Pattern | ", .{});
-        for (self.match_regs.items, 0..) |e, idx| {
-            e.print(self.*, self.writers.debug) catch {};
-            if (idx < self.match_regs.items.len - 1) try self.writers.debug.print(", ", .{});
         }
         try self.writers.debug.print("\n", .{});
     }

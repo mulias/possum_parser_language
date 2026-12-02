@@ -142,7 +142,7 @@ pub const OpCode = enum(u8) {
     MatchMergeEval,
     MatchType,
     MatchWindowEnter,
-    MatchWindowExit,
+    MatchRelease,
     Merge,
     MergeAsString,
     NativeCode,
@@ -213,8 +213,8 @@ pub const OpCode = enum(u8) {
             .ResetInput,
             .SetClosureCaptures,
             .SetInputMark,
-            // Window bookkeeping uses the separate match-register stack.
-            .MatchWindowExit,
+            // Releases reset registers in their frame slots.
+            .MatchRelease,
             .MatchRefail,
             => .{ .fixed = .{ .pops = 0, .pushes = 0 } },
 
@@ -442,9 +442,9 @@ pub const OpCode = enum(u8) {
             .ResetInput,
             .SetClosureCaptures,
             .SetInputMark,
-            // Window entry/exit manages match-register handles directly.
+            // Releases reclaim register handles directly.
             .MatchWindowEnter,
-            .MatchWindowExit,
+            .MatchRelease,
             .MatchRefail,
             // Reserved registers start as the immortal placeholder.
             .MatchReserve,
@@ -711,7 +711,7 @@ pub const OpCode = enum(u8) {
             .MatchReserve,
             .MatchSubScrutinee,
             .MatchWindowEnter,
-            .MatchWindowExit,
+            .MatchRelease,
             .Merge,
             .MergeAsString,
             .NativeCode,
@@ -800,8 +800,8 @@ pub const OpCode = enum(u8) {
             .TakeLeft,
             .ValidateRepeatPattern,
             .MatchFail,
-            .MatchWindowExit,
             => self.simpleInstruction(writer, offset),
+            .MatchRelease => self.matchReleaseInstruction(chunk, writer, offset),
             .MatchRefail => self.matchRefailInstruction(chunk, writer, offset),
             .MatchScrutinee => self.registerInstruction(chunk, writer, offset),
             .MatchIterInit => self.registerInstruction(chunk, writer, offset),
@@ -993,6 +993,13 @@ pub const OpCode = enum(u8) {
         const register = chunk.read(offset + 1);
         try writer.print("{s} r{}\n", .{ @tagName(self), register });
         return offset + 2;
+    }
+
+    fn matchReleaseInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
+        const start = chunk.read(offset + 1);
+        const count = chunk.read(offset + 2);
+        try writer.print("{s} r{} {}\n", .{ @tagName(self), start, count });
+        return offset + 3;
     }
 
     fn matchBindInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
