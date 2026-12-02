@@ -37,6 +37,100 @@ test "vm-patterns instruction limit" {
     try std.testing.expect(vm.peek(0).isSuccess());
 }
 
+test "vm-robustness" {
+    try std.testing.fuzz({}, fuzzRobustness, .{
+        .corpus = &.{
+            &seed(&.{ 0, 4 }), // Nonnumeric repeat count.
+            &seed(&.{ 1, 7 }), // Nonstring computed key.
+            &seed(&.{ 2, 5 }), // Null range bound.
+            &seed(&.{3}), // Failure returned by a callee during a match.
+            &seed(&.{ 4, 1 }), // Reject the first search candidate and accept the next.
+            &seed(&.{ 5, 0, 0, 1 }), // Backtrack over consumed input.
+            &seed(&.{ 6, 4 }), // Stringify a value in a template hole.
+        },
+    });
+}
+
+fn fuzzRobustness(_: void, smith: *Smith) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    const Family = enum { repeat_count, computed_key, range_bound, callee, search, backtrack, template };
+    const families = std.enums.values(Family);
+    const family = families[smith.index(families.len)];
+    const values = [_]struct {
+        source: []const u8,
+        kind: enum { number, string, other },
+    }{
+        .{ .source = "-1", .kind = .number },
+        .{ .source = "0", .kind = .number },
+        .{ .source = "1.5", .kind = .number },
+        .{ .source = "2", .kind = .number },
+        .{ .source = "\"a\"", .kind = .string },
+        .{ .source = "null", .kind = .other },
+        .{ .source = "false", .kind = .other },
+        .{ .source = "[]", .kind = .other },
+        .{ .source = "{\"a\": [1]}", .kind = .other },
+    };
+    var value = values[smith.index(values.len)];
+    const depth = smith.valueRangeAtMost(u8, 0, 2);
+    for (0..depth) |_| {
+        value.source = if (smith.value(bool))
+            try std.fmt.allocPrint(alloc, "{{\"nested\": {s}}}", .{value.source})
+        else
+            try std.fmt.allocPrint(alloc, "[{s}, null]", .{value.source});
+        value.kind = .other;
+    }
+    var expected: Expected = .normal;
+    var input: []const u8 = "";
+    const source = switch (family) {
+        .repeat_count => blk: {
+            if (value.kind != .number) expected = .{ .runtime_error = "Repeat count must be a number" };
+            break :blk try std.fmt.allocPrint(alloc,
+                \\F(X) = X
+                \\"" $ ([1, 1] -> (A * F({s})))
+            , .{value.source});
+        },
+        .computed_key => blk: {
+            if (value.kind != .string) expected = .{ .runtime_error = "Object key must be a string" };
+            break :blk try std.fmt.allocPrint(alloc,
+                \\F(X) = X
+                \\"" $ ({{"a": [7, 8]}} -> {{F({s}): [A, _]}})
+            , .{value.source});
+        },
+        .range_bound => try std.fmt.allocPrint(alloc,
+            \\F(X) = X
+            \\"" $ (3 -> 1..F({s}))
+        , .{value.source}),
+        .callee => blk: {
+            const arg = if (smith.value(bool)) try std.fmt.allocPrint(alloc, "[{s}]", .{value.source}) else "[]";
+            break :blk try std.fmt.allocPrint(alloc,
+                \\F(X) = (X -> [Y]) $ Y
+                \\"" $ ([0, 1] -> [A, F({s})])
+            , .{arg});
+        },
+        .search => try std.fmt.allocPrint(alloc,
+            \\"" $ ({{"a": [7, 0], "b": [8, {s}]}} -> {{K: [A, 1], _: [_, 0]}})
+        , .{if (smith.value(bool)) "2" else "1"}),
+        .backtrack => blk: {
+            const inputs = [_][]const u8{ "", "ab", "ac", "abc" };
+            input = inputs[smith.index(inputs.len)];
+            break :blk
+            \\("ab" -> "ac") | ("a" > "b")
+            ;
+        },
+        .template => blk: {
+            const arg = if (smith.value(bool)) "[]" else try std.fmt.allocPrint(alloc, "[{s}]", .{value.source});
+            break :blk try std.fmt.allocPrint(alloc,
+                \\F(X) = (X -> [Y]) $ Y
+                \\"" $ ("a1" -> "a%(F({s}))")
+            , .{arg});
+        },
+    };
+    try runCase(alloc, source, input, expected);
+}
+
 fn seed(comptime choices: []const u8) [choices.len * 8]u8 {
     // Smith reads each integer choice as a little-endian u64 in the corpus.
     var bytes = [_]u8{0} ** (choices.len * 8);
@@ -66,9 +160,9 @@ fn fuzzMatch(_: void, smith: *Smith) !void {
     try ast.pushRoot(try gen.infix(.Return, try gen.node(.{ .String = input }), result));
 
     const expected = try gen.array(gen.bindings.items);
-    try runCase(&ast, input, expected);
+    try runPatternCase(&ast, input, expected);
     match.node.InfixNode.left = case.mismatch.?;
-    try runCase(&ast, input, try gen.node(.Null));
+    try runPatternCase(&ast, input, try gen.node(.Null));
 }
 
 // These cases are intentionally small, with no recursion in generated calls.
@@ -275,26 +369,40 @@ const Generator = struct {
 };
 
 const Mode = enum { normal, stress_gc, copying };
+const Expected = union(enum) {
+    value: Node,
+    normal, // Both success and ordinary match failure are valid.
+    runtime_error: []const u8,
+};
 
-fn runCase(ast: *Ast, input: []const u8, expected: Node) !void {
+const Outcome = struct {
+    status: enum { success, mismatch, runtime_error },
+    input_offset: usize,
+};
+
+fn runPatternCase(ast: *Ast, input: []const u8, expected: Node) !void {
     var source_buf: std.Io.Writer.Allocating = .init(allocator);
     defer source_buf.deinit();
     try formatter.format(ast, &source_buf.writer);
-    const source = source_buf.written();
+    try runCase(ast.arena.allocator(), source_buf.written(), input, .{ .value = expected });
+}
 
+fn runCase(arena: std.mem.Allocator, source: []const u8, input: []const u8, expected: Expected) !void {
     // Leave both files behind on a panic or failed assertion. Zig saves the
     // generator bytes separately, and these files can be run with the CLI.
-    const repro: ?Reproducer = if (builtin.fuzz) try Reproducer.write(ast.arena.allocator(), source, input) else null;
+    const repro: ?Reproducer = if (builtin.fuzz) try Reproducer.write(arena, source, input) else null;
+    var baseline: ?Outcome = null;
     for (std.enums.values(Mode)) |mode| {
-        checkCase(source, input, expected, mode) catch |err| {
-            std.debug.print("VM fuzz case ({t}, input '{s}') failed with {s}:\n{s}", .{ mode, input, @errorName(err), source });
+        const outcome = checkCase(source, input, expected, mode, baseline) catch |err| {
+            std.debug.print("VM fuzz case ({t}, input '{s}') failed with {s}:\n{s}\n", .{ mode, input, @errorName(err), source });
             return err;
         };
+        if (baseline == null) baseline = outcome;
     }
     if (repro) |files| try files.remove();
 }
 
-fn checkCase(source: []const u8, input: []const u8, expected: Node, mode: Mode) !void {
+fn checkCase(source: []const u8, input: []const u8, expected: Expected, mode: Mode, baseline: ?Outcome) !Outcome {
     var errors: std.Io.Writer.Allocating = .init(allocator);
     defer errors.deinit();
     var vm_writers = writers;
@@ -311,15 +419,35 @@ fn checkCase(source: []const u8, input: []const u8, expected: Node, mode: Mode) 
 
     vm.input = input;
     try vm.compile("vm-fuzz", source);
-    try vm.runBounded(4096);
-    try std.testing.expectEqual(input.len, vm.inputOffset);
+    const status = try runAndCheck(&vm, input.len, expected, &errors);
+    const outcome = Outcome{ .status = status, .input_offset = vm.inputOffset };
+    if (baseline) |want| try std.testing.expectEqual(want, outcome);
+    return outcome;
+}
+
+fn runAndCheck(vm: *VM, input_len: usize, expected: Expected, errors: *std.Io.Writer.Allocating) !@FieldType(Outcome, "status") {
+    vm.runBounded(4096) catch |err| {
+        if (err != error.RuntimeError or expected != .runtime_error) return err;
+        var lines = std.mem.tokenizeScalar(u8, errors.written(), '\n');
+        const line = lines.next() orelse return error.MissingRuntimeDiagnostic;
+        const message = std.mem.cutPrefix(u8, line, "Runtime Error: ") orelse return error.MissingRuntimeDiagnostic;
+        try std.testing.expectEqualStrings(expected.runtime_error, message);
+        return .runtime_error;
+    };
+    if (expected == .runtime_error) return error.ExpectedRuntimeError;
+    try std.testing.expect(vm.inputOffset <= input_len);
     try std.testing.expectEqual(1, vm.stack.items.len);
     try std.testing.expectEqual(0, vm.frames.items.len);
     try std.testing.expectEqual(0, vm.inputMarks.items.len);
     try std.testing.expectEqual(0, vm.temp_dyns.items.len);
     try std.testing.expectEqual(0, vm.match_regs.items.len);
     try std.testing.expectEqual(0, vm.window_bases.items.len);
-    try expectValue(&vm, vm.peek(0), expected);
+    const result = vm.peek(0);
+    if (expected == .value) {
+        try std.testing.expectEqual(input_len, vm.inputOffset);
+        try expectValue(vm, result, expected.value);
+    }
+    return if (result.isFailure()) .mismatch else .success;
 }
 
 // Compare the result directly to the literals picked by the generator.
