@@ -56,24 +56,6 @@ pub fn hasUnsupported(constraints: []const Ast.Constraint) bool {
     return false;
 }
 
-/// Detect typed merges left without a solvable part by a stalled binding schedule.
-/// A nested structural part may still be solvable and is excluded from this check.
-pub fn hasUnresolvableCycle(constraints: []const Ast.Constraint) bool {
-    for (constraints) |constraint| switch (constraint.kind) {
-        .solve_merge => |c| {
-            if (c.ty == null or c.solvable_index != null) continue;
-            var has_solvable_part = false;
-            for (c.parts.items) |part| switch (part) {
-                .bind, .placeholder, .sub => has_solvable_part = true,
-                else => {},
-            };
-            if (!has_solvable_part) return true;
-        },
-        else => {},
-    };
-    return false;
-}
-
 fn lowerConstraints(self: GoalLowering, allocator: Allocator, ast: *const Ast, constraints: []Ast.Constraint) error{OutOfMemory}!void {
     for (constraints) |*constraint| constraint.lowering = try self.constraintLowering(allocator, ast, constraint.*);
 }
@@ -102,8 +84,8 @@ fn constraintLowering(self: GoalLowering, allocator: Allocator, ast: *const Ast,
 fn mergeLowering(self: GoalLowering, allocator: Allocator, ast: *const Ast, ty: ?Ast.ValueType, parts: []const Ast.Part, solvable_index: ?u32) error{OutOfMemory}!?Ast.MergeLowering {
     const merge_ty = ty orelse return if (self.mergeEvalSupported(ast, ty, parts, solvable_index)) .eval else null;
     return switch (merge_ty) {
-        .number => if (classifyNumMergeStep(ast, ty, parts)) |step| .{ .number = step } else null,
-        .boolean => if (classifyBoolMergeStep(ast, ty, parts)) |step| .{ .boolean = step } else null,
+        .number => if (classifyNumMergeStep(ast, ty, parts)) |step| .{ .number = step } else self.knownMergeLowering(ast, parts, solvable_index),
+        .boolean => if (classifyBoolMergeStep(ast, ty, parts)) |step| .{ .boolean = step } else self.knownMergeLowering(ast, parts, solvable_index),
         .array => if (try self.arrayMergeLowering(allocator, ast, ty, parts, solvable_index)) |roles| .{ .array_span = roles } else null,
         .object => if (try self.objectMergeLowering(allocator, ast, ty, parts, solvable_index)) |roles| .{ .object_claim = roles } else null,
         .string => if (self.mergeEvalSupported(ast, ty, parts, solvable_index))
@@ -492,7 +474,7 @@ fn mergeEvalSupported(self: GoalLowering, ast: *const Ast, ty: ?Ast.ValueType, p
     if (ty != null and ty != .string) return false;
     if (parts.len < 2) return false;
     const si = solvable_index orelse {
-        // Typed merges without a solvable part belong to cycle detection.
+        // Typed merges without a solvable part take their type's lowering.
         if (ty != null) return false;
         for (parts) |part| {
             if (!self.evaluableMergePart(ast, part)) return false;
@@ -508,6 +490,16 @@ fn mergeEvalSupported(self: GoalLowering, ast: *const Ast, ty: ?Ast.ValueType, p
         if (!self.evaluableMergePart(ast, part)) return false;
     }
     return true;
+}
+
+// A number or boolean merge with every part known evaluates the merge and
+// compares it with the scrutinee.
+fn knownMergeLowering(self: GoalLowering, ast: *const Ast, parts: []const Ast.Part, solvable_index: ?u32) ?Ast.MergeLowering {
+    if (solvable_index != null) return null;
+    for (parts) |part| {
+        if (!self.evaluableMergePart(ast, part)) return null;
+    }
+    return .eval;
 }
 
 // Choose string cursor steps for literals, character ranges, and nested templates.

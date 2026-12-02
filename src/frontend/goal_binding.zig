@@ -37,6 +37,7 @@ pub const Diagnostic = struct {
         split,
         extra_unbound_part,
         unbound_function_var,
+        cycle,
     };
 };
 
@@ -459,8 +460,10 @@ const Analyzer = struct {
 
     // Schedule the earliest ready constraint until no progress is possible. A ready
     // constraint solves at most one unknown and waits for pending producers of its
-    // evaluated reads. On a stall, classify the earliest pending constraint to report
-    // underdetermined or cyclic bindings. Producers are visible only within this list.
+    // evaluated reads. On a stall, the earliest pending constraint is a cycle when it
+    // has at most one unknown, since it waits on a read no runnable constraint binds;
+    // otherwise classification reports its extra unknowns. It is classified either
+    // way. Producers are visible only within this list.
     fn scheduleConstraints(
         self: *Analyzer,
         env: *Env,
@@ -492,15 +495,13 @@ const Analyzer = struct {
                     break;
                 }
             }
-            if (pick == null) {
-                for (scheduled, 0..) |done, i| {
-                    if (!done) {
-                        pick = i;
-                        break;
-                    }
+            const index = pick orelse stalled: {
+                const earliest = std.mem.indexOfScalar(bool, scheduled, false).?;
+                if (self.countSolvableParts(env, constraints[earliest]) <= 1) {
+                    try self.diagnose(constraints[earliest].region, null, .cycle);
                 }
-            }
-            const index = pick.?;
+                break :stalled earliest;
+            };
             scheduled[index] = true;
             order[count] = @intCast(index);
             try self.classifyConstraint(env, bindable, &constraints[index]);

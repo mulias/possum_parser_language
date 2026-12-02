@@ -219,6 +219,62 @@ steps earlier) and solves through the same runtime-typed residual.
   $ possum -p 'Pre(N) = "p%(N)" ; json -> [A, (Pre(A) + B)] $ B' -i '[2, "p2yz"]'
   "yz"
 
+A merge whose parts are all known evaluates the merge and compares it
+with the value. A boolean merge is "or".
+
+  $ possum -p 'const($7) -> (5 + Num.Inc(1)) $ 1' -i ''
+  1
+
+  $ possum -p 'const($8) -> (5 + Num.Inc(1)) $ 1' -i ''
+  
+  Parse Failure: value 8 did not match pattern (5 + Num.Inc(1))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:13-29:
+  
+  1 \xe2\x96\x8f const($8) -> (5 + Num.Inc(1)) $ 1 (esc)
+    \xe2\x96\x8f              ^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'T(X) = true ; const($true) -> (false + T(0)) $ 1' -i ''
+  1
+
+  $ possum -p 'T(X) = false ; const($true) -> (false + T(0)) $ 1' -i ''
+  
+  Parse Failure: value true did not match pattern (false + T(0))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:31-45:
+  
+  1 \xe2\x96\x8f T(X) = false ; const($true) -> (false + T(0)) $ 1 (esc)
+    \xe2\x96\x8f                                ^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($7) -> (Num.Inc(1) + Num.Inc(4)) $ 1' -i ''
+  1
+
+  $ possum -p 'const($"ab") -> ("a" + Array.First(["b"])) $ 1' -i ''
+  1
+
+  $ possum -p 'const($7) -> (A + Num.Inc(1)) $ A' -i ''
+  5
+
 A string merge whose parts match substrings in place — string constants,
 template sub-patterns — takes the span-cursor path: fixed parts chomp
 from both ends and the solvable binds the residual span. A template

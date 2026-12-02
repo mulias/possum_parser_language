@@ -6,9 +6,10 @@ still bind. Binder selection is an output of readiness, not textual
 first sight. Constraint lists print in scheduled order.
 
 Goal binding is the reporter: a pattern the fixpoint cannot order prints
-its bound goal and then fails compilation with an `UnboundVariable`
-error. Patterns the fixpoint can order compile and run. Goal regions
-point at the whole constraint since parts carry no regions.
+its bound goal and then fails compilation with an `UnboundVariable` or
+`UnresolvablePatternCycle` error. Patterns the fixpoint can order compile
+and run. Goal regions point at the whole constraint since parts carry no
+regions.
 
   $ export PRINT_GOAL_AST=bound RUN_VM=false
 
@@ -109,10 +110,9 @@ appears first, so the whole program is accepted.
 
 
 A genuine cycle — each merge's eval needs the other merge's binder —
-can never become ready. Nothing is ready, so the fixpoint falls back to
-source order and the program compiles (and fails at runtime when the
-solver evaluates Inc with B unbound). Reporting cycles as compile errors
-from the stuck set is future work.
+can never become ready. Nothing is ready, and the earliest pending
+constraint has at most one unknown, so it waits on a read no runnable
+constraint binds. Goal binding reports the cycle at that constraint.
 
   $ possum -p 'Inc(N) = N + 1 ; main = input -> [("a" + A + Inc(B)), ("b" + B + Inc(A))] $ [A, B]' -i ''
   Inc(N) =
@@ -144,9 +144,95 @@ from the stuck set is future work.
   
   Program Error: unresolvable cycle in pattern: its constraints each depend on a value another binds, so no evaluation order exists
   
-  program:1:33-73:
+  program:1:34-52:
   1 \xe2\x96\x8f Inc(N) = N + 1 ; main = input -> [("a" + A + Inc(B)), ("b" + B + Inc(A))] $ [A, B] (esc)
-    \xe2\x96\x8f                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ (esc)
+    \xe2\x96\x8f                                   ^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [UnresolvablePatternCycle]
+  [1]
+
+The first merge reads `B`, which only the second merge can bind, and the
+second merge has two unknowns until `B` is bound. This is also a cycle.
+
+  $ possum -p 'Inc(N) = N + 1 ; main = const([3, 6]) -> [A + Inc(B), B + C] $ [A, B, C]' -i ''
+  Inc(N) =
+    (merge N~0 1)
+  
+  main =
+    (seq result=1
+      (match
+        scrutinee: (call const [
+          (array [
+            3
+            6
+          ])
+        ])
+        %0 = scrutinee
+        %1 = elem %0 0
+        %2 = elem %0 1
+        (arm
+          (is_type %0 array)
+          (len_eq %0 2)
+          (solve_merge %1 solvable=0
+            (bind A~0)
+            (call Inc [B~1]))
+          (solve_merge %2 solvable=1
+            (read B~1)
+            (bind C~2))))
+      (array [
+        A~0
+        B~1
+        C~2
+      ]))
+  
+  
+  Program Error: unresolvable cycle in pattern: its constraints each depend on a value another binds, so no evaluation order exists
+  
+  program:1:42-52:
+  1 \xe2\x96\x8f Inc(N) = N + 1 ; main = const([3, 6]) -> [A + Inc(B), B + C] $ [A, B, C] (esc)
+    \xe2\x96\x8f                                           ^^^^^^^^^^ (esc)
+  
+  [UnresolvablePatternCycle]
+  [1]
+
+  $ possum -p 'Inc(N) = N + 1 ; main = const([3, 6]) -> [A + Inc(B), B + C + A] $ [A, B, C]' -i ''
+  Inc(N) =
+    (merge N~0 1)
+  
+  main =
+    (seq result=1
+      (match
+        scrutinee: (call const [
+          (array [
+            3
+            6
+          ])
+        ])
+        %0 = scrutinee
+        %1 = elem %0 0
+        %2 = elem %0 1
+        (arm
+          (is_type %0 array)
+          (len_eq %0 2)
+          (solve_merge %1 solvable=0
+            (bind A~0)
+            (call Inc [B~1]))
+          (solve_merge %2 solvable=1
+            (read B~1)
+            (bind C~2)
+            (read A~0))))
+      (array [
+        A~0
+        B~1
+        C~2
+      ]))
+  
+  
+  Program Error: unresolvable cycle in pattern: its constraints each depend on a value another binds, so no evaluation order exists
+  
+  program:1:42-52:
+  1 \xe2\x96\x8f Inc(N) = N + 1 ; main = const([3, 6]) -> [A + Inc(B), B + C + A] $ [A, B, C] (esc)
+    \xe2\x96\x8f                                           ^^^^^^^^^^ (esc)
   
   [UnresolvablePatternCycle]
   [1]
