@@ -969,6 +969,10 @@ pub const VM = struct {
                     if (new_cursor == null) self.cur_frame.ip = fail_ip;
                     return;
                 }
+                if (evaluated.isFailure()) {
+                    self.cur_frame.ip = fail_ip;
+                    return;
+                }
                 const str_elem = try evaluated.toString(self);
                 var rooted = false;
                 if (str_elem.isType(.Dyn)) {
@@ -1148,6 +1152,10 @@ pub const VM = struct {
                 const claim = self.readByte();
                 const fail_ip = self.readFailTarget();
                 const key = self.pop();
+                if (key.isFailure()) {
+                    self.cur_frame.ip = fail_ip;
+                    return;
+                }
                 var rooted = false;
                 if (key.isType(.Dyn)) {
                     try self.pushTempDyn(key.asDyn());

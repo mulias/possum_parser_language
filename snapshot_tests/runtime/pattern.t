@@ -421,6 +421,86 @@ leftover's. A non-number part fails the match.
   [ParserFailure]
   [1]
 
+
+A failed value in a template hole or a computed key fails the match. A
+key that is neither a string nor a failure is a runtime error.
+
+  $ possum -p 'const($"abc") -> "ab%(Array.First([]))" $ 1' -i ''
+  
+  Parse Failure: value "abc" did not match pattern "ab%(Array.First([]))"
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [F, ..._] (parser `Array.First`, stdlib/array_value.possum:1:22)
+    "ab%(Array.First([]))" (parser `@main`, program:1:17)
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"abc") -> "%(A)%(Array.First([]))" $ A' -i ''
+  
+  Parse Failure: value "abc" did not match pattern "%(A)%(Array.First([]))"
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [F, ..._] (parser `Array.First`, stdlib/array_value.possum:1:22)
+    "%(A)%(Array.First([]))" (parser `@main`, program:1:17)
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const({"a": 1}) -> {Array.First([]): V} $ V' -i ''
+  
+  Parse Failure: value {"a": 1} did not match pattern {Array.First([]): V}
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [F, ..._] (parser `Array.First`, stdlib/array_value.possum:1:22)
+    {Array.First([]): V} (parser `@main`, program:1:19)
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const({"a": 1}) -> {Array.First([5]): V} $ V' -i ''
+  
+  Runtime Error: Object key must be a string
+  
+  
+  program:1:20-36:
+  
+  1 \xe2\x96\x8f const({"a": 1}) -> {Array.First([5]): V} $ V (esc)
+    \xe2\x96\x8f                     ^^^^^^^^^^^^^^^^ (esc)
+  
+  [RuntimeError]
+  [1]
+
+  $ possum -p 'const({"a": 1}) -> {Array.First(["a"]): V} $ V' -i ''
+  1
+
+  $ possum -p 'const([1, 2]) -> [A, Array.First([])] $ A' -i ''
+  
+  Parse Failure: value [1, 2] did not match pattern [A, Array.First([])]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [F, ..._] (parser `Array.First`, stdlib/array_value.possum:1:22)
+    [A, Array.First([])] (parser `@main`, program:1:17)
+  [ParserFailure]
+  [1]
+
 A string merge whose parts match substrings in place — string constants,
 template sub-patterns — takes the span-cursor path: fixed parts chomp
 from both ends and the solvable binds the residual span. A template
