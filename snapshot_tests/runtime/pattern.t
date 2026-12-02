@@ -275,6 +275,45 @@ with the value. A boolean merge is "or".
   $ possum -p 'const($7) -> (A + Num.Inc(1)) $ A' -i ''
   5
 
+A negated function call in a merge is an evaluated part, like the call.
+
+  $ possum -p 'const($7) -> (5 - Num.Inc(-3)) $ 1' -i ''
+  1
+
+  $ possum -p 'const($8) -> (5 - Num.Inc(-3)) $ 1' -i ''
+  
+  Parse Failure: value 8 did not match pattern (5 - Num.Inc(-3))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:13-30:
+  
+  1 \xe2\x96\x8f const($8) -> (5 - Num.Inc(-3)) $ 1 (esc)
+    \xe2\x96\x8f              ^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($6) -> (5 - -Num.Inc(0)) $ 1' -i ''
+  1
+
+  $ possum -p 'const($7) -> (B - Num.Inc(1)) $ B' -i ''
+  9
+
+  $ possum -p 'const($7) -> -Num.Inc(-8) $ 1' -i ''
+  1
+
+  $ possum -p 'const($7) -> (10 - A) $ A' -i ''
+  3
+
+  $ possum -p 'const([2, 5]) -> [A, 7 - A] $ A' -i ''
+  2
+
 A string merge whose parts match substrings in place — string constants,
 template sub-patterns — takes the span-cursor path: fixed parts chomp
 from both ends and the solvable binds the residual span. A template

@@ -1925,8 +1925,19 @@ fn patternPart(self: *Goal, pattern: *Pattern.RNode) Error!Ast.Part {
             .expr = try self.patternLiteralGoal(pattern),
         },
         .function_call => |expr| .{ .expr = expr },
+        .negation => if (negatesCall(pattern))
+            .{ .expr = try self.patternExprGoal(pattern) }
+        else
+            .{ .sub = try self.patternSet(pattern) },
         else => .{ .sub = try self.patternSet(pattern) },
     };
+}
+
+// A negated identifier stays a sub-pattern: binding analysis decides whether it binds.
+fn negatesCall(pattern: *Pattern.RNode) bool {
+    var inner = pattern;
+    while (inner.node == .negation) inner = inner.node.negation;
+    return inner.node == .function_call;
 }
 
 fn patternLimit(self: *Goal, bound: ?*Pattern.RNode) Error!Ast.Limit {
