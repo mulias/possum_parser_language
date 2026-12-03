@@ -1759,7 +1759,7 @@ pub const Compiler = struct {
 
     fn writeGoalCountDestructure(self: *Compiler, module_id: Module.Id, ast: *const Ast, set_id: Ast.SetId, region: Region) Error!void {
         const set = &ast.constraint_sets.items[set_id];
-        try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, set.object_keys, region);
+        try self.writeMatchSteps(module_id, ast, set.places.items, set.constraints.items, set.object_keys, &.{}, region);
     }
 
     fn writeGoalMatch(self: *Compiler, module_id: Module.Id, ast: *const Ast, match: *const Ast.Match) Error!void {
@@ -1770,7 +1770,7 @@ pub const Compiler = struct {
 
         const region = arm.region;
 
-        try self.writeMatchSteps(module_id, ast, match.places.items, arm.constraints.items, arm.object_keys, region);
+        try self.writeMatchSteps(module_id, ast, match.places.items, arm.constraints.items, arm.object_keys, arm.null_after, region);
     }
 
     // Emit inline match steps for a root pattern, whose scrutinee is the
@@ -1782,6 +1782,7 @@ pub const Compiler = struct {
         places: []const Ast.PlaceDef,
         constraints: []const Ast.Constraint,
         object_keys: []const Ast.ObjectKeys,
+        null_after: []const u8,
         region: Region,
     ) Error!void {
         // An already-failed scrutinee skips the steps and stays the result.
@@ -1789,10 +1790,12 @@ pub const Compiler = struct {
         std.debug.assert(self.matchRegisters().open_scopes == 0);
         const skipJump = try self.emitJump(.JumpIfFailure, region);
         if (PatternScope.plainBindSlot(places, constraints)) |slot| {
+            std.debug.assert(null_after.len == 0);
             try self.emitUnaryOp(.BindLocal, slot, region);
         } else {
             var scope = try PatternScope.init(self, module_id, ast, places, constraints, object_keys, .bind, null, region);
             defer scope.deinit();
+            scope.null_after = null_after;
             try scope.write(.input, region);
         }
         self.patchJump(skipJump);
@@ -1821,6 +1824,8 @@ const PatternScope = struct {
     next_reg: u8,
     width: u8,
     fallible: bool = false,
+    // Locals an empty repeat may leave unbound, null once a root pattern matched.
+    null_after: []const u8 = &.{},
 
     const Error = Compiler.Error;
 
@@ -2048,7 +2053,7 @@ const PatternScope = struct {
     fn plainBindSlot(places: []const Ast.PlaceDef, constraints: []const Ast.Constraint) ?u8 {
         if (places.len != 1 or constraints.len != 1) return null;
         return switch (constraints[0].kind) {
-            .bind => |c| if (c.place == 0) c.slot else null,
+            .bind => |c| if (c.place == 0 and !c.maybe_bound) c.slot else null,
             else => null,
         };
     }
@@ -2096,6 +2101,7 @@ const PatternScope = struct {
                 else => {},
             }
             const step_region = constraint.region;
+            try self.emitNullIfUnbound(constraint.null_before, step_region);
             switch (constraint.kind) {
                 .is_type => |c| {
                     try self.ensurePlace(c.place, step_region);
@@ -2276,7 +2282,10 @@ const PatternScope = struct {
                             const repeat = try self.emitRepeatInit(src_reg, shape.len, step_region);
                             try self.emitRepeatCountSolve(shape.count, c.count_factors.items, c.solvable_index, repeat.count, step_region);
 
-                            if (!shape.needs_loop) continue;
+                            if (!shape.needs_loop) {
+                                std.debug.assert(c.empty_unbound.len == 0);
+                                continue;
+                            }
 
                             const chunk_reg = try self.newReg();
                             const first_next = try self.push(.{ .match_repeat_next = .{
@@ -2300,6 +2309,7 @@ const PatternScope = struct {
                             try self.compiler.emitJumpBack(.JumpBack, loop_head, step_region);
 
                             self.compiler.patchJump(first_next);
+                            try self.emitUnbind(c.empty_unbound, step_region);
                             self.compiler.patchJump(loop_next);
                         },
                         .object => |shape| {
@@ -2321,7 +2331,7 @@ const PatternScope = struct {
                             const target_reg = try self.newReg();
                             try self.emitMemberCount(src_reg, target_reg, step_region);
 
-                            try self.emitObjectGroupLoop(c.pattern.sub, src_reg, claim_regs, target_reg, .bind, step_region);
+                            try self.emitObjectGroupLoop(c.pattern.sub, src_reg, claim_regs, target_reg, .bind, c.empty_unbound, step_region);
                         },
                         .chunk => {
                             try self.writeRepeatCountProduct(c.count_factors.items, null, step_region);
@@ -2372,7 +2382,7 @@ const PatternScope = struct {
                         _ = try self.push(.{ .match_claim_seed = .{ .dst = claim_regs.claim, .keys = seed_constant } }, step_region);
                         const target_reg = try self.newReg();
                         try self.emitMemberCount(src_reg, target_reg, step_region);
-                        try self.emitObjectGroupLoop(chunk_set_id, src_reg, claim_regs, target_reg, .bind, step_region);
+                        try self.emitObjectGroupLoop(chunk_set_id, src_reg, claim_regs, target_reg, .bind, c.empty_unbound, step_region);
                     } else {
                         const seed_constant = try self.keyListConstant(seed_keys, step_region);
                         const claim_regs = try self.newClaimRegs(group_claim);
@@ -2384,11 +2394,27 @@ const PatternScope = struct {
                             .pair_len = pair_len,
                             .claim = claim_regs.claim,
                         } }, step_region);
-                        try self.emitObjectGroupLoop(chunk_set_id, src_reg, claim_regs, target_reg, .bind, step_region);
+                        try self.emitObjectGroupLoop(chunk_set_id, src_reg, claim_regs, target_reg, .bind, c.empty_unbound, step_region);
                     }
                 },
                 else => unreachable,
             }
+        }
+        try self.emitNullIfUnbound(self.null_after, region);
+    }
+
+    fn emitNullIfUnbound(self: *PatternScope, slots: []const u8, region: Region) Error!void {
+        for (slots) |slot| {
+            _ = try self.push(.{ .byte = .{ .op = .MatchNullIfUnbound, .byte = slot } }, region);
+        }
+    }
+
+    // A repeat that matched no chunk leaves its chunk's locals unbound. The
+    // slots may hold values from an earlier iteration or a failed alternative.
+    fn emitUnbind(self: *PatternScope, slots: []const u8, region: Region) Error!void {
+        for (slots) |slot| {
+            try self.compiler.emitOp(.PushUnderscoreVar, region);
+            try self.compiler.emitUnaryOp(.SetLocal, slot, region);
         }
     }
 
@@ -2627,7 +2653,11 @@ const PatternScope = struct {
     ) Error!void {
         switch (kind) {
             .bind => |c| switch (bind_mode) {
-                .bind => _ = try self.push(.{ .match_bind = .{ .slot = c.slot, .src = reg } }, region),
+                .bind => _ = try self.push(.{ .match_bind = .{
+                    .op = if (c.maybe_bound) .MatchBindOrCmp else .MatchBind,
+                    .slot = c.slot,
+                    .src = reg,
+                } }, region),
                 .compare => _ = try self.push(.{ .match_cmp = .{
                     .reg = reg,
                     .kind = .slot,
@@ -2970,7 +3000,8 @@ const PatternScope = struct {
     }
 
     // Claim groups up to target_reg. The first group uses first_mode; subsequent
-    // groups compare against existing bindings. An already-reached target skips all groups.
+    // groups compare against existing bindings. An already-reached target skips
+    // all groups and, in bind mode, leaves the chunk's locals unbound.
     fn emitObjectGroupLoop(
         self: *PatternScope,
         chunk_set_id: Ast.SetId,
@@ -2978,6 +3009,7 @@ const PatternScope = struct {
         regs: ClaimRegs,
         target_reg: Reg,
         first_mode: BindMode,
+        empty_unbound: []const u8,
         region: Region,
     ) Error!void {
         const done: Ir.Operand = .{ .match_claim_done = .{ .claim = regs.claim, .src = target_reg, .target = Ir.unpatched_jump } };
@@ -2988,6 +3020,7 @@ const PatternScope = struct {
         try self.emitObjectRepeatGroup(chunk_set_id, src_reg, regs, .compare, region);
         try self.compiler.emitJumpBack(.JumpBack, loop_head, region);
         self.compiler.patchJump(guard);
+        if (first_mode == .bind) try self.emitUnbind(empty_unbound, region);
         self.compiler.patchJump(loop_done);
     }
 
@@ -3017,7 +3050,7 @@ const PatternScope = struct {
                         .pair_len = r.pair_len,
                         .claim = regs.claim,
                     } }, region);
-                    try self.emitObjectGroupLoop(r.chunk, src_reg, regs, target_reg, bind_mode, region);
+                    try self.emitObjectGroupLoop(r.chunk, src_reg, regs, target_reg, bind_mode, r.empty_unbound, region);
                 },
                 .group => try self.emitObjectRepeatGroup(part.sub, src_reg, regs, bind_mode, region),
                 .value => {

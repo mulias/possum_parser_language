@@ -1863,23 +1863,23 @@ the key. MatchClaimDone exits once the array covers every member.
   0002    | PushVar N
   0004    | MatchReserve 9
   0006    | GetConstant 0: {"a": 1, "b": 1}
-  0008    | JumpIfFailure 8 -> 116
+  0008    | JumpIfFailure 8 -> 121
   0011    | MatchScrutinee r2
-  0013    | MatchType r2 object fail->112
-  0018    | MatchRepeatInit r2 /1 n=r3 base=r4 fail->112
+  0013    | MatchType r2 object fail->117
+  0018    | MatchRepeatInit r2 /1 n=r3 base=r4 fail->117
   0025    | MatchBind l1 r3
   0028    | MatchClaimSeed r5 <- []
-  0032    | MatchClaimCount n=r9 <- (members(r2) - 0) / 1 fail->112
+  0032    | MatchClaimCount n=r9 <- (members(r2) - 0) / 1 fail->117
   0039    | MatchClaimDoneCount claims=r5 count=r9 done->109
   0044    | MatchIterInit r8
-  0046    | MatchClaimScan key=r6 val=r7 src=r2 cursor=r8 claims=r5 fail->112
+  0046    | MatchClaimScan key=r6 val=r7 src=r2 cursor=r8 claims=r5 fail->117
   0054    | MatchSubScrutinee r10 ^r7
   0057    | MatchBind l0 r10
   0060    | MatchRelease r10 1
   0063    | MatchClaimAdd r5 r6
-  0066    | MatchClaimDoneCount claims=r5 count=r9 done->109
+  0066    | MatchClaimDoneCount claims=r5 count=r9 done->112
   0071    | MatchIterInit r8
-  0073    | MatchClaimScan key=r6 val=r7 src=r2 cursor=r8 claims=r5 fail->112
+  0073    | MatchClaimScan key=r6 val=r7 src=r2 cursor=r8 claims=r5 fail->117
   0081    | MatchSubScrutinee r10 ^r7
   0084    | MatchCmp r10 == l0 fail->94
   0091    | Jump 91 -> 100
@@ -1888,12 +1888,15 @@ the key. MatchClaimDone exits once the array covers every member.
   0100    | MatchRelease r10 1
   0103    | MatchClaimAdd r5 r6
   0106    | JumpBack 106 -> 66
-  0109    | Jump 109 -> 113
-  0112    | MatchFail
-  0113    | MatchRelease r2 8
-  0116    | TakeRight 116 -> 121
-  0119    | GetLocalMove l1
-  0121    | End
+  0109    | PushUnderscoreVar
+  0110    | SetLocal l0
+  0112    | MatchNullIfUnbound l0
+  0114    | Jump 114 -> 118
+  0117    | MatchFail
+  0118    | MatchRelease r2 8
+  0121    | TakeRight 121 -> 126
+  0124    | GetLocalMove l1
+  0126    | End
   ========================================
 
 
@@ -2654,11 +2657,11 @@ past the MatchRefail on full coverage.
   0004    | GetConstant 0: array
   0006    | GetConstant 1: digit
   0008    | CallFunction 1
-  0010    | JumpIfFailure 10 -> 130
+  0010    | JumpIfFailure 10 -> 135
   0013    | MatchScrutinee r1
-  0015    | MatchType r1 array fail->126
-  0020    | MatchRepeatInit r1 /1 n=r2 base=r3 fail->126
-  0027    | MatchCmp r2 == 5 fail->126
+  0015    | MatchType r1 array fail->131
+  0020    | MatchRepeatInit r1 /1 n=r2 base=r3 fail->131
+  0027    | MatchCmp r2 == 5 fail->131
   0034    | MatchRepeatNext r1 base=r3+1 chunk=r4 done->123
   0041    | MatchSubScrutinee r5 ^r4
   0044    | MatchType r5 array fail->66
@@ -2667,9 +2670,9 @@ past the MatchRefail on full coverage.
   0060    | MatchBind l0 r6
   0063    | Jump 63 -> 72
   0066    | MatchRelease r5 2
-  0069    | MatchRefail fail->126
+  0069    | MatchRefail fail->131
   0072    | MatchRelease r5 2
-  0075    | MatchRepeatNext r1 base=r3+1 chunk=r4 done->123
+  0075    | MatchRepeatNext r1 base=r3+1 chunk=r4 done->126
   0082    | MatchSubScrutinee r5 ^r4
   0085    | MatchType r5 array fail->111
   0090    | MatchCount r5 ==1 fail->111
@@ -2677,13 +2680,16 @@ past the MatchRefail on full coverage.
   0101    | MatchCmp r6 == l0 fail->111
   0108    | Jump 108 -> 117
   0111    | MatchRelease r5 2
-  0114    | MatchRefail fail->126
+  0114    | MatchRefail fail->131
   0117    | MatchRelease r5 2
   0120    | JumpBack 120 -> 75
-  0123    | Jump 123 -> 127
-  0126    | MatchFail
-  0127    | MatchRelease r1 4
-  0130    | End
+  0123    | PushUnderscoreVar
+  0124    | SetLocal l0
+  0126    | MatchNullIfUnbound l0
+  0128    | Jump 128 -> 132
+  0131    | MatchFail
+  0132    | MatchRelease r1 4
+  0135    | End
   ========================================
 
   $ possum -p 'array(digit) -> ([1] * N) $ N' -i '11111111'
@@ -5178,4 +5184,109 @@ term's sign rather than a `NegateNumber`.
   0077    | TakeRight 77 -> 82
   0080    | GetLocalMove l1
   0082    | End
+  ========================================
+
+A repeat that matches no chunk exits to a block after its loop that leaves
+the chunk's variables unbound. A later repeat binds or compares, and a read
+turns a still-unbound variable into `null`.
+
+  $ possum -p 'Inc(X) = X + 1 ; const([[], [7], 8]) -> [([A] * N), ([A] * M), Inc(A)] $ A' -i ''
+  
+  ================4:const=================
+  const(C) = "" $ C
+  ========================================
+  0000    | GetLocalMove l0
+  0002    | End
+  ========================================
+  
+  =================2:Inc==================
+  Inc(X) = X + 1
+  ========================================
+  0000    | GetLocalMove l0
+  0002    | JumpIfFailure 2 -> 8
+  0005    | PushInteger 1
+  0007    | Merge
+  0008    | End
+  ========================================
+  
+  ================2:@main=================
+  const([[], [7], 8]) -> [([A] * N), ([A] * M), Inc(A)] $ A
+  ========================================
+  0000    | PushVar A
+  0002    | PushVar N
+  0004    | PushVar M
+  0006    | MatchReserve 9
+  0008    | GetConstant 0: const
+  0010    | GetConstantMutable 1: [[], _, 8]
+  0012    | GetConstant 2: [7]
+  0014    | InsertAtIndex 1
+  0016    | CallFunction 1
+  0018    | JumpIfFailure 18 -> 281
+  0021    | MatchScrutinee r3
+  0023    | MatchType r3 array fail->277
+  0028    | MatchCount r3 ==3 fail->277
+  0034    | MatchElem r4 r3[0]
+  0039    | MatchType r4 array fail->277
+  0044    | MatchRepeatInit r4 /1 n=r7 base=r8 fail->277
+  0051    | MatchBind l1 r7
+  0054    | MatchRepeatNext r4 base=r8+1 chunk=r9 done->143
+  0061    | MatchSubScrutinee r10 ^r9
+  0064    | MatchType r10 array fail->86
+  0069    | MatchCount r10 ==1 fail->86
+  0075    | MatchElem r11 r10[0]
+  0080    | MatchBind l0 r11
+  0083    | Jump 83 -> 92
+  0086    | MatchRelease r10 2
+  0089    | MatchRefail fail->277
+  0092    | MatchRelease r10 2
+  0095    | MatchRepeatNext r4 base=r8+1 chunk=r9 done->146
+  0102    | MatchSubScrutinee r10 ^r9
+  0105    | MatchType r10 array fail->131
+  0110    | MatchCount r10 ==1 fail->131
+  0116    | MatchElem r11 r10[0]
+  0121    | MatchCmp r11 == l0 fail->131
+  0128    | Jump 128 -> 137
+  0131    | MatchRelease r10 2
+  0134    | MatchRefail fail->277
+  0137    | MatchRelease r10 2
+  0140    | JumpBack 140 -> 95
+  0143    | PushUnderscoreVar
+  0144    | SetLocal l0
+  0146    | MatchElem r5 r3[1]
+  0151    | MatchType r5 array fail->277
+  0156    | MatchRepeatInit r5 /1 n=r7 base=r8 fail->277
+  0163    | MatchBind l2 r7
+  0166    | MatchRepeatNext r5 base=r8+1 chunk=r9 done->257
+  0173    | MatchSubScrutinee r10 ^r9
+  0176    | MatchType r10 array fail->200
+  0181    | MatchCount r10 ==1 fail->200
+  0187    | MatchElem r11 r10[0]
+  0192    | MatchBindOrCmp l0 r11 fail->200
+  0197    | Jump 197 -> 206
+  0200    | MatchRelease r10 2
+  0203    | MatchRefail fail->277
+  0206    | MatchRelease r10 2
+  0209    | MatchRepeatNext r5 base=r8+1 chunk=r9 done->257
+  0216    | MatchSubScrutinee r10 ^r9
+  0219    | MatchType r10 array fail->245
+  0224    | MatchCount r10 ==1 fail->245
+  0230    | MatchElem r11 r10[0]
+  0235    | MatchCmp r11 == l0 fail->245
+  0242    | Jump 242 -> 251
+  0245    | MatchRelease r10 2
+  0248    | MatchRefail fail->277
+  0251    | MatchRelease r10 2
+  0254    | JumpBack 254 -> 209
+  0257    | MatchNullIfUnbound l0
+  0259    | MatchElem r6 r3[2]
+  0264    | GetConstant 3: Inc
+  0266    | GetLocal l0
+  0268    | CallFunction 1
+  0270    | MatchEval r6 fail->277
+  0274    | Jump 274 -> 278
+  0277    | MatchFail
+  0278    | MatchRelease r3 7
+  0281    | TakeRight 281 -> 286
+  0284    | GetLocalMove l0
+  0286    | End
   ========================================

@@ -2582,6 +2582,11 @@ fn printGoal(self: *Goal, writer: *Writer, id: NodeId, indent: u32) Writer.Error
                 try printIndent(writer, indent + 1);
                 try writer.writeAll("(arm");
                 try self.printConstraints(writer, arm.constraints.items, indent + 2);
+                if (arm.null_after.len > 0) {
+                    try writer.writeAll("\n");
+                    try printIndent(writer, indent + 2);
+                    try printSlotList(writer, "null_after", arm.null_after);
+                }
                 try writer.writeAll(")");
             }
             try writer.writeAll(")");
@@ -2796,6 +2801,11 @@ fn printConstraints(
     indent: u32,
 ) Writer.Error!void {
     for (constraints) |constraint| {
+        if (constraint.null_before.len > 0) {
+            try writer.writeAll("\n");
+            try printIndent(writer, indent);
+            try printSlotList(writer, "null_before", constraint.null_before);
+        }
         try writer.writeAll("\n");
         try printIndent(writer, indent);
         try self.printConstraint(writer, constraint, indent);
@@ -2806,6 +2816,12 @@ fn printConstraints(
             try self.printLowering(writer, constraint.lowering, indent + 1);
         }
     }
+}
+
+fn printSlotList(writer: *Writer, label: []const u8, slots: []const u8) Writer.Error!void {
+    try writer.print("({s}", .{label});
+    for (slots) |slot| try writer.print(" ~{d}", .{slot});
+    try writer.writeAll(")");
 }
 
 fn printLowering(self: *Goal, writer: *Writer, lowering: Ast.Lowering, indent: u32) Writer.Error!void {
@@ -2988,7 +3004,12 @@ fn printConstraint(
             try writer.writeAll(")");
         },
         .local => |c| try writer.print("(local %{d} {s})", .{ c.place, self.pathName(c.name) }),
-        .bind => |c| try writer.print("(bind %{d} {s}~{d})", .{ c.place, self.pathName(c.name), c.slot }),
+        .bind => |c| try writer.print("(bind %{d} {s}~{d}{s})", .{
+            c.place,
+            self.pathName(c.name),
+            c.slot,
+            if (c.maybe_bound) " maybe" else "",
+        }),
         .eq_slot => |c| try writer.print("(eq_slot %{d} {s}~{d})", .{ c.place, self.pathName(c.name), c.slot }),
         .eq_global => |c| try writer.print("(eq_global %{d} {s})", .{ c.place, self.pathName(c.name) }),
         .eval_eq => |c| {
@@ -3027,6 +3048,10 @@ fn printConstraint(
         .solve_repeat => |c| {
             try writer.print("(solve_repeat %{d}", .{c.place});
             if (c.solvable_index) |index| try writer.print(" solvable={d}", .{index});
+            if (c.empty_unbound.len > 0) {
+                try writer.writeAll(" ");
+                try printSlotList(writer, "empty_unbound", c.empty_unbound);
+            }
             try writer.writeAll("\n");
             try printIndent(writer, indent + 1);
             try writer.writeAll("pattern: ");
@@ -3054,6 +3079,10 @@ fn printConstraint(
             try writer.print("(claim_members %{d}", .{c.place});
             if (c.exact) try writer.writeAll(" exact");
             if (c.solvable_index) |index| try writer.print(" solvable={d}", .{index});
+            if (c.empty_unbound.len > 0) {
+                try writer.writeAll(" ");
+                try printSlotList(writer, "empty_unbound", c.empty_unbound);
+            }
             try writer.writeAll("\n");
             try printIndent(writer, indent + 1);
             try writer.writeAll("pattern: ");

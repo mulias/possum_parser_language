@@ -201,7 +201,7 @@ A repeat in a destructure, `p -> (P * C)`, matches a value that equals `P` merge
 | `p -> (("a".."z") * N)` | Match a string of codepoints in the range, bind `N` to the codepoint count |
 | `p -> (5 * N)`          | Match a number, bind `N` to the parsed value divided by 5. |
 
-Identity edge cases: `"" * C` and `0 * C` match only their own identity value, with canonical count 1. A count of 0 matches only the type's empty value (`""`, `[]`, `{}`, `false`); a bare variable pattern binds that empty value, while binds inside a structural pattern stay unbound since no iteration runs. In a parser or a value, a count that is not a number is a runtime error; so is a negative or fractional count, unless the repeated value is a number. In a pattern such a count fails the match, and a count written as a negative or fractional number is a compile error when the chunk cannot be a number (`[A] * -1`).
+Identity edge cases: `"" * C` and `0 * C` match only their own identity value, with canonical count 1. A count of 0 matches only the type's empty value (`""`, `[]`, `{}`, `false`); a bare variable pattern binds that empty value. A repeat that matches zero chunks does not bind the variables in its chunk; if nothing else in the pattern binds them, they are `null`. `[A] * N` on `[]` binds `N` to 0 and `A` to `null`; `{"x": A, "y": ([A] * N)}` on `{"x": 7, "y": []}` binds `A` to 7. In a parser or a value, a count that is not a number is a runtime error; so is a negative or fractional count, unless the repeated value is a number. In a pattern such a count fails the match, and a count written as a negative or fractional number is a compile error when the chunk cannot be a number (`[A] * -1`).
 
 ## Parser Programs
 

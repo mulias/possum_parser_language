@@ -1367,6 +1367,250 @@ A repeat runs after the other constraints that can bind its chunk variables.
   $ possum -p 'const($[7, []]) -> [A, ([A] * N)] $ [A, N]' -i ''
   [7, 0]
 
+A repeat that matches no chunk leaves its chunk variables unbound. Another part
+of the pattern may bind them; a variable still unbound when the pattern has
+matched, or when another part reads it, is `null`.
+
+  $ possum -p 'const($[]) -> ([A] * N) $ [A, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'const($[]) -> ([A, B] * N) $ [A, B, N]' -i ''
+  [null, null, 0]
+
+  $ possum -p 'const($[]) -> ([[A]] * N) $ A' -i ''
+  null
+
+  $ possum -p 'const($[]) -> ([A] * 0) $ A' -i ''
+  null
+
+  $ possum -p 'const($0) -> N & const($[]) -> ([A] * N) $ A' -i ''
+  null
+
+  $ possum -p 'const($[]) -> ([1..Z] * N) $ [Z, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'const($[]) -> ([A] * (0..N)) $ [A, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'const(${}) -> ({K: V} * N) $ [K, V, N]' -i ''
+  [null, null, 0]
+
+  $ possum -p 'const(${}) -> ({"a": V} * N) $ [V, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'const(${"a": 1}) -> {"a": 1, ...({K: V} * N)} $ [K, V, N]' -i ''
+  [null, null, 0]
+
+  $ possum -p 'const($[0, {"a": 1}]) -> [N, {...({_: V} * N), ...Rest}] $ [V, Rest]' -i ''
+  [
+    null,
+    {"a": 1}
+  ]
+
+  $ possum -p 'const($[0, {"z": 9}]) -> [N, ({_: V} * N + {"z": Z})] $ [V, Z]' -i ''
+  [null, 9]
+
+  $ possum -p 'const($[]) -> ([A] * N) & const($7) -> A' -i ''
+  
+  Parse Failure: value 7 did not match pattern A
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:39-40:
+  
+  1 \xe2\x96\x8f const($[]) -> ([A] * N) & const($7) -> A (esc)
+    \xe2\x96\x8f                                        ^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'array_sep(json -> ([A] * N) $ A, ",")' -i '[7],[]'
+  [7, null]
+
+  $ possum -p 'Count(A, X) = X -> ([A] * N) & N ; "" $ Count(7, [])' -i ''
+  0
+
+  $ possum -p 'const($[]) -> ([A] * N) $ N' -i ''
+  0
+
+  $ possum -p 'const({}) -> ({K: V} * Size) $ Size' -i ''
+  0
+
+  $ possum -p 'const($[7, 7]) -> ([A] * N) $ [A, N]' -i ''
+  [7, 2]
+
+  $ possum -p 'const($[null, null]) -> ([A] * N) $ [A, N]' -i ''
+  [null, 2]
+
+  $ possum -p 'const($[]) -> ([A] * 1..N) $ N' -i ''
+  
+  Parse Failure: value [] did not match pattern ([A] * 1..N)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:14-26:
+  
+  1 \xe2\x96\x8f const($[]) -> ([A] * 1..N) $ N (esc)
+    \xe2\x96\x8f               ^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[]) -> ([_] * N) $ N' -i ''
+  0
+
+  $ possum -p 'const(${}) -> ({_: _} * N) $ N' -i ''
+  0
+
+  $ possum -p '"" $ [Array.Length([]), Obj.Size({})]' -i ''
+  [0, 0]
+
+  $ possum -p 'const($[]) -> (A * N) $ [A, N]' -i ''
+  [
+    [],
+    1
+  ]
+
+  $ possum -p 'const($"c") -> Z & const($"") -> (("a"..Z) * N) $ N' -i ''
+  0
+
+Repeats that share a variable: whichever matches a chunk binds it, and the
+others compare.
+
+  $ possum -p 'const($[[], [7]]) -> [([A] * N), ([A] * M)] $ [A, N, M]' -i ''
+  [7, 0, 1]
+
+  $ possum -p 'const($[[7], []]) -> [([A] * N), ([A] * M)] $ [A, N, M]' -i ''
+  [7, 1, 0]
+
+  $ possum -p 'const($[[], []]) -> [([A] * N), ([A] * M)] $ [A, N, M]' -i ''
+  [null, 0, 0]
+
+  $ possum -p 'const($[[7], [8]]) -> [([A] * N), ([A] * M)]' -i ''
+  
+  Parse Failure: value [[7], [8]] did not match pattern [([A] * N), ([A] * M)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:22-44:
+  
+  1 \xe2\x96\x8f const($[[7], [8]]) -> [([A] * N), ([A] * M)] (esc)
+    \xe2\x96\x8f                       ^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[[null], [7]]) -> [([A] * N), ([A] * M)]' -i ''
+  
+  Parse Failure: value [[null], [7]] did not match pattern [([A] * N), ([A] * M)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:25-47:
+  
+  1 \xe2\x96\x8f const($[[null], [7]]) -> [([A] * N), ([A] * M)] (esc)
+    \xe2\x96\x8f                          ^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[[7], [7, 7]]) -> [([A] * N), ([A] * M)] $ [A, N, M]' -i ''
+  [7, 1, 2]
+
+  $ possum -p 'const($[[], [7, 8]]) -> [([A] * N), ([A, B] * M)] $ [A, B, N, M]' -i ''
+  [7, 8, 0, 1]
+
+  $ possum -p 'const($[[7, 8], []]) -> [([A, B] * N), ([B, C] * M)] $ [A, B, C]' -i ''
+  [7, 8, null]
+
+  $ possum -p 'const($[[], [8, 9]]) -> [([A, B] * N), ([B, C] * M)] $ [A, B, C]' -i ''
+  [null, 8, 9]
+
+  $ possum -p 'const($[[], [], [7]]) -> [([A] * N), ([A] * M), ([A] * L)] $ A' -i ''
+  7
+
+  $ possum -p 'const($[[], [7], [8]]) -> [([A] * N), ([A] * M), ([A] * L)]' -i ''
+  
+  Parse Failure: value [[], [7], [8]] did not match pattern [([A] * N), ([A] * M), ([A] * L)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:26-59:
+  
+  1 \xe2\x96\x8f const($[[], [7], [8]]) -> [([A] * N), ([A] * M), ([A] * L)] (esc)
+    \xe2\x96\x8f                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[{}, {"a": 7}]) -> [({_: V} * N), ({_: V} * M)] $ [V, N, M]' -i ''
+  [7, 0, 1]
+
+  $ possum -p 'const($[[], {"a": 7}]) -> [([V] * N), ({_: V} * M)] $ V' -i ''
+  7
+
+  $ possum -p 'array_sep(json -> [([A] * N), ([A] * M)] $ A, ",")' -i '[[7],[]],[[],[]]'
+  [7, null]
+
+  $ possum -p 'const($[{}, {"a": 7}]) -> [({K: _} * N), ({K: _} * M)] $ K' -i ''
+  [UnsupportedPattern]
+  [1]
+
+A part that reads the variable gets `null` when no repeat bound it.
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[[], 1]) -> [([A] * N), Inc(A)] $ [A, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[[7], 8]) -> [([A] * N), Inc(A)] $ [A, N]' -i ''
+  [7, 1]
+
+  $ possum -p 'const($[[], 0]) -> [([A] * N), (N + A)] $ [A, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'const($[[], 5]) -> [([A] * N), (N + A)]' -i ''
+  
+  Parse Failure: value [[], 5] did not match pattern [([A] * N), (N + A)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:19-39:
+  
+  1 \xe2\x96\x8f const($[[], 5]) -> [([A] * N), (N + A)] (esc)
+    \xe2\x96\x8f                    ^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
   $ possum -p 'Length(A) = A -> ([_] * L) $ L ; const(Length([1,2,3]))' -i ''
   3
 

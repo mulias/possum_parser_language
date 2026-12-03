@@ -246,6 +246,7 @@ fn repeatObjectSearchLen(ast: *const Ast, set_id: Ast.SetId) ?u8 {
             if (key_set.constraints.items.len > 0) {
                 if (key_set.constraints.items.len != 1) return null;
                 if (key_set.constraints.items[0].kind != .bind) return null;
+                if (key_set.constraints.items[0].kind.bind.maybe_bound) return null;
             }
         },
         .bind, .eq_const, .eq_slot, .eq_global => {},
@@ -369,11 +370,16 @@ fn repeatCountBareUnbound(factors: []const Ast.Part) bool {
 }
 
 // Whether a search key is a supported leaf or computed sub-pattern. Literal
-// keys use has_key constraints instead.
+// keys use has_key constraints instead. A key an empty repeat may have left
+// unbound would need a probe or a scan chosen at run time.
 fn searchKeySupported(ast: *const Ast, set_id: Ast.SetId) bool {
     const set = &ast.constraint_sets.items[set_id];
     if (set.places.items.len != 1 or set.constraints.items.len != 1) return true;
-    return set.constraints.items[0].kind != .eq_const;
+    return switch (set.constraints.items[0].kind) {
+        .eq_const => false,
+        .bind => |c| !c.maybe_bound,
+        else => true,
+    };
 }
 
 // Probe a known key; otherwise scan, binding, matching, or ignoring the candidate key.
@@ -577,6 +583,7 @@ fn objectMergeLowering(
                     .chunk = chunk,
                     .pair_len = repeatObjectLen(ast, chunk) orelse repeatObjectSearchLen(ast, chunk).?,
                     .count_factors = r.count_factors.items,
+                    .empty_unbound = r.empty_unbound,
                 } };
             } else if (repeatObjectSearchLen(ast, set_id) != null) .group else return null,
             else => return null,

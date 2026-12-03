@@ -228,3 +228,32 @@ fractional count. Expected: 3 and 6.
   
   [ParserFailure]
   [1]
+
+
+A merge, template, count, or range limit that could bind a variable an empty
+repeat left unbound runs after the repeat and reads `null`. Expected: `A` = 5.
+
+  $ possum -p 'const($[[], 5]) -> [([A] * N), (N + A)] $ A' -i ''
+  
+  Parse Failure: value [[], 5] did not match pattern [([A] * N), (N + A)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:19-39:
+  
+  1 \xe2\x96\x8f const($[[], 5]) -> [([A] * N), (N + A)] $ A (esc)
+    \xe2\x96\x8f                    ^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+Two repeats that share a key variable have no lowering. Expected: `"a"`.
+
+  $ possum -p 'const($[{}, {"a": 7}]) -> [({K: _} * N), ({K: _} * M)] $ K' -i ''
+  [UnsupportedPattern]
+  [1]

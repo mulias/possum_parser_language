@@ -1366,6 +1366,23 @@ pub const VM = struct {
                 self.setLocal(local, value);
                 previous.release();
             },
+            .MatchBindOrCmp => {
+                const local = self.readByte();
+                const src = self.readByte();
+                const fail_ip = self.readFailTarget();
+                const value = self.getScratch(src);
+                const previous = self.getLocal(local);
+                if (previous.isType(.ValueVar)) {
+                    value.retain();
+                    self.setLocal(local, value);
+                } else if (!value.isEql(previous, self.*)) {
+                    self.cur_frame.ip = fail_ip;
+                }
+            },
+            .MatchNullIfUnbound => {
+                const local = self.readByte();
+                if (self.getLocal(local).isType(.ValueVar)) self.setLocal(local, Elem.nullConst);
+            },
             .MatchBound => {
                 const reg = self.readByte();
                 const side: MatchBoundSide = @enumFromInt(self.readByte());

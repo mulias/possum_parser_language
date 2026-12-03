@@ -97,6 +97,7 @@ pub const OpCode = enum(u8) {
     JumpIfFailure,
     JumpIfZero,
     MatchBind,
+    MatchBindOrCmp,
     MatchCast,
     MatchClaimAdd,
     MatchClaimCount,
@@ -117,6 +118,7 @@ pub const OpCode = enum(u8) {
     MatchKey,
     MatchMergeBool,
     MatchMergeNum,
+    MatchNullIfUnbound,
     MatchObjectRest,
     MatchRangeBound,
     MatchRefail,
@@ -288,6 +290,7 @@ pub const OpCode = enum(u8) {
             .MatchClaimRest,
             .MatchClaimSeed,
             .MatchElem,
+            .MatchNullIfUnbound,
             .MatchObjectRest,
             .MatchIterInit,
             .MatchSlice,
@@ -306,6 +309,7 @@ pub const OpCode = enum(u8) {
 
             // Fallible match steps preserve stack depth; MatchWindowEnter seeds
             // their shared failure block for verification.
+            .MatchBindOrCmp,
             .MatchBound,
             .MatchCast,
             .MatchClaimCount,
@@ -525,6 +529,7 @@ pub const OpCode = enum(u8) {
             // Scratch copies retain into their destination; fresh projections
             // transfer their creator handle. Previous register handles are released.
             .MatchBind,
+            .MatchBindOrCmp,
             .MatchBound,
             .MatchCast,
             // Claim arrays and projected members own handles managed in dispatch.
@@ -540,6 +545,7 @@ pub const OpCode = enum(u8) {
             .MatchKey,
             .MatchMergeBool,
             .MatchMergeNum,
+            .MatchNullIfUnbound,
             .MatchObjectRest,
             .MatchRepeatInit,
             .MatchRepeatNext,
@@ -633,6 +639,7 @@ pub const OpCode = enum(u8) {
             .MatchType,
             .MatchCount,
             .MatchCmp,
+            .MatchBindOrCmp,
             .MatchCast,
             .MatchKey,
             .MatchMergeBool,
@@ -705,6 +712,7 @@ pub const OpCode = enum(u8) {
             .MatchClaimSeed,
             .MatchElem,
             .MatchFail,
+            .MatchNullIfUnbound,
             .MatchObjectRest,
             .MatchRepeatNext,
             .MatchScrutinee,
@@ -818,7 +826,8 @@ pub const OpCode = enum(u8) {
             .MatchClaimRest => self.matchClaimRestInstruction(chunk, writer, offset),
             .MatchClaimDoneCount => self.matchClaimDoneCountInstruction(chunk, writer, offset),
             .MatchCountLoad => self.matchCountLoadInstruction(chunk, writer, offset),
-            .MatchBind => self.matchBindInstruction(chunk, writer, offset),
+            .MatchBind, .MatchBindOrCmp => self.matchBindInstruction(chunk, writer, offset),
+            .MatchNullIfUnbound => self.localInstruction(chunk, writer, offset),
             .MatchSubScrutinee => self.matchSubScrutineeInstruction(chunk, writer, offset),
             .MatchElem => self.matchElemInstruction(chunk, writer, offset),
             .MatchRepeatInit => self.matchRepeatInitInstruction(chunk, writer, offset),
@@ -1010,8 +1019,8 @@ pub const OpCode = enum(u8) {
     fn matchBindInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const local = chunk.read(offset + 1);
         const src = chunk.read(offset + 2);
-        try writer.print("{s} l{} r{}\n", .{ @tagName(self), local, src });
-        return offset + 3;
+        try writer.print("{s} l{} r{}", .{ @tagName(self), local, src });
+        return self.endMatchInstruction(chunk, writer, offset + 3);
     }
 
     // Copies a register from the enclosing window (^r) into this window's

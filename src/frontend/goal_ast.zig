@@ -237,6 +237,8 @@ pub const MatchArm = struct {
     constraints: ArrayList(Constraint),
     region: Region,
     object_keys: []const ObjectKeys = &.{},
+    /// Slots an empty repeat may leave unbound; null once the arm has matched.
+    null_after: []const u8 = &.{},
 };
 
 /// Constraints on one synthetic scrutinee at place 0, used for repeat counts and
@@ -306,12 +308,17 @@ pub const Constraint = struct {
     kind: Kind,
     region: Region,
     lowering: Lowering = .unclassified,
+    /// Slots an empty repeat may leave unbound that this constraint reads;
+    /// null before it runs when still unbound.
+    null_before: []const u8 = &.{},
 
     /// Constraint execution order is chosen by analysis; only relative eval_eq order
     /// follows source order. Binding classifies local occurrences, and lowering chooses
     /// execution steps. Lengths count array elements or string bytes. Composite solves
     /// allow at most one unbound part; repeat count factors multiply. Object searches
-    /// commit to the first matching unclaimed member.
+    /// commit to the first matching unclaimed member. A repeat that matches no
+    /// chunk leaves the slots in empty_unbound unbound; a maybe_bound bind
+    /// compares when the slot already holds a value.
     pub const Kind = union(enum) {
         is_type: struct { place: PlaceId, ty: ValueType },
         len_eq: struct { place: PlaceId, len: u8 },
@@ -324,7 +331,7 @@ pub const Constraint = struct {
         eq_const: struct { place: PlaceId, value: NodeId },
         in_range: struct { place: PlaceId, lower: Limit, upper: Limit },
         local: struct { place: PlaceId, name: PathTable.Id },
-        bind: struct { place: PlaceId, slot: u8, name: PathTable.Id },
+        bind: struct { place: PlaceId, slot: u8, name: PathTable.Id, maybe_bound: bool = false },
         eq_slot: struct { place: PlaceId, slot: u8, name: PathTable.Id },
         eq_global: struct { place: PlaceId, name: PathTable.Id },
         eval_eq: struct { place: PlaceId, expr: NodeId },
@@ -341,6 +348,7 @@ pub const Constraint = struct {
             pattern: Part,
             count_factors: ArrayList(Part),
             solvable_index: ?u32,
+            empty_unbound: []const u8 = &.{},
         },
         search_key: struct { place: PlaceId, key: SetId, value: SetId },
         claim_members: ClaimMembers,
@@ -352,6 +360,7 @@ pub const Constraint = struct {
         count_factors: ArrayList(Part),
         solvable_index: ?u32,
         exact: bool,
+        empty_unbound: []const u8 = &.{},
     };
 };
 
@@ -533,7 +542,7 @@ pub const ArrayMergePart = union(enum) {
 pub const ObjectMergePart = union(enum) {
     value,
     group,
-    repeat: struct { chunk: SetId, pair_len: u8, count_factors: []const Part },
+    repeat: struct { chunk: SetId, pair_len: u8, count_factors: []const Part, empty_unbound: []const u8 },
     solvable,
 };
 
