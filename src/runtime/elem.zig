@@ -59,8 +59,7 @@ pub const Elem = packed union {
 
     pub const ValueVar = packed struct {
         sid: StringTable.Id,
-        placeholder: bool,
-        _unused: u15 = 0,
+        _unused: u16 = 0,
     };
 
     pub const InputSubstringElem = packed struct {
@@ -182,9 +181,9 @@ pub const Elem = packed union {
         }
     };
 
-    pub fn valueVar(sid: StringTable.Id, placeholder: bool) Elem {
+    pub fn valueVar(sid: StringTable.Id) Elem {
         return Elem{ .tagged = .{
-            .payload = .{ .value_var = .{ .sid = sid, .placeholder = placeholder } },
+            .payload = .{ .value_var = .{ .sid = sid } },
             .type = .ValueVar,
         } };
     }

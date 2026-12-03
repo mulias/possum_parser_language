@@ -11,6 +11,6 @@ scrutinee is dropped.
   merges:            1 in place, 1 copied
   inserts:           1 in place, 0 copied
   husks:             1 parked, 0 reused
-  strings interned:  9
-  strings size:      25 chars
+  strings interned:  7
+  strings size:      21 chars
   bytes in use:      800

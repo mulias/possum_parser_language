@@ -173,16 +173,16 @@
   =================1:peek=================
   peek(p) = @input.offset -> Pos & @at(Pos, p)
   ========================================
-  0000    | PushVar Pos
-  0002    | CallFunctionConstant 3: @input.offset
-  0004    | JumpIfFailure 4 -> 9
-  0007    | BindLocal l1
-  0009    | TakeRight 9 -> 20
-  0012    | GetConstant 4: @at
-  0014    | GetLocalMove l1
-  0016    | GetLocalMove l0
-  0018    | CallTailFunction 2
-  0020    | End
+  0000    | PushUnderscoreVar
+  0001    | CallFunctionConstant 3: @input.offset
+  0003    | JumpIfFailure 3 -> 8
+  0006    | BindLocal l1
+  0008    | TakeRight 8 -> 19
+  0011    | GetConstant 4: @at
+  0013    | GetLocalMove l1
+  0015    | GetLocalMove l0
+  0017    | CallTailFunction 2
+  0019    | End
   ========================================
   
   ================1:maybe=================
@@ -316,20 +316,20 @@
   ==============1:as_number===============
   as_number(p) = p -> "%(0 + N)" $ N
   ========================================
-  0000    | PushVar2 N
-  0003    | MatchReserve 2
-  0005    | CallFunctionLocal l0
-  0007    | JumpIfFailure 7 -> 33
-  0010    | MatchScrutinee r2
-  0012    | MatchType r2 string fail->29
-  0017    | MatchCast r3 <- num r2 fail->29
-  0023    | MatchBind l1 r3
-  0026    | Jump 26 -> 30
-  0029    | MatchFail
-  0030    | MatchRelease r2 2
-  0033    | TakeRight 33 -> 38
-  0036    | GetLocalMove l1
-  0038    | End
+  0000    | PushUnderscoreVar
+  0001    | MatchReserve 2
+  0003    | CallFunctionLocal l0
+  0005    | JumpIfFailure 5 -> 31
+  0008    | MatchScrutinee r2
+  0010    | MatchType r2 string fail->27
+  0015    | MatchCast r3 <- num r2 fail->27
+  0021    | MatchBind l1 r3
+  0024    | Jump 24 -> 28
+  0027    | MatchFail
+  0028    | MatchRelease r2 2
+  0031    | TakeRight 31 -> 36
+  0034    | GetLocalMove l1
+  0036    | End
   ========================================
   
   ==============1:as_string===============
@@ -413,12 +413,12 @@
   =================1:@fn0=================
   find(p)
   ========================================
-  0000    | PushVar p
-  0002    | SetClosureCaptures
-  0003    | GetConstant 10: find
-  0005    | GetLocalMove l0
-  0007    | CallTailFunction 1
-  0009    | End
+  0000    | PushUnderscoreVar
+  0001    | SetClosureCaptures
+  0002    | GetConstant 10: find
+  0004    | GetLocalMove l0
+  0006    | CallTailFunction 1
+  0008    | End
   ========================================
   
   =================1:@fn1=================
@@ -433,25 +433,25 @@
   =================1:@fn2=================
   find_before(p, stop)
   ========================================
-  0000    | PushVar p
-  0002    | PushVar stop
-  0004    | SetClosureCaptures
-  0005    | GetConstant 16: find_before
-  0007    | GetLocalMove l0
-  0009    | GetLocalMove l1
-  0011    | CallTailFunction 2
-  0013    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | SetClosureCaptures
+  0003    | GetConstant 16: find_before
+  0005    | GetLocalMove l0
+  0007    | GetLocalMove l1
+  0009    | CallTailFunction 2
+  0011    | End
   ========================================
   
   =================1:@fn3=================
   chars_until(stop)
   ========================================
-  0000    | PushVar stop
-  0002    | SetClosureCaptures
-  0003    | GetConstant 19: chars_until
-  0005    | GetLocalMove l0
-  0007    | CallTailFunction 1
-  0009    | End
+  0000    | PushUnderscoreVar
+  0001    | SetClosureCaptures
+  0002    | GetConstant 19: chars_until
+  0004    | GetLocalMove l0
+  0006    | CallTailFunction 1
+  0008    | End
   ========================================
   
   =================1:@fn4=================
@@ -621,16 +621,16 @@
   =================3:peek=================
   peek(p) = @input.offset -> Pos & @at(Pos, p)
   ========================================
-  0000    | PushVar Pos
-  0002    | CallFunctionConstant 3: @input.offset
-  0004    | JumpIfFailure 4 -> 9
-  0007    | BindLocal l1
-  0009    | TakeRight 9 -> 20
-  0012    | GetConstant 4: @at
-  0014    | GetLocalMove l1
-  0016    | GetLocalMove l0
-  0018    | CallTailFunction 2
-  0020    | End
+  0000    | PushUnderscoreVar
+  0001    | CallFunctionConstant 3: @input.offset
+  0003    | JumpIfFailure 3 -> 8
+  0006    | BindLocal l1
+  0008    | TakeRight 8 -> 19
+  0011    | GetConstant 4: @at
+  0013    | GetLocalMove l1
+  0015    | GetLocalMove l0
+  0017    | CallTailFunction 2
+  0019    | End
   ========================================
   
   ================3:unless================
@@ -690,13 +690,13 @@
   ================7:tuple1================
   tuple1(elem) =  elem -> Elem $ [Elem]
   ========================================
-  0000    | PushVar Elem
-  0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 9
-  0007    | BindLocal l1
-  0009    | TakeRight 9 -> 18
-  0012    | GetConstantMutable 1: [_]
-  0014    | GetLocalMove l1
-  0016    | InsertAtIndex 0
-  0018    | End
+  0000    | PushUnderscoreVar
+  0001    | CallFunctionLocal l0
+  0003    | JumpIfFailure 3 -> 8
+  0006    | BindLocal l1
+  0008    | TakeRight 8 -> 17
+  0011    | GetConstantMutable 1: [_]
+  0013    | GetLocalMove l1
+  0015    | InsertAtIndex 0
+  0017    | End
   ========================================

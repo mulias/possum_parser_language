@@ -403,7 +403,7 @@ pub const Compiler = struct {
         const ast = self.goalAst(module_id);
         const goal_decl = goalDeclaration(ast, decl_key.name);
 
-        try self.pushLocalPlaceholders(module_id, function.arity, goal_decl.region);
+        try self.pushLocalPlaceholders(function.arity, goal_decl.region);
         try self.pushMatchReserve(goal_decl.region);
 
         try self.writeGoal(module_id, ast, goal_decl.body);
@@ -415,19 +415,10 @@ pub const Compiler = struct {
     }
 
     // Reserve slots for non-parameter locals; parameters already occupy argument slots.
-    fn pushLocalPlaceholders(self: *Compiler, module_id: Module.Id, param_count: usize, region: Region) !void {
-        const decl_node = self.currentDeclNode();
-        const locals = decl_node.locals();
-
-        if (locals.len <= param_count) {
-            return;
-        }
-
-        for (locals[param_count..]) |sid| {
-            const bytes = self.frontend.strings.get(sid);
-            const underscored = bytes.len > 0 and bytes[0] == '_';
-            try self.writeConstant(module_id, Elem.valueVar(try self.internForRuntime(sid), underscored), region);
-        }
+    fn pushLocalPlaceholders(self: *Compiler, param_count: usize, region: Region) !void {
+        const locals = self.currentDeclNode().locals();
+        if (locals.len <= param_count) return;
+        for (locals[param_count..]) |_| try self.emitOp(.PushUnderscoreVar, region);
     }
 
     // Reserve match registers above the locals; finishFunctionIr patches the count.
@@ -470,15 +461,7 @@ pub const Compiler = struct {
                     }
                 }
             },
-            .ValueVar => {
-                const value_var = elem.asValueVar();
-                const bytes = self.vm.strings.get(value_var.sid);
-                if (bytes.len == 1 and bytes[0] == '_') {
-                    return try self.emitOp(.PushUnderscoreVar, region);
-                } else if (!value_var.placeholder) {
-                    return try self.emitPushVar(value_var.sid, region);
-                }
-            },
+            .ValueVar => return try self.emitOp(.PushUnderscoreVar, region),
             .String => {
                 const sid = elem.asString();
                 const bytes = self.vm.strings.get(sid);
@@ -611,7 +594,7 @@ pub const Compiler = struct {
 
     fn placeholderVar(self: *Compiler) !Elem {
         const sid = try self.vm.strings.insert("_");
-        return Elem.valueVar(sid, true);
+        return Elem.valueVar(sid);
     }
 
     fn ir(self: *Compiler) *Ir {
@@ -801,10 +784,6 @@ pub const Compiler = struct {
         _ = try self.ir().push(self.vm.allocator, .{ .push_string = sid }, region);
     }
 
-    fn emitPushVar(self: *Compiler, sid: RuntimeStrings.Id, region: Region) !void {
-        _ = try self.ir().push(self.vm.allocator, .{ .push_var = sid }, region);
-    }
-
     fn emitCallFunctionConstant(self: *Compiler, idx: u24, region: Region) !void {
         _ = try self.ir().push(self.vm.allocator, .{ .call_function_constant = idx }, region);
     }
@@ -875,7 +854,7 @@ pub const Compiler = struct {
         try self.pushDeclNode(node);
         try self.beginFunctionIr();
 
-        try self.pushLocalPlaceholders(module_id, function.arity, region);
+        try self.pushLocalPlaceholders(function.arity, region);
         try self.pushMatchReserve(region);
 
         if (captures_count > 0) {

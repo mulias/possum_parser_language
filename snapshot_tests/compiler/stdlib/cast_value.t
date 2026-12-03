@@ -5,25 +5,25 @@
   ==============1:As.Number===============
   As.Number(V) = Is.Number(V) | (V -> "%(0 + N)" $ N)
   ========================================
-  0000    | PushVar N
-  0002    | MatchReserve 2
-  0004    | SetInputMark
-  0005    | GetConstant 0: Is.Number
-  0007    | GetLocal l0
-  0009    | CallFunction 1
-  0011    | Or 11 -> 47
-  0014    | GetLocalMove l0
-  0016    | JumpIfFailure 16 -> 42
-  0019    | MatchScrutinee r2
-  0021    | MatchType r2 string fail->38
-  0026    | MatchCast r3 <- num r2 fail->38
-  0032    | MatchBind l1 r3
-  0035    | Jump 35 -> 39
-  0038    | MatchFail
-  0039    | MatchRelease r2 2
-  0042    | TakeRight 42 -> 47
-  0045    | GetLocalMove l1
-  0047    | End
+  0000    | PushUnderscoreVar
+  0001    | MatchReserve 2
+  0003    | SetInputMark
+  0004    | GetConstant 0: Is.Number
+  0006    | GetLocal l0
+  0008    | CallFunction 1
+  0010    | Or 10 -> 46
+  0013    | GetLocalMove l0
+  0015    | JumpIfFailure 15 -> 41
+  0018    | MatchScrutinee r2
+  0020    | MatchType r2 string fail->37
+  0025    | MatchCast r3 <- num r2 fail->37
+  0031    | MatchBind l1 r3
+  0034    | Jump 34 -> 38
+  0037    | MatchFail
+  0038    | MatchRelease r2 2
+  0041    | TakeRight 41 -> 46
+  0044    | GetLocalMove l1
+  0046    | End
   ========================================
   
   ==============1:As.String===============

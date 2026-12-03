@@ -165,10 +165,6 @@ pub const OpCode = enum(u8) {
     PushString2,
     PushString3,
     PushString4,
-    PushVar,
-    PushVar2,
-    PushVar3,
-    PushVar4,
     PushEmptyArray,
     PushEmptyObject,
     PushEmptyString,
@@ -246,10 +242,6 @@ pub const OpCode = enum(u8) {
             .PushString2,
             .PushString3,
             .PushString4,
-            .PushVar,
-            .PushVar2,
-            .PushVar3,
-            .PushVar4,
             .PushEmptyArray,
             .PushEmptyObject,
             .PushEmptyString,
@@ -494,10 +486,6 @@ pub const OpCode = enum(u8) {
             .PushString2,
             .PushString3,
             .PushString4,
-            .PushVar,
-            .PushVar2,
-            .PushVar3,
-            .PushVar4,
             .PushEmptyString,
             .PushFail,
             .PushFalse,
@@ -743,10 +731,6 @@ pub const OpCode = enum(u8) {
             .PushString2,
             .PushString3,
             .PushString4,
-            .PushVar,
-            .PushVar2,
-            .PushVar3,
-            .PushVar4,
             .PushEmptyArray,
             .PushEmptyObject,
             .PushEmptyString,
@@ -898,20 +882,12 @@ pub const OpCode = enum(u8) {
             => self.charInstruction(chunk, writer, offset),
             .PushString,
             => self.stringInstruction(chunk, vm, writer, offset, 1),
-            .PushVar,
-            => self.varInstruction(chunk, vm, writer, offset, 1),
             .PushString2,
             => self.stringInstruction(chunk, vm, writer, offset, 2),
-            .PushVar2,
-            => self.varInstruction(chunk, vm, writer, offset, 2),
             .PushString3,
             => self.stringInstruction(chunk, vm, writer, offset, 3),
-            .PushVar3,
-            => self.varInstruction(chunk, vm, writer, offset, 3),
             .PushString4,
             => self.stringInstruction(chunk, vm, writer, offset, 4),
-            .PushVar4,
-            => self.varInstruction(chunk, vm, writer, offset, 4),
             .PushInteger,
             => self.pushNumberInstruction(chunk, writer, offset),
             .PushNegInteger,
@@ -1431,16 +1407,6 @@ pub const OpCode = enum(u8) {
         }
         const str = vm.strings.get(@enumFromInt(sid));
         try writer.print("{s} \"{s}\"\n", .{ @tagName(self), str });
-        return offset + 1 + width;
-    }
-
-    fn varInstruction(self: OpCode, chunk: *Chunk, vm: VM, writer: *Writer, offset: usize, width: usize) !usize {
-        var sid: u32 = 0;
-        for (1..width + 1) |i| {
-            sid = (sid << 8) | chunk.read(offset + i);
-        }
-        const str = vm.strings.get(@enumFromInt(sid));
-        try writer.print("{s} {s}\n", .{ @tagName(self), str });
         return offset + 1 + width;
     }
 

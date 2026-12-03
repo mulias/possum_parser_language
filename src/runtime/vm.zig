@@ -315,7 +315,7 @@ pub const VM = struct {
         self.singleton_empty_array = null;
         self.singleton_empty_object = null;
         self.singleton_empty_string = Elem.string(try self.strings.insert(""));
-        self.singleton_underscore_var = Elem.valueVar(try self.strings.insert("_"), true);
+        self.singleton_underscore_var = Elem.valueVar(try self.strings.insert("_"));
         self.singleton_neg_one = try Elem.numberStringFromBytes("-1", self);
         self.singleton_zero = try Elem.numberStringFromBytes("0", self);
         self.singleton_one = try Elem.numberStringFromBytes("1", self);
@@ -1891,9 +1891,6 @@ pub const VM = struct {
             .PushString, .PushString2, .PushString3, .PushString4 => {
                 try self.push(Elem.string(self.readSid(opCode)));
             },
-            .PushVar, .PushVar2, .PushVar3, .PushVar4 => {
-                try self.push(Elem.valueVar(self.readSid(opCode), false));
-            },
             .PushEmptyArray => {
                 if (self.singleton_empty_array) |empty_array| {
                     try self.push(empty_array);
@@ -2687,10 +2684,10 @@ pub const VM = struct {
 
     fn readSid(self: *VM, opCode: OpCode) StringTable.Id {
         return @enumFromInt(switch (opCode) {
-            .PushString, .PushVar => @as(u32, self.readByte()),
-            .PushString2, .PushVar2 => @as(u32, self.readShort()),
-            .PushString3, .PushVar3 => @as(u32, self.readMedium()),
-            .PushString4, .PushVar4 => self.readLong(),
+            .PushString => @as(u32, self.readByte()),
+            .PushString2 => @as(u32, self.readShort()),
+            .PushString3 => @as(u32, self.readMedium()),
+            .PushString4 => self.readLong(),
             else => unreachable,
         });
     }

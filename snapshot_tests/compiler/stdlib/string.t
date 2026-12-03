@@ -429,16 +429,16 @@
   =================2:peek=================
   peek(p) = @input.offset -> Pos & @at(Pos, p)
   ========================================
-  0000    | PushVar2 Pos
-  0003    | CallFunctionConstant 3: @input.offset
-  0005    | JumpIfFailure 5 -> 10
-  0008    | BindLocal l1
-  0010    | TakeRight 10 -> 21
-  0013    | GetConstant 4: @at
-  0015    | GetLocalMove l1
-  0017    | GetLocalMove l0
-  0019    | CallTailFunction 2
-  0021    | End
+  0000    | PushUnderscoreVar
+  0001    | CallFunctionConstant 3: @input.offset
+  0003    | JumpIfFailure 3 -> 8
+  0006    | BindLocal l1
+  0008    | TakeRight 8 -> 19
+  0011    | GetConstant 4: @at
+  0013    | GetLocalMove l1
+  0015    | GetLocalMove l0
+  0017    | CallTailFunction 2
+  0019    | End
   ========================================
   
   ================2:unless================

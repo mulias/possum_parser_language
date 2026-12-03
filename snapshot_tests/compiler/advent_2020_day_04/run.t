@@ -273,23 +273,23 @@
   ==============10:pair_sep===============
   pair_sep(key, sep, value) = key -> K & sep & value -> V $ {K: V}
   ========================================
-  0000    | PushVar K
-  0002    | PushVar V
-  0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 11
-  0009    | BindLocal l3
-  0011    | TakeRight 11 -> 16
-  0014    | CallFunctionLocal l1
-  0016    | TakeRight 16 -> 37
-  0019    | CallFunctionLocal l2
-  0021    | JumpIfFailure 21 -> 26
-  0024    | BindLocal l4
-  0026    | TakeRight 26 -> 37
-  0029    | GetConstantMutable 1: {_0_}
-  0031    | GetLocalMove l3
-  0033    | GetLocalMove l4
-  0035    | InsertKeyVal 0
-  0037    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | CallFunctionLocal l0
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l3
+  0009    | TakeRight 9 -> 14
+  0012    | CallFunctionLocal l1
+  0014    | TakeRight 14 -> 35
+  0017    | CallFunctionLocal l2
+  0019    | JumpIfFailure 19 -> 24
+  0022    | BindLocal l4
+  0024    | TakeRight 24 -> 35
+  0027    | GetConstantMutable 1: {_0_}
+  0029    | GetLocalMove l3
+  0031    | GetLocalMove l4
+  0033    | InsertKeyVal 0
+  0035    | End
   ========================================
   
   ===============2:passport===============

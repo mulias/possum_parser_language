@@ -187,58 +187,58 @@
   =================1:pair=================
   pair(key, value) = key -> K & value -> V $ {K: V}
   ========================================
-  0000    | PushVar K
-  0002    | PushVar V
-  0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 11
-  0009    | BindLocal l2
-  0011    | TakeRight 11 -> 32
-  0014    | CallFunctionLocal l1
-  0016    | JumpIfFailure 16 -> 21
-  0019    | BindLocal l3
-  0021    | TakeRight 21 -> 32
-  0024    | GetConstantMutable 1: {_0_}
-  0026    | GetLocalMove l2
-  0028    | GetLocalMove l3
-  0030    | InsertKeyVal 0
-  0032    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | CallFunctionLocal l0
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l2
+  0009    | TakeRight 9 -> 30
+  0012    | CallFunctionLocal l1
+  0014    | JumpIfFailure 14 -> 19
+  0017    | BindLocal l3
+  0019    | TakeRight 19 -> 30
+  0022    | GetConstantMutable 1: {_0_}
+  0024    | GetLocalMove l2
+  0026    | GetLocalMove l3
+  0028    | InsertKeyVal 0
+  0030    | End
   ========================================
   
   ===============1:pair_sep===============
   pair_sep(key, sep, value) = key -> K & sep & value -> V $ {K: V}
   ========================================
-  0000    | PushVar K
-  0002    | PushVar V
-  0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 11
-  0009    | BindLocal l3
-  0011    | TakeRight 11 -> 16
-  0014    | CallFunctionLocal l1
-  0016    | TakeRight 16 -> 37
-  0019    | CallFunctionLocal l2
-  0021    | JumpIfFailure 21 -> 26
-  0024    | BindLocal l4
-  0026    | TakeRight 26 -> 37
-  0029    | GetConstantMutable 3: {_0_}
-  0031    | GetLocalMove l3
-  0033    | GetLocalMove l4
-  0035    | InsertKeyVal 0
-  0037    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | CallFunctionLocal l0
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l3
+  0009    | TakeRight 9 -> 14
+  0012    | CallFunctionLocal l1
+  0014    | TakeRight 14 -> 35
+  0017    | CallFunctionLocal l2
+  0019    | JumpIfFailure 19 -> 24
+  0022    | BindLocal l4
+  0024    | TakeRight 24 -> 35
+  0027    | GetConstantMutable 3: {_0_}
+  0029    | GetLocalMove l3
+  0031    | GetLocalMove l4
+  0033    | InsertKeyVal 0
+  0035    | End
   ========================================
   
   ===============1:record1================
   record1(Key, value) = value -> Value $ {Key: Value}
   ========================================
-  0000    | PushVar Value
-  0002    | CallFunctionLocal l1
-  0004    | JumpIfFailure 4 -> 9
-  0007    | BindLocal l2
-  0009    | TakeRight 9 -> 20
-  0012    | GetConstantMutable 12: {_0_}
-  0014    | GetLocalMove l0
-  0016    | GetLocalMove l2
-  0018    | InsertKeyVal 0
-  0020    | End
+  0000    | PushUnderscoreVar
+  0001    | CallFunctionLocal l1
+  0003    | JumpIfFailure 3 -> 8
+  0006    | BindLocal l2
+  0008    | TakeRight 8 -> 19
+  0011    | GetConstantMutable 12: {_0_}
+  0013    | GetLocalMove l0
+  0015    | GetLocalMove l2
+  0017    | InsertKeyVal 0
+  0019    | End
   ========================================
   
   ===============1:record2================
@@ -247,24 +247,24 @@
     value2 -> V2 $
     {Key1: V1, Key2: V2}
   ========================================
-  0000    | PushVar V1
-  0002    | PushVar V2
-  0004    | CallFunctionLocal l1
-  0006    | JumpIfFailure 6 -> 11
-  0009    | BindLocal l4
-  0011    | TakeRight 11 -> 38
-  0014    | CallFunctionLocal l3
-  0016    | JumpIfFailure 16 -> 21
-  0019    | BindLocal l5
-  0021    | TakeRight 21 -> 38
-  0024    | GetConstantMutable 13: {_0_, _1_}
-  0026    | GetLocalMove l0
-  0028    | GetLocalMove l4
-  0030    | InsertKeyVal 0
-  0032    | GetLocalMove l2
-  0034    | GetLocalMove l5
-  0036    | InsertKeyVal 1
-  0038    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | CallFunctionLocal l1
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l4
+  0009    | TakeRight 9 -> 36
+  0012    | CallFunctionLocal l3
+  0014    | JumpIfFailure 14 -> 19
+  0017    | BindLocal l5
+  0019    | TakeRight 19 -> 36
+  0022    | GetConstantMutable 13: {_0_, _1_}
+  0024    | GetLocalMove l0
+  0026    | GetLocalMove l4
+  0028    | InsertKeyVal 0
+  0030    | GetLocalMove l2
+  0032    | GetLocalMove l5
+  0034    | InsertKeyVal 1
+  0036    | End
   ========================================
   
   =============1:record2_sep==============
@@ -273,26 +273,26 @@
     value2 -> V2 $
     {Key1: V1, Key2: V2}
   ========================================
-  0000    | PushVar V1
-  0002    | PushVar V2
-  0004    | CallFunctionLocal l1
-  0006    | JumpIfFailure 6 -> 11
-  0009    | BindLocal l5
-  0011    | TakeRight 11 -> 16
-  0014    | CallFunctionLocal l2
-  0016    | TakeRight 16 -> 43
-  0019    | CallFunctionLocal l4
-  0021    | JumpIfFailure 21 -> 26
-  0024    | BindLocal l6
-  0026    | TakeRight 26 -> 43
-  0029    | GetConstantMutable 14: {_0_, _1_}
-  0031    | GetLocalMove l0
-  0033    | GetLocalMove l5
-  0035    | InsertKeyVal 0
-  0037    | GetLocalMove l3
-  0039    | GetLocalMove l6
-  0041    | InsertKeyVal 1
-  0043    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | CallFunctionLocal l1
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l5
+  0009    | TakeRight 9 -> 14
+  0012    | CallFunctionLocal l2
+  0014    | TakeRight 14 -> 41
+  0017    | CallFunctionLocal l4
+  0019    | JumpIfFailure 19 -> 24
+  0022    | BindLocal l6
+  0024    | TakeRight 24 -> 41
+  0027    | GetConstantMutable 14: {_0_, _1_}
+  0029    | GetLocalMove l0
+  0031    | GetLocalMove l5
+  0033    | InsertKeyVal 0
+  0035    | GetLocalMove l3
+  0037    | GetLocalMove l6
+  0039    | InsertKeyVal 1
+  0041    | End
   ========================================
   
   ===============1:record3================
@@ -302,32 +302,32 @@
     value3 -> V3 $
     {Key1: V1, Key2: V2, Key3: V3}
   ========================================
-  0000    | PushVar V1
-  0002    | PushVar V2
-  0004    | PushVar V3
-  0006    | CallFunctionLocal l1
-  0008    | JumpIfFailure 8 -> 13
-  0011    | BindLocal l6
-  0013    | TakeRight 13 -> 23
-  0016    | CallFunctionLocal l3
-  0018    | JumpIfFailure 18 -> 23
-  0021    | BindLocal l7
-  0023    | TakeRight 23 -> 56
-  0026    | CallFunctionLocal l5
-  0028    | JumpIfFailure 28 -> 33
-  0031    | BindLocal l8
-  0033    | TakeRight 33 -> 56
-  0036    | GetConstantMutable 15: {_0_, _1_, _2_}
-  0038    | GetLocalMove l0
-  0040    | GetLocalMove l6
-  0042    | InsertKeyVal 0
-  0044    | GetLocalMove l2
-  0046    | GetLocalMove l7
-  0048    | InsertKeyVal 1
-  0050    | GetLocalMove l4
-  0052    | GetLocalMove l8
-  0054    | InsertKeyVal 2
-  0056    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | PushUnderscoreVar
+  0003    | CallFunctionLocal l1
+  0005    | JumpIfFailure 5 -> 10
+  0008    | BindLocal l6
+  0010    | TakeRight 10 -> 20
+  0013    | CallFunctionLocal l3
+  0015    | JumpIfFailure 15 -> 20
+  0018    | BindLocal l7
+  0020    | TakeRight 20 -> 53
+  0023    | CallFunctionLocal l5
+  0025    | JumpIfFailure 25 -> 30
+  0028    | BindLocal l8
+  0030    | TakeRight 30 -> 53
+  0033    | GetConstantMutable 15: {_0_, _1_, _2_}
+  0035    | GetLocalMove l0
+  0037    | GetLocalMove l6
+  0039    | InsertKeyVal 0
+  0041    | GetLocalMove l2
+  0043    | GetLocalMove l7
+  0045    | InsertKeyVal 1
+  0047    | GetLocalMove l4
+  0049    | GetLocalMove l8
+  0051    | InsertKeyVal 2
+  0053    | End
   ========================================
   
   =============1:record3_sep==============
@@ -337,94 +337,94 @@
     value3 -> V3 $
     {Key1: V1, Key2: V2, Key3: V3}
   ========================================
-  0000    | PushVar V1
-  0002    | PushVar V2
-  0004    | PushVar V3
-  0006    | CallFunctionLocal l1
-  0008    | JumpIfFailure 8 -> 13
-  0011    | BindLocal l8
-  0013    | TakeRight 13 -> 18
-  0016    | CallFunctionLocal l2
-  0018    | TakeRight 18 -> 28
-  0021    | CallFunctionLocal l4
-  0023    | JumpIfFailure 23 -> 28
-  0026    | BindLocal l9
-  0028    | TakeRight 28 -> 33
-  0031    | CallFunctionLocal l5
-  0033    | TakeRight 33 -> 66
-  0036    | CallFunctionLocal l7
-  0038    | JumpIfFailure 38 -> 43
-  0041    | BindLocal l10
-  0043    | TakeRight 43 -> 66
-  0046    | GetConstantMutable 16: {_0_, _1_, _2_}
-  0048    | GetLocalMove l0
-  0050    | GetLocalMove l8
-  0052    | InsertKeyVal 0
-  0054    | GetLocalMove l3
-  0056    | GetLocalMove l9
-  0058    | InsertKeyVal 1
-  0060    | GetLocalMove l6
-  0062    | GetLocalMove l10
-  0064    | InsertKeyVal 2
-  0066    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | PushUnderscoreVar
+  0003    | CallFunctionLocal l1
+  0005    | JumpIfFailure 5 -> 10
+  0008    | BindLocal l8
+  0010    | TakeRight 10 -> 15
+  0013    | CallFunctionLocal l2
+  0015    | TakeRight 15 -> 25
+  0018    | CallFunctionLocal l4
+  0020    | JumpIfFailure 20 -> 25
+  0023    | BindLocal l9
+  0025    | TakeRight 25 -> 30
+  0028    | CallFunctionLocal l5
+  0030    | TakeRight 30 -> 63
+  0033    | CallFunctionLocal l7
+  0035    | JumpIfFailure 35 -> 40
+  0038    | BindLocal l10
+  0040    | TakeRight 40 -> 63
+  0043    | GetConstantMutable 16: {_0_, _1_, _2_}
+  0045    | GetLocalMove l0
+  0047    | GetLocalMove l8
+  0049    | InsertKeyVal 0
+  0051    | GetLocalMove l3
+  0053    | GetLocalMove l9
+  0055    | InsertKeyVal 1
+  0057    | GetLocalMove l6
+  0059    | GetLocalMove l10
+  0061    | InsertKeyVal 2
+  0063    | End
   ========================================
   
   =================1:@fn0=================
   pair(key, value)
   ========================================
-  0000    | PushVar key
-  0002    | PushVar value
-  0004    | SetClosureCaptures
-  0005    | GetConstant 0: pair
-  0007    | GetLocalMove l0
-  0009    | GetLocalMove l1
-  0011    | CallTailFunction 2
-  0013    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | SetClosureCaptures
+  0003    | GetConstant 0: pair
+  0005    | GetLocalMove l0
+  0007    | GetLocalMove l1
+  0009    | CallTailFunction 2
+  0011    | End
   ========================================
   
   =================1:@fn1=================
   object(key, value)
   ========================================
-  0000    | PushVar key
-  0002    | PushVar value
-  0004    | SetClosureCaptures
-  0005    | GetConstant 9: object
-  0007    | GetLocalMove l0
-  0009    | GetLocalMove l1
-  0011    | CallTailFunction 2
-  0013    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | SetClosureCaptures
+  0003    | GetConstant 9: object
+  0005    | GetLocalMove l0
+  0007    | GetLocalMove l1
+  0009    | CallTailFunction 2
+  0011    | End
   ========================================
   
   =================1:@fn2=================
   object_sep(key, pair_sep, value, sep)
   ========================================
-  0000    | PushVar key
-  0002    | PushVar pair_sep
-  0004    | PushVar value
-  0006    | PushVar sep
-  0008    | SetClosureCaptures
-  0009    | GetConstant 11: object_sep
-  0011    | GetLocalMove l0
-  0013    | GetLocalMove l1
-  0015    | GetLocalMove l2
-  0017    | GetLocalMove l3
-  0019    | CallTailFunction 4
-  0021    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | PushUnderscoreVar
+  0003    | PushUnderscoreVar
+  0004    | SetClosureCaptures
+  0005    | GetConstant 11: object_sep
+  0007    | GetLocalMove l0
+  0009    | GetLocalMove l1
+  0011    | GetLocalMove l2
+  0013    | GetLocalMove l3
+  0015    | CallTailFunction 4
+  0017    | End
   ========================================
   
   =================2:peek=================
   peek(p) = @input.offset -> Pos & @at(Pos, p)
   ========================================
-  0000    | PushVar Pos
-  0002    | CallFunctionConstant 1: @input.offset
-  0004    | JumpIfFailure 4 -> 9
-  0007    | BindLocal l1
-  0009    | TakeRight 9 -> 20
-  0012    | GetConstant 2: @at
-  0014    | GetLocalMove l1
-  0016    | GetLocalMove l0
-  0018    | CallTailFunction 2
-  0020    | End
+  0000    | PushUnderscoreVar
+  0001    | CallFunctionConstant 1: @input.offset
+  0003    | JumpIfFailure 3 -> 8
+  0006    | BindLocal l1
+  0008    | TakeRight 8 -> 19
+  0011    | GetConstant 2: @at
+  0013    | GetLocalMove l1
+  0015    | GetLocalMove l0
+  0017    | CallTailFunction 2
+  0019    | End
   ========================================
   
   ================2:unless================

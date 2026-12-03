@@ -5,47 +5,47 @@
   input   | 4 @ Line 1 byte 0
   Frames  | @main
   Stack   | @main
-  0000    | PushVar N
+  0000    | PushUnderscoreVar
   
   input   | 4 @ Line 1 byte 0
   Frames  | @main
-  Stack   | @main, N
-  0002    | PushInteger 0
+  Stack   | @main, _
+  0001    | PushInteger 0
   
   input   | 4 @ Line 1 byte 0
   Frames  | @main
-  Stack   | @main, N, 0
-  0004    | ParseLowerBoundedRange
+  Stack   | @main, _, 0
+  0003    | ParseLowerBoundedRange
   
   input   | 4 @ Line 1 byte 1
   Frames  | @main
-  Stack   | @main, N, 4
-  0005    | JumpIfFailure 5 -> 10
+  Stack   | @main, _, 4
+  0004    | JumpIfFailure 4 -> 9
   
   input   | 4 @ Line 1 byte 1
   Frames  | @main
-  Stack   | @main, N, 4
-  0008    | BindLocal l0
+  Stack   | @main, _, 4
+  0007    | BindLocal l0
   
   input   | 4 @ Line 1 byte 1
   Frames  | @main
   Stack   | @main, 4, 4
-  0010    | TakeRight 10 -> 19
+  0009    | TakeRight 9 -> 18
   
   input   | 4 @ Line 1 byte 1
   Frames  | @main
   Stack   | @main, 4
-  0013    | GetConstant 1: Fib
+  0012    | GetConstant 1: Fib
   
   input   | 4 @ Line 1 byte 1
   Frames  | @main
   Stack   | @main, 4, Fib
-  0015    | GetLocalMove l0
+  0014    | GetLocalMove l0
   
   input   | 4 @ Line 1 byte 1
   Frames  | @main
   Stack   | @main, _, Fib, 4
-  0017    | CallTailFunction 1
+  0016    | CallTailFunction 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib

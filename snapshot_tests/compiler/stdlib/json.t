@@ -180,21 +180,21 @@
   _valid_surrogate_pair =
     _high_surrogate -> H & _low_surrogate -> L $ @SurrogatePairCodepoint(H, L)
   ========================================
-  0000    | PushVar2 H
-  0003    | PushVar2 L
-  0006    | CallFunctionConstant 30: _high_surrogate
-  0008    | JumpIfFailure 8 -> 13
-  0011    | BindLocal l0
-  0013    | TakeRight 13 -> 34
-  0016    | CallFunctionConstant 31: _low_surrogate
-  0018    | JumpIfFailure 18 -> 23
-  0021    | BindLocal l1
-  0023    | TakeRight 23 -> 34
-  0026    | GetConstant 32: @SurrogatePairCodepoint
-  0028    | GetLocalMove l0
-  0030    | GetLocalMove l1
-  0032    | CallTailFunction 2
-  0034    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | CallFunctionConstant 30: _high_surrogate
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l0
+  0009    | TakeRight 9 -> 30
+  0012    | CallFunctionConstant 31: _low_surrogate
+  0014    | JumpIfFailure 14 -> 19
+  0017    | BindLocal l1
+  0019    | TakeRight 19 -> 30
+  0022    | GetConstant 32: @SurrogatePairCodepoint
+  0024    | GetLocalMove l0
+  0026    | GetLocalMove l1
+  0028    | CallTailFunction 2
+  0030    | End
   ========================================
   
   =======1:_invalid_surrogate_pair========
@@ -274,30 +274,30 @@
   ==========1:_escaped_codepoint==========
   _escaped_codepoint = `\u` > (hex_numeral * 4) -> U $ @Codepoint(U)
   ========================================
-  0000    | PushVar2 U
-  0003    | CallFunctionConstant 33: "\u"
-  0005    | TakeRight 5 -> 32
-  0008    | PushNull
-  0009    | PushInteger 4
-  0011    | ValidateRepeatPattern
-  0012    | JumpIfZero 12 -> 31
-  0015    | Swap
-  0016    | CallFunctionConstant 34: hex_numeral
-  0018    | Merge
-  0019    | JumpIfFailure 19 -> 30
-  0022    | Swap
-  0023    | Decrement
-  0024    | JumpIfZero 24 -> 31
-  0027    | JumpBack 27 -> 15
-  0030    | Swap
-  0031    | Drop
-  0032    | JumpIfFailure 32 -> 37
-  0035    | BindLocal l0
-  0037    | TakeRight 37 -> 46
-  0040    | GetConstant 35: @Codepoint
-  0042    | GetLocalMove l0
-  0044    | CallTailFunction 1
-  0046    | End
+  0000    | PushUnderscoreVar
+  0001    | CallFunctionConstant 33: "\u"
+  0003    | TakeRight 3 -> 30
+  0006    | PushNull
+  0007    | PushInteger 4
+  0009    | ValidateRepeatPattern
+  0010    | JumpIfZero 10 -> 29
+  0013    | Swap
+  0014    | CallFunctionConstant 34: hex_numeral
+  0016    | Merge
+  0017    | JumpIfFailure 17 -> 28
+  0020    | Swap
+  0021    | Decrement
+  0022    | JumpIfZero 22 -> 29
+  0025    | JumpBack 25 -> 13
+  0028    | Swap
+  0029    | Drop
+  0030    | JumpIfFailure 30 -> 35
+  0033    | BindLocal l0
+  0035    | TakeRight 35 -> 44
+  0038    | GetConstant 35: @Codepoint
+  0040    | GetLocalMove l0
+  0042    | CallTailFunction 1
+  0044    | End
   ========================================
   
   ================1:array=================
@@ -392,13 +392,13 @@
   =================1:@fn2=================
   surround(elem, maybe(ws))
   ========================================
-  0000    | PushVar2 elem
-  0003    | SetClosureCaptures
-  0004    | GetConstant 39: surround
-  0006    | GetLocalMove l0
-  0008    | GetConstant 40: @fn3
-  0010    | CallTailFunction 2
-  0012    | End
+  0000    | PushUnderscoreVar
+  0001    | SetClosureCaptures
+  0002    | GetConstant 39: surround
+  0004    | GetLocalMove l0
+  0006    | GetConstant 40: @fn3
+  0008    | CallTailFunction 2
+  0010    | End
   ========================================
   
   =================1:@fn5=================
@@ -432,13 +432,13 @@
   =================1:@fn6=================
   surround(value, maybe(ws))
   ========================================
-  0000    | PushVar value
-  0002    | SetClosureCaptures
-  0003    | GetConstant 39: surround
-  0005    | GetLocalMove l0
-  0007    | GetConstant 47: @fn7
-  0009    | CallTailFunction 2
-  0011    | End
+  0000    | PushUnderscoreVar
+  0001    | SetClosureCaptures
+  0002    | GetConstant 39: surround
+  0004    | GetLocalMove l0
+  0006    | GetConstant 47: @fn7
+  0008    | CallTailFunction 2
+  0010    | End
   ========================================
   
   =================2:char=================
@@ -644,20 +644,20 @@
   ==============3:as_number===============
   as_number(p) = p -> "%(0 + N)" $ N
   ========================================
-  0000    | PushVar N
-  0002    | MatchReserve 2
-  0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 32
-  0009    | MatchScrutinee r2
-  0011    | MatchType r2 string fail->28
-  0016    | MatchCast r3 <- num r2 fail->28
-  0022    | MatchBind l1 r3
-  0025    | Jump 25 -> 29
-  0028    | MatchFail
-  0029    | MatchRelease r2 2
-  0032    | TakeRight 32 -> 37
-  0035    | GetLocalMove l1
-  0037    | End
+  0000    | PushUnderscoreVar
+  0001    | MatchReserve 2
+  0003    | CallFunctionLocal l0
+  0005    | JumpIfFailure 5 -> 31
+  0008    | MatchScrutinee r2
+  0010    | MatchType r2 string fail->27
+  0015    | MatchCast r3 <- num r2 fail->27
+  0021    | MatchBind l1 r3
+  0024    | Jump 24 -> 28
+  0027    | MatchFail
+  0028    | MatchRelease r2 2
+  0031    | TakeRight 31 -> 36
+  0034    | GetLocalMove l1
+  0036    | End
   ========================================
   
   ===============3:surround===============
@@ -863,40 +863,40 @@
   ================7:tuple1================
   tuple1(elem) =  elem -> Elem $ [Elem]
   ========================================
-  0000    | PushVar2 Elem
-  0003    | CallFunctionLocal l0
-  0005    | JumpIfFailure 5 -> 10
-  0008    | BindLocal l1
-  0010    | TakeRight 10 -> 19
-  0013    | GetConstantMutable 5: [_]
-  0015    | GetLocalMove l1
-  0017    | InsertAtIndex 0
-  0019    | End
+  0000    | PushUnderscoreVar
+  0001    | CallFunctionLocal l0
+  0003    | JumpIfFailure 3 -> 8
+  0006    | BindLocal l1
+  0008    | TakeRight 8 -> 17
+  0011    | GetConstantMutable 5: [_]
+  0013    | GetLocalMove l1
+  0015    | InsertAtIndex 0
+  0017    | End
   ========================================
   
   =================7:@fn0=================
   sep > elem
   ========================================
-  0000    | PushVar2 sep
-  0003    | PushVar2 elem
-  0006    | SetClosureCaptures
-  0007    | CallFunctionLocal l0
-  0009    | TakeRight 9 -> 14
-  0012    | CallTailFunctionLocal l1
-  0014    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | SetClosureCaptures
+  0003    | CallFunctionLocal l0
+  0005    | TakeRight 5 -> 10
+  0008    | CallTailFunctionLocal l1
+  0010    | End
   ========================================
   
   =================7:@fn3=================
   array_sep(elem, sep)
   ========================================
-  0000    | PushVar2 elem
-  0003    | PushVar2 sep
-  0006    | SetClosureCaptures
-  0007    | GetConstant 2: array_sep
-  0009    | GetLocalMove l0
-  0011    | GetLocalMove l1
-  0013    | CallTailFunction 2
-  0015    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | SetClosureCaptures
+  0003    | GetConstant 2: array_sep
+  0005    | GetLocalMove l0
+  0007    | GetLocalMove l1
+  0009    | CallTailFunction 2
+  0011    | End
   ========================================
   
   =============10:object_sep==============
@@ -968,38 +968,38 @@
   ==============10:pair_sep===============
   pair_sep(key, sep, value) = key -> K & sep & value -> V $ {K: V}
   ========================================
-  0000    | PushVar2 K
-  0003    | PushVar2 V
-  0006    | CallFunctionLocal l0
-  0008    | JumpIfFailure 8 -> 13
-  0011    | BindLocal l3
-  0013    | TakeRight 13 -> 18
-  0016    | CallFunctionLocal l1
-  0018    | TakeRight 18 -> 39
-  0021    | CallFunctionLocal l2
-  0023    | JumpIfFailure 23 -> 28
-  0026    | BindLocal l4
-  0028    | TakeRight 28 -> 39
-  0031    | GetConstantMutable 4: {_0_}
-  0033    | GetLocalMove l3
-  0035    | GetLocalMove l4
-  0037    | InsertKeyVal 0
-  0039    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | CallFunctionLocal l0
+  0004    | JumpIfFailure 4 -> 9
+  0007    | BindLocal l3
+  0009    | TakeRight 9 -> 14
+  0012    | CallFunctionLocal l1
+  0014    | TakeRight 14 -> 35
+  0017    | CallFunctionLocal l2
+  0019    | JumpIfFailure 19 -> 24
+  0022    | BindLocal l4
+  0024    | TakeRight 24 -> 35
+  0027    | GetConstantMutable 4: {_0_}
+  0029    | GetLocalMove l3
+  0031    | GetLocalMove l4
+  0033    | InsertKeyVal 0
+  0035    | End
   ========================================
   
   ================10:@fn2=================
   object_sep(key, pair_sep, value, sep)
   ========================================
-  0000    | PushVar2 key
-  0003    | PushVar2 pair_sep
-  0006    | PushVar value
-  0008    | PushVar2 sep
-  0011    | SetClosureCaptures
-  0012    | GetConstant 2: object_sep
-  0014    | GetLocalMove l0
-  0016    | GetLocalMove l1
-  0018    | GetLocalMove l2
-  0020    | GetLocalMove l3
-  0022    | CallTailFunction 4
-  0024    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | PushUnderscoreVar
+  0003    | PushUnderscoreVar
+  0004    | SetClosureCaptures
+  0005    | GetConstant 2: object_sep
+  0007    | GetLocalMove l0
+  0009    | GetLocalMove l1
+  0011    | GetLocalMove l2
+  0013    | GetLocalMove l3
+  0015    | CallTailFunction 4
+  0017    | End
   ========================================

@@ -416,19 +416,19 @@
   ================2:@main=================
   "" -> "%(Str)"
   ========================================
-  0000    | PushVar Str
-  0002    | MatchReserve 2
-  0004    | PushEmptyString
-  0005    | JumpIfFailure 5 -> 36
-  0008    | MatchScrutinee r1
-  0010    | MatchType r1 string fail->32
-  0015    | MatchCount r1 >=0 fail->32
-  0021    | MatchSlice r2 r1[0..^0]
-  0026    | MatchBind l0 r2
-  0029    | Jump 29 -> 33
-  0032    | MatchFail
-  0033    | MatchRelease r1 2
-  0036    | End
+  0000    | PushUnderscoreVar
+  0001    | MatchReserve 2
+  0003    | PushEmptyString
+  0004    | JumpIfFailure 4 -> 35
+  0007    | MatchScrutinee r1
+  0009    | MatchType r1 string fail->31
+  0014    | MatchCount r1 >=0 fail->31
+  0020    | MatchSlice r2 r1[0..^0]
+  0025    | MatchBind l0 r2
+  0028    | Jump 28 -> 32
+  0031    | MatchFail
+  0032    | MatchRelease r1 2
+  0035    | End
   ========================================
 
   $ possum -p '"Hello %(int + word)"' -i ''
@@ -549,20 +549,20 @@
   ==============4:as_number===============
   as_number(p) = p -> "%(0 + N)" $ N
   ========================================
-  0000    | PushVar N
-  0002    | MatchReserve 2
-  0004    | CallFunctionLocal l0
-  0006    | JumpIfFailure 6 -> 32
-  0009    | MatchScrutinee r2
-  0011    | MatchType r2 string fail->28
-  0016    | MatchCast r3 <- num r2 fail->28
-  0022    | MatchBind l1 r3
-  0025    | Jump 25 -> 29
-  0028    | MatchFail
-  0029    | MatchRelease r2 2
-  0032    | TakeRight 32 -> 37
-  0035    | GetLocalMove l1
-  0037    | End
+  0000    | PushUnderscoreVar
+  0001    | MatchReserve 2
+  0003    | CallFunctionLocal l0
+  0005    | JumpIfFailure 5 -> 31
+  0008    | MatchScrutinee r2
+  0010    | MatchType r2 string fail->27
+  0015    | MatchCast r3 <- num r2 fail->27
+  0021    | MatchBind l1 r3
+  0024    | Jump 24 -> 28
+  0027    | MatchFail
+  0028    | MatchRelease r2 2
+  0031    | TakeRight 31 -> 36
+  0034    | GetLocalMove l1
+  0036    | End
   ========================================
   
   ===============6:integer================

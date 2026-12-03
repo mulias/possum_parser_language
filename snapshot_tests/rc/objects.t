@@ -14,8 +14,8 @@ replaced value's handle.
   merges:            2 in place, 0 copied
   inserts:           9 in place, 0 copied
   husks:             2 parked, 1 reused
-  strings interned:  10
-  strings size:      27 chars
+  strings interned:  9
+  strings size:      25 chars
   bytes in use:      960
 
   $ PRINT_MEMORY_REPORT=true DISABLE_RC_FAST_PATHS=true possum -p '("a" -> C $ {"k": C, "n": [C]}) * 3' -i 'aaa'
@@ -30,8 +30,8 @@ replaced value's handle.
   merges:            0 in place, 2 copied
   inserts:           0 in place, 9 copied
   husks:             0 parked, 0 reused
-  strings interned:  10
-  strings size:      27 chars
+  strings interned:  9
+  strings size:      25 chars
   bytes in use:      996
 
 A replaced value kept live through a binding: the object merge overwrites
@@ -52,6 +52,6 @@ result instead of shared.
   merges:            1 in place, 1 copied
   inserts:           4 in place, 0 copied
   husks:             1 parked, 0 reused
-  strings interned:  10
-  strings size:      27 chars
+  strings interned:  8
+  strings size:      23 chars
   bytes in use:      1836
