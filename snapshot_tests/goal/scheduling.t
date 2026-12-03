@@ -333,4 +333,94 @@ solvable-part count judges parts before classification, so both count.
   [1]
 
 
+A repeat that matches no chunk binds none of its chunk variables, so it
+runs after the other constraints that can bind them. Two repeats that
+share a variable wait for each other and run in source order.
+
+  $ possum -p 'input -> {"y": ([A] * N), "x": A} $ [A, N]' -i ''
+  main =
+    (seq result=1
+      (match
+        scrutinee: (call input)
+        %0 = scrutinee
+        %1 = key %0 "y"
+        %2 = key %0 "x"
+        (arm
+          (is_type %0 object)
+          (keys_exact %0 2)
+          (has_key %0 "y")
+          (has_key %0 "x")
+          (bind %2 A~0)
+          (solve_repeat %1 solvable=0
+            pattern: (set
+              %0 = scrutinee
+              %1 = elem %0 0
+              (is_type %0 array)
+              (len_eq %0 1)
+              (eq_slot %1 A~0))
+            count: (bind N~1))))
+      (array [
+        A~0
+        N~1
+      ]))
+
+  $ possum -p 'input -> [([A] * N), (1 + A)] $ [A, N]' -i ''
+  main =
+    (seq result=1
+      (match
+        scrutinee: (call input)
+        %0 = scrutinee
+        %1 = elem %0 0
+        %2 = elem %0 1
+        (arm
+          (is_type %0 array)
+          (len_eq %0 2)
+          (solve_merge %2 ty=number solvable=1
+            1
+            (bind A~0))
+          (solve_repeat %1 solvable=0
+            pattern: (set
+              %0 = scrutinee
+              %1 = elem %0 0
+              (is_type %0 array)
+              (len_eq %0 1)
+              (eq_slot %1 A~0))
+            count: (bind N~1))))
+      (array [
+        A~0
+        N~1
+      ]))
+
+  $ possum -p 'input -> [([A] * N), ([A] * M), A] $ A' -i ''
+  main =
+    (seq result=1
+      (match
+        scrutinee: (call input)
+        %0 = scrutinee
+        %1 = elem %0 0
+        %2 = elem %0 1
+        %3 = elem %0 2
+        (arm
+          (is_type %0 array)
+          (len_eq %0 3)
+          (bind %3 A~0)
+          (solve_repeat %1 solvable=0
+            pattern: (set
+              %0 = scrutinee
+              %1 = elem %0 0
+              (is_type %0 array)
+              (len_eq %0 1)
+              (eq_slot %1 A~0))
+            count: (bind N~1))
+          (solve_repeat %2 solvable=0
+            pattern: (set
+              %0 = scrutinee
+              %1 = elem %0 0
+              (is_type %0 array)
+              (len_eq %0 1)
+              (eq_slot %1 A~0))
+            count: (bind M~2))))
+      A~0)
+
+
 

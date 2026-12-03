@@ -1319,6 +1319,54 @@ A number chunk accepts a negative count.
   [ParserFailure]
   [1]
 
+A repeat runs after the other constraints that can bind its chunk variables.
+
+  $ possum -p 'const(${"y": [], "x": 7}) -> {"y": ([A] * N), "x": A} $ [A, N]' -i ''
+  [7, 0]
+
+  $ possum -p 'const($[[], 7]) -> [([A] * N), A] $ [A, N]' -i ''
+  [7, 0]
+
+  $ possum -p 'const($[[], 5]) -> [([A] * N), (1 + A)] $ [A, N]' -i ''
+  [4, 0]
+
+  $ possum -p 'const($[[], [], 7]) -> [([A] * N), ([A] * M), A] $ A' -i ''
+  7
+
+  $ possum -p 'const($[[2, 2], 2]) -> [([A] * A), A] $ A' -i ''
+  2
+
+  $ possum -p 'const($["", "z"]) -> [(("a"..Z) * N), Z] $ [Z, N]' -i ''
+  ["z", 0]
+
+  $ possum -p 'const($[[4], 5]) -> [([A] * N), (1 + A)] $ [A, N]' -i ''
+  [4, 1]
+
+  $ possum -p 'const($[[8], 5]) -> [([A] * N), (1 + A)]' -i ''
+  
+  Parse Failure: value [[8], 5] did not match pattern [([A] * N), (1 + A)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:20-40:
+  
+  1 \xe2\x96\x8f const($[[8], 5]) -> [([A] * N), (1 + A)] (esc)
+    \xe2\x96\x8f                     ^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const(${"x": 7, "y": []}) -> {"x": A, "y": ([A] * N)} $ [A, N]' -i ''
+  [7, 0]
+
+  $ possum -p 'const($[7, []]) -> [A, ([A] * N)] $ [A, N]' -i ''
+  [7, 0]
+
   $ possum -p 'Length(A) = A -> ([_] * L) $ L ; const(Length([1,2,3]))' -i ''
   3
 

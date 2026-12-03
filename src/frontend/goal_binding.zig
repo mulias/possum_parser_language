@@ -460,7 +460,9 @@ const Analyzer = struct {
 
     // Schedule the earliest ready constraint until no progress is possible. A ready
     // constraint solves at most one unknown and waits for pending producers of its
-    // evaluated reads. On a stall, the earliest pending constraint is a cycle when it
+    // evaluated reads. A ready constraint holding a repeat chunk is picked after the
+    // other ready ones while another pending constraint can bind one of the chunk's
+    // unbound variables. On a stall, the earliest pending constraint is a cycle when it
     // has at most one unknown, since it waits on a read no runnable constraint binds;
     // otherwise classification reports its extra unknowns. It is classified either
     // way. Producers are visible only within this list.
@@ -481,6 +483,11 @@ const Analyzer = struct {
             set.* = SlotSet.initEmpty();
             self.collectBindable(constraints[i .. i + 1], set);
         }
+        const chunks = try self.allocator.alloc(SlotSet, n);
+        for (chunks, 0..) |*set, i| {
+            set.* = SlotSet.initEmpty();
+            self.collectChunkBindable(constraints[i .. i + 1], set);
+        }
         const scheduled = try self.allocator.alloc(bool, n);
         @memset(scheduled, false);
         const order = try self.allocator.alloc(u32, n);
@@ -488,14 +495,17 @@ const Analyzer = struct {
         var count: usize = 0;
         while (count < n) : (count += 1) {
             var pick: ?usize = null;
+            var waiting: ?usize = null;
             for (constraints, 0..) |constraint, i| {
                 if (scheduled[i]) continue;
-                if (self.constraintReady(env, constraints, producers, scheduled, i, constraint)) {
+                if (!self.constraintReady(env, constraints, producers, scheduled, i, constraint)) continue;
+                if (!chunkMustWait(env, producers, chunks[i], scheduled, i)) {
                     pick = i;
                     break;
                 }
+                if (waiting == null) waiting = i;
             }
-            const index = pick orelse stalled: {
+            const index = pick orelse waiting orelse stalled: {
                 const earliest = std.mem.indexOfScalar(bool, scheduled, false).?;
                 if (self.countSolvableParts(env, constraints[earliest]) <= 1) {
                     try self.diagnose(constraints[earliest].region, null, .cycle);
@@ -513,6 +523,25 @@ const Analyzer = struct {
         const temp = try self.allocator.alloc(Ast.Constraint, n);
         for (order, 0..) |src, dst| temp[dst] = constraints[src];
         @memcpy(constraints, temp);
+    }
+
+    // A repeat that matches no chunk binds none of its chunk variables, so
+    // it runs after every other constraint that can bind one of them.
+    fn chunkMustWait(
+        env: *const Env,
+        producers: []const SlotSet,
+        chunk: SlotSet,
+        scheduled: []const bool,
+        index: usize,
+    ) bool {
+        var iter = chunk.iterator(.{});
+        while (iter.next()) |slot| {
+            if (env.slots[slot].state != .unbound) continue;
+            for (producers, 0..) |producer, i| {
+                if (i != index and !scheduled[i] and producer.isSet(slot)) return true;
+            }
+        }
+        return false;
     }
 
     fn constraintReady(
@@ -1031,6 +1060,39 @@ const Analyzer = struct {
                     self.collectBindable(self.ast.constraint_sets.items[search.value].constraints.items, set);
                 },
             }
+        }
+    }
+
+    // Every slot a repeat chunk in the constraints can bind, through nested sets.
+    fn collectChunkBindable(self: *Analyzer, constraints: []const Ast.Constraint, set: *SlotSet) void {
+        for (constraints) |constraint| {
+            switch (constraint.kind) {
+                .is_type, .len_eq, .len_min, .str_prefix, .str_suffix, .keys_exact, .keys_min, .has_key => {},
+                .eq_const, .eval_eq, .bind, .eq_slot, .eq_global, .local, .in_range => {},
+                .negated => |negated| self.collectNestedChunkBindable(negated.part, set),
+                .solve_merge => |merge| for (merge.parts.items) |part| {
+                    self.collectNestedChunkBindable(part, set);
+                },
+                .match_template => |template| for (template.segments.items) |segment| {
+                    switch (segment) {
+                        .literal => {},
+                        .part => |part| self.collectNestedChunkBindable(part, set),
+                    }
+                },
+                .solve_repeat => |repeat| if (repeat.pattern == .sub) self.collectBindablePart(repeat.pattern, set),
+                .claim_members => |claim| if (claim.pattern == .sub) self.collectBindablePart(claim.pattern, set),
+                .search_key => |search| {
+                    self.collectChunkBindable(self.ast.constraint_sets.items[search.key].constraints.items, set);
+                    self.collectChunkBindable(self.ast.constraint_sets.items[search.value].constraints.items, set);
+                },
+            }
+        }
+    }
+
+    fn collectNestedChunkBindable(self: *Analyzer, part: Ast.Part, set: *SlotSet) void {
+        switch (part) {
+            .placeholder, .expr, .bind, .read, .global, .local => {},
+            .sub => |set_id| self.collectChunkBindable(self.ast.constraint_sets.items[set_id].constraints.items, set),
         }
     }
 
