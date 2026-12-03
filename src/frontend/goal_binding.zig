@@ -479,17 +479,17 @@ const Analyzer = struct {
     // unbound variables. On a stall, the earliest pending constraint is a cycle when it
     // has at most one unknown, since it waits on a read no runnable constraint binds;
     // otherwise classification reports its extra unknowns. It is classified either
-    // way. Producers are visible only within this list. A maybe-bound local read in a
-    // nested list is recorded on the enclosing root constraint, outer_null_before.
+    // way, and its unbound reads are not reported again. Producers are visible only
+    // within this list. A nested list classifies within its outer constraint's site.
     fn scheduleConstraints(
         self: *Analyzer,
         env: *Env,
         bindable: *const SlotSet,
         constraints: []Ast.Constraint,
-        outer_null_before: ?*ArrayList(u8),
+        outer: ?Site,
     ) Allocator.Error!void {
         if (constraints.len <= 1) {
-            for (constraints) |*constraint| try self.classifyScheduled(env, bindable, constraint, outer_null_before);
+            for (constraints) |*constraint| try self.classifyScheduled(env, bindable, constraint, outer, false);
             return;
         }
 
@@ -530,7 +530,8 @@ const Analyzer = struct {
             };
             scheduled[index] = true;
             order[count] = @intCast(index);
-            try self.classifyScheduled(env, bindable, &constraints[index], outer_null_before);
+            const forced = pick == null and waiting == null;
+            try self.classifyScheduled(env, bindable, &constraints[index], outer, forced);
         }
 
         for (order, 0..) |src, dst| {
@@ -541,16 +542,30 @@ const Analyzer = struct {
         @memcpy(constraints, temp);
     }
 
+    // Where a constraint is classified: the null_before list of its root
+    // constraint, and whether the scheduler forced it or an enclosing
+    // constraint after a stall.
+    const Site = struct {
+        null_before: *ArrayList(u8),
+        forced: bool,
+    };
+
     fn classifyScheduled(
         self: *Analyzer,
         env: *Env,
         bindable: *const SlotSet,
         constraint: *Ast.Constraint,
-        outer_null_before: ?*ArrayList(u8),
+        outer: ?Site,
+        forced: bool,
     ) Allocator.Error!void {
-        if (outer_null_before) |null_before| return self.classifyConstraint(env, bindable, constraint, null_before);
+        if (outer) |site| {
+            return self.classifyConstraint(env, bindable, constraint, .{
+                .null_before = site.null_before,
+                .forced = site.forced or forced,
+            });
+        }
         var null_before = ArrayList(u8).empty;
-        try self.classifyConstraint(env, bindable, constraint, &null_before);
+        try self.classifyConstraint(env, bindable, constraint, .{ .null_before = &null_before, .forced = forced });
         constraint.null_before = null_before.items;
     }
 
@@ -732,10 +747,12 @@ const Analyzer = struct {
             .solve_repeat => |repeat| {
                 self.collectPartEvalReads(repeat.pattern, set);
                 for (repeat.count_factors.items) |factor| self.collectPartEvalReads(factor, set);
+                if (self.sharedRepeatLocal(repeat.pattern, repeat.count_factors.items)) |slot| set.set(slot);
             },
             .claim_members => |claim| {
                 self.collectPartEvalReads(claim.pattern, set);
                 for (claim.count_factors.items) |factor| self.collectPartEvalReads(factor, set);
+                if (self.sharedRepeatLocal(claim.pattern, claim.count_factors.items)) |slot| set.set(slot);
             },
             .search_key => |search| {
                 for (self.ast.constraint_sets.items[search.key].constraints.items) |sub| {
@@ -784,44 +801,61 @@ const Analyzer = struct {
         env: *Env,
         bindable: *const SlotSet,
         constraint: *Ast.Constraint,
-        null_before: *ArrayList(u8),
+        site: Site,
     ) Allocator.Error!void {
         const region = constraint.region;
         switch (constraint.kind) {
             .is_type, .len_eq, .len_min, .str_prefix, .str_suffix, .keys_exact, .keys_min, .has_key, .eq_const => {},
             .bind, .eq_slot, .eq_global => unreachable,
             .local => |occ| try self.classifyLocalConstraint(env, constraint, occ, region),
-            .eval_eq => |eval| try self.walkPatternExpr(env, bindable, eval.expr, null_before),
+            .eval_eq => |eval| try self.walkPatternExpr(env, bindable, eval.expr, site),
             // A bare limit binds to the value before the other limit is evaluated.
             .in_range => |*range| if (range.upper == .local and range.lower != .local) {
-                try self.classifyLimit(env, bindable, &range.upper, region, null_before);
-                try self.classifyLimit(env, bindable, &range.lower, region, null_before);
+                try self.classifyLimit(env, bindable, &range.upper, region, site);
+                try self.classifyLimit(env, bindable, &range.lower, region, site);
             } else {
-                try self.classifyLimit(env, bindable, &range.lower, region, null_before);
-                try self.classifyLimit(env, bindable, &range.upper, region, null_before);
+                try self.classifyLimit(env, bindable, &range.lower, region, site);
+                try self.classifyLimit(env, bindable, &range.upper, region, site);
             },
-            .negated => |*negated| try self.classifyPart(env, bindable, &negated.part, region, null_before),
+            .negated => |*negated| try self.classifyPart(env, bindable, &negated.part, region, site),
+            // Array and object merges walk their parts in order and give the solvable
+            // part what is left. Other merges and templates evaluate every expression
+            // part before they solve the unknown one.
             .solve_merge => |*merge| {
                 merge.solvable_index = try self.checkSolvableParts(env, constraint.*, region);
-                for (merge.parts.items) |*part| {
-                    try self.classifyPart(env, bindable, part, region, null_before);
+                const in_order = if (merge.ty) |ty| ty == .array or ty == .object else false;
+                if (in_order) {
+                    for (merge.parts.items, 0..) |*part, i| {
+                        if (merge.solvable_index == @as(?u32, @intCast(i))) continue;
+                        try self.classifyPart(env, bindable, part, region, site);
+                    }
+                    if (merge.solvable_index) |i| try self.classifyPart(env, bindable, &merge.parts.items[i], region, site);
+                } else {
+                    for (merge.parts.items) |*part| {
+                        if (part.* == .expr) try self.classifyPart(env, bindable, part, region, site);
+                    }
+                    for (merge.parts.items) |*part| {
+                        if (part.* != .expr) try self.classifyPart(env, bindable, part, region, site);
+                    }
                 }
             },
             .match_template => |*template| {
                 _ = try self.checkSolvableParts(env, constraint.*, region);
-                for (template.segments.items) |*segment| {
-                    switch (segment.*) {
-                        .literal => {},
-                        .part => |*part| try self.classifyPart(env, bindable, part, region, null_before),
-                    }
-                }
+                for (template.segments.items) |*segment| switch (segment.*) {
+                    .part => |*part| if (part.* == .expr) try self.classifyPart(env, bindable, part, region, site),
+                    .literal => {},
+                };
+                for (template.segments.items) |*segment| switch (segment.*) {
+                    .part => |*part| if (part.* != .expr) try self.classifyPart(env, bindable, part, region, site),
+                    .literal => {},
+                };
             },
             .solve_repeat => |*repeat| {
-                repeat.empty_unbound = try self.classifyRepeat(env, bindable, &repeat.pattern, repeat.count_factors.items, region, null_before);
+                repeat.empty_unbound = try self.classifyRepeat(env, bindable, &repeat.pattern, repeat.count_factors.items, region, site);
                 repeat.solvable_index = try self.repeatSolvableIndex(repeat.count_factors.items, region);
             },
             .claim_members => |*claim| {
-                claim.empty_unbound = try self.classifyRepeat(env, bindable, &claim.pattern, claim.count_factors.items, region, null_before);
+                claim.empty_unbound = try self.classifyRepeat(env, bindable, &claim.pattern, claim.count_factors.items, region, site);
                 claim.solvable_index = try self.repeatSolvableIndex(claim.count_factors.items, region);
             },
             .search_key => |*search| {
@@ -829,11 +863,11 @@ const Analyzer = struct {
                 const value = self.ast.constraint_sets.items[search.value].constraints.items;
                 search.value_first = self.keyReadsValueBind(env, key, value);
                 if (search.value_first) {
-                    try self.scheduleConstraints(env, bindable, value, null_before);
-                    try self.scheduleConstraints(env, bindable, key, null_before);
+                    try self.scheduleConstraints(env, bindable, value, site);
+                    try self.scheduleConstraints(env, bindable, key, site);
                 } else {
-                    try self.scheduleConstraints(env, bindable, key, null_before);
-                    try self.scheduleConstraints(env, bindable, value, null_before);
+                    try self.scheduleConstraints(env, bindable, key, site);
+                    try self.scheduleConstraints(env, bindable, value, site);
                 }
             },
         }
@@ -855,8 +889,9 @@ const Analyzer = struct {
     }
 
     // Classify a repeat's pattern and count factors in the order they run. The
-    // count of an array or object chunk is solved before the chunks are matched,
-    // so a bare count factor binds and the chunks compare. Return the locals an
+    // count of an array or object chunk, or of a bare pattern, is evaluated
+    // before the pattern is matched, so a bare count factor binds and the chunks
+    // compare. An evaluated pattern is evaluated first. Return the locals an
     // empty repeat leaves unbound.
     fn classifyRepeat(
         self: *Analyzer,
@@ -865,20 +900,43 @@ const Analyzer = struct {
         pattern: *Ast.Part,
         count_factors: []Ast.Part,
         region: Region,
-        null_before: *ArrayList(u8),
+        site: Site,
     ) Allocator.Error![]const u8 {
-        const count_first = self.containerChunk(pattern.*);
+        try self.checkSharedRepeatLocal(env, pattern.*, count_factors, region);
+        const count_first = pattern.* == .local or self.containerChunk(pattern.*);
         if (count_first) {
-            for (count_factors) |*factor| try self.classifyPart(env, bindable, factor, region, null_before);
+            for (count_factors) |*factor| try self.classifyPart(env, bindable, factor, region, site);
         }
         const before = env.*;
-        try self.classifyPart(env, bindable, pattern, region, null_before);
+        try self.classifyPart(env, bindable, pattern, region, site);
         const chunk_env = env.*;
         if (!count_first) {
-            for (count_factors) |*factor| try self.classifyPart(env, bindable, factor, region, null_before);
+            for (count_factors) |*factor| try self.classifyPart(env, bindable, factor, region, site);
         }
         if (pattern.* != .sub) return &.{};
         return self.leaveChunkMaybe(env, &before, &chunk_env);
+    }
+
+    // A bare pattern solved from its count cannot also be the count: `A * A`.
+    fn checkSharedRepeatLocal(self: *Analyzer, env: *const Env, pattern: Ast.Part, count_factors: []const Ast.Part, region: Region) !void {
+        const slot = self.sharedRepeatLocal(pattern, count_factors) orelse return;
+        switch (env.slots[slot].state) {
+            .unbound, .maybe => try self.diagnose(region, self.partUnboundName(pattern), .extra_unbound_part),
+            .bound, .split => {},
+        }
+    }
+
+    // The slot of a bare pattern that is also a bare count factor.
+    fn sharedRepeatLocal(self: *Analyzer, pattern: Ast.Part, count_factors: []const Ast.Part) ?u8 {
+        const name = switch (pattern) {
+            .local => |name| name,
+            else => return null,
+        };
+        for (count_factors) |factor| switch (factor) {
+            .local => |factor_name| if (factor_name == name) return self.patternSlot(name),
+            else => {},
+        };
+        return null;
     }
 
     fn containerChunk(self: *Analyzer, pattern: Ast.Part) bool {
@@ -962,8 +1020,8 @@ const Analyzer = struct {
     }
 
     // A part or limit reads a maybe-bound local, as null when still unbound.
-    fn readMaybe(self: *Analyzer, slot: u8, null_before: *ArrayList(u8)) Allocator.Error!u8 {
-        try null_before.append(self.allocator, slot);
+    fn readMaybe(self: *Analyzer, slot: u8, site: Site) Allocator.Error!u8 {
+        try site.null_before.append(self.allocator, slot);
         return slot;
     }
 
@@ -973,7 +1031,7 @@ const Analyzer = struct {
         bindable: *const SlotSet,
         part: *Ast.Part,
         region: Region,
-        null_before: *ArrayList(u8),
+        site: Site,
     ) Allocator.Error!void {
         switch (part.*) {
             .placeholder, .bind, .read, .global => {},
@@ -982,17 +1040,17 @@ const Analyzer = struct {
                     switch (classified) {
                         .bind => |slot| .{ .bind = .{ .slot = slot, .name = name } },
                         .read => |slot| .{ .read = .{ .slot = slot, .name = name } },
-                        .maybe => |slot| .{ .read = .{ .slot = try self.readMaybe(slot, null_before), .name = name } },
+                        .maybe => |slot| .{ .read = .{ .slot = try self.readMaybe(slot, site), .name = name } },
                     }
                 else
                     .{ .global = name };
             },
-            .expr => |expr| try self.walkPatternExpr(env, bindable, expr, null_before),
+            .expr => |expr| try self.walkPatternExpr(env, bindable, expr, site),
             .sub => |set_id| try self.scheduleConstraints(
                 env,
                 bindable,
                 self.ast.constraint_sets.items[set_id].constraints.items,
-                null_before,
+                site,
             ),
         }
     }
@@ -1003,7 +1061,7 @@ const Analyzer = struct {
         bindable: *const SlotSet,
         limit: *Ast.Limit,
         region: Region,
-        null_before: *ArrayList(u8),
+        site: Site,
     ) Allocator.Error!void {
         switch (limit.*) {
             .none, .bind, .read, .global, .solve => {},
@@ -1012,12 +1070,12 @@ const Analyzer = struct {
                     switch (classified) {
                         .bind => |slot| .{ .bind = .{ .slot = slot, .name = name } },
                         .read => |slot| .{ .read = .{ .slot = slot, .name = name } },
-                        .maybe => |slot| .{ .read = .{ .slot = try self.readMaybe(slot, null_before), .name = name } },
+                        .maybe => |slot| .{ .read = .{ .slot = try self.readMaybe(slot, site), .name = name } },
                     }
                 else
                     .{ .global = name };
             },
-            .expr => |expr| if (try self.walkLimitExpr(env, bindable, expr, null_before)) {
+            .expr => |expr| if (try self.walkLimitExpr(env, bindable, expr, site)) {
                 limit.* = .{ .solve = expr };
             },
         }
@@ -1030,7 +1088,7 @@ const Analyzer = struct {
         env: *Env,
         bindable: *const SlotSet,
         id: Ast.NodeId,
-        null_before: *ArrayList(u8),
+        site: Site,
     ) Allocator.Error!bool {
         const rnode = &self.ast.goals.items[id];
         switch (rnode.node) {
@@ -1053,63 +1111,63 @@ const Analyzer = struct {
                         return false;
                     },
                     .maybe => |slot| {
-                        ident.resolution = .{ .local = try self.readMaybe(slot, null_before) };
+                        ident.resolution = .{ .local = try self.readMaybe(slot, site) };
                         return false;
                     },
                 }
             },
             .merge => |merge| {
-                const left_binds = try self.walkLimitExpr(env, bindable, merge.left, null_before);
-                const right_binds = try self.walkLimitExpr(env, bindable, merge.right, null_before);
+                const left_binds = try self.walkLimitExpr(env, bindable, merge.left, site);
+                const right_binds = try self.walkLimitExpr(env, bindable, merge.right, site);
                 return left_binds or right_binds;
             },
-            .neg => |inner| return self.walkLimitExpr(env, bindable, inner, null_before),
+            .neg => |inner| return self.walkLimitExpr(env, bindable, inner, site),
             else => {
-                try self.walkPatternExpr(env, bindable, id, null_before);
+                try self.walkPatternExpr(env, bindable, id, site);
                 return false;
             },
         }
     }
 
-    // Check evaluated pattern expressions. Their reads require an existing binding
-    // or a binding occurrence elsewhere in the pattern.
+    // Check evaluated pattern expressions. Their reads require a binding made
+    // before the expression is evaluated.
     fn walkPatternExpr(
         self: *Analyzer,
         env: *Env,
         bindable: *const SlotSet,
         id: Ast.NodeId,
-        null_before: *ArrayList(u8),
+        site: Site,
     ) Allocator.Error!void {
         const rnode = &self.ast.goals.items[id];
         switch (rnode.node) {
             .true, .false, .null, .string, .number_string, .number_float => {},
-            .ident => |*ident| try self.patternExprIdent(env, bindable, ident, rnode.region, null_before),
+            .ident => |*ident| try self.patternExprIdent(env, bindable, ident, rnode.region, site),
             .call => |call| {
-                try self.walkPatternExpr(env, bindable, call.callee, null_before);
-                for (call.args) |arg| try self.walkPatternExpr(env, bindable, arg, null_before);
+                try self.walkPatternExpr(env, bindable, call.callee, site);
+                for (call.args) |arg| try self.walkPatternExpr(env, bindable, arg, site);
             },
-            .neg, .to_string => |inner| try self.walkPatternExpr(env, bindable, inner, null_before),
+            .neg, .to_string => |inner| try self.walkPatternExpr(env, bindable, inner, site),
             .merge => |merge| {
-                try self.walkPatternExpr(env, bindable, merge.left, null_before);
-                try self.walkPatternExpr(env, bindable, merge.right, null_before);
+                try self.walkPatternExpr(env, bindable, merge.left, site);
+                try self.walkPatternExpr(env, bindable, merge.right, site);
             },
             .mult => |mult| {
-                try self.walkPatternExpr(env, bindable, mult.left, null_before);
-                try self.walkPatternExpr(env, bindable, mult.right, null_before);
+                try self.walkPatternExpr(env, bindable, mult.left, site);
+                try self.walkPatternExpr(env, bindable, mult.right, site);
             },
-            .array => |elems| for (elems.items) |elem| try self.walkPatternExpr(env, bindable, elem, null_before),
+            .array => |elems| for (elems.items) |elem| try self.walkPatternExpr(env, bindable, elem, site),
             .object => |pairs| for (pairs.items) |pair| {
-                try self.walkPatternExpr(env, bindable, pair.key, null_before);
-                try self.walkPatternExpr(env, bindable, pair.value, null_before);
+                try self.walkPatternExpr(env, bindable, pair.key, site);
+                try self.walkPatternExpr(env, bindable, pair.value, site);
             },
             .range => |range| {
-                if (range.lower) |lower| try self.walkPatternExpr(env, bindable, lower, null_before);
-                if (range.upper) |upper| try self.walkPatternExpr(env, bindable, upper, null_before);
+                if (range.lower) |lower| try self.walkPatternExpr(env, bindable, lower, site);
+                if (range.upper) |upper| try self.walkPatternExpr(env, bindable, upper, site);
             },
-            .seq => |seq| for (seq.goals.items) |goal| try self.walkPatternExpr(env, bindable, goal, null_before),
+            .seq => |seq| for (seq.goals.items) |goal| try self.walkPatternExpr(env, bindable, goal, site),
             .alt => |arms| for (arms.items) |arm| {
-                if (arm.guard) |guard| try self.walkPatternExpr(env, bindable, guard, null_before);
-                if (arm.body) |body| try self.walkPatternExpr(env, bindable, body, null_before);
+                if (arm.guard) |guard| try self.walkPatternExpr(env, bindable, guard, site);
+                if (arm.body) |body| try self.walkPatternExpr(env, bindable, body, site);
             },
             .lambda => |*lambda| try self.analyzeLambda(env, lambda, rnode.region),
             .match, .repeat => unreachable,
@@ -1122,7 +1180,7 @@ const Analyzer = struct {
         bindable: *const SlotSet,
         ident: *Ast.Ident,
         region: Region,
-        null_before: *ArrayList(u8),
+        site: Site,
     ) !void {
         if (self.isPlaceholder(ident.name)) {
             ident.resolution = .placeholder;
@@ -1141,10 +1199,12 @@ const Analyzer = struct {
             return;
         };
 
+        // Constraints run after the binders of their reads, so an unbound read has
+        // no order that binds it first. A forced constraint was already reported.
         const state = &env.slots[slot];
         switch (state.state) {
             .bound => {},
-            .unbound => if (!bindable.isSet(slot)) {
+            .unbound => if (!site.forced or !bindable.isSet(slot)) {
                 try self.diagnose(region, segment, .unbound_function_var);
             },
             .split => if (bindable.isSet(slot)) {
@@ -1152,11 +1212,10 @@ const Analyzer = struct {
             } else {
                 try self.diagnose(region, segment, .unbound_function_var);
             },
-            .maybe => _ = try self.readMaybe(slot, null_before),
+            .maybe => _ = try self.readMaybe(slot, site),
         }
 
-        // Treat as bound afterward: either another occurrence binds it
-        // or compilation already failed.
+        // Treat as bound afterward to avoid cascading errors.
         state.* = .{ .state = .bound, .stale = false };
         ident.resolution = .{ .local = slot };
     }

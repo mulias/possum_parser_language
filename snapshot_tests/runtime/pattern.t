@@ -1715,6 +1715,194 @@ tested, and a count binds before the chunks compare.
   $ possum -p 'const({"a": 1}) -> ({_: V} * V) $ V' -i ''
   1
 
+A read that no order lets a bind run first is a compile error. Array and
+object merges walk their parts in order; other merges and templates evaluate
+every function call first; a count is evaluated before a bare pattern.
+
+  $ possum -p 'Inc(X) = X + 1 ; const($5) -> (Inc(A) + A) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:35-36:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($5) -> (Inc(A) + A) $ A (esc)
+    \xe2\x96\x8f                                    ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($5) -> (A + Inc(A)) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:39-40:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($5) -> (A + Inc(A)) $ A (esc)
+    \xe2\x96\x8f                                        ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($"ab") -> (Id(A) + A) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:32-33:
+  1 \xe2\x96\x8f Id(X) = X ; const($"ab") -> (Id(A) + A) $ A (esc)
+    \xe2\x96\x8f                                 ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($"3X2") -> "%(Inc(A))X%(A)" $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:41-42:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($"3X2") -> "%(Inc(A))X%(A)" $ A (esc)
+    \xe2\x96\x8f                                          ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($"2X3") -> "%(A)X%(Inc(A))" $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:46-47:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($"2X3") -> "%(A)X%(Inc(A))" $ A (esc)
+    \xe2\x96\x8f                                               ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[1, 1]) -> ([A] * Inc(A)) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:46-47:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($[1, 1]) -> ([A] * Inc(A)) $ A (esc)
+    \xe2\x96\x8f                                               ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const({"a": 1, "b": 1}) -> ({_: V} * Inc(V)) $ V' -i ''
+  
+  Program Error: variable 'V' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:58-59:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const({"a": 1, "b": 1}) -> ({_: V} * Inc(V)) $ V (esc)
+    \xe2\x96\x8f                                                           ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($"aa") -> (A * Inc(A)) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:42-43:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($"aa") -> (A * Inc(A)) $ A (esc)
+    \xe2\x96\x8f                                           ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'const($4) -> (A * A) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: a pattern can solve at most one unbound part
+  
+  program:1:13-20:
+  1 \xe2\x96\x8f const($4) -> (A * A) $ A (esc)
+    \xe2\x96\x8f              ^^^^^^^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($[1, 1]) -> (R + Id(R)) $ R' -i ''
+  
+  Program Error: variable 'R' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:38-39:
+  1 \xe2\x96\x8f Id(X) = X ; const($[1, 1]) -> (R + Id(R)) $ R (esc)
+    \xe2\x96\x8f                                       ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($[1, 2, 2]) -> ([A] + R + Id(R)) $ R' -i ''
+  
+  Program Error: variable 'R' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:47-48:
+  1 \xe2\x96\x8f Id(X) = X ; const($[1, 2, 2]) -> ([A] + R + Id(R)) $ R (esc)
+    \xe2\x96\x8f                                                ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($[1, 9, 1]) -> (Id([A]) + R + [A]) $ [A, R]' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:38-39:
+  1 \xe2\x96\x8f Id(X) = X ; const($[1, 9, 1]) -> (Id([A]) + R + [A]) $ [A, R] (esc)
+    \xe2\x96\x8f                                       ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const({"a": 1, "b": 1, "c": 3}) -> (Id({"b": A}) + R + {"a": A}) $ [A, R]' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:57-58:
+  1 \xe2\x96\x8f Id(X) = X ; const({"a": 1, "b": 1, "c": 3}) -> (Id({"b": A}) + R + {"a": A}) $ [A, R] (esc)
+    \xe2\x96\x8f                                                          ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($"1X1") -> "%(Id(A))X%(0 + A)" $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:35-36:
+  1 \xe2\x96\x8f Id(X) = X ; const($"1X1") -> "%(Id(A))X%(0 + A)" $ A (esc)
+    \xe2\x96\x8f                                    ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($[1, 9, 1]) -> ([A] + R + Id([A])) $ [A, R]' -i ''
+  [
+    1,
+    [9]
+  ]
+
+  $ possum -p 'Id(X) = X ; const({"a": 1, "b": 1, "c": 3}) -> ({"a": A} + R + Id({"b": A})) $ [A, R]' -i ''
+  [
+    1,
+    {"c": 3}
+  ]
+
+  $ possum -p 'Id(X) = X ; const($[1, 1]) -> (Id([A]) + [A]) $ A' -i ''
+  1
+
+  $ possum -p 'const({"a": "a"}) -> {K: K} $ K' -i ''
+  "a"
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[1, 2]) -> [A, Inc(A)] $ A' -i ''
+  1
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[2, 1]) -> [Inc(A), A] $ A' -i ''
+  1
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[1, 2]) -> ([A] + [Inc(A)]) $ A' -i ''
+  1
+
+  $ possum -p 'const($[2, "aa"]) -> [A, (B * A)] $ B' -i ''
+  "a"
+
   $ possum -p 'Length(A) = A -> ([_] * L) $ L ; const(Length([1,2,3]))' -i ''
   3
 
