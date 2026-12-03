@@ -1,6 +1,6 @@
   $ possum -p '1 * @Add' -i '11111'
   
-  Runtime Error: Invalid repeat pattern
+  Runtime Error: Invalid repeat count
   
   
   program:1:4-8:

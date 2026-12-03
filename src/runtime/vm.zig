@@ -152,13 +152,6 @@ fn numberFloatOf(elem: Elem, strings: StringTable) ?f64 {
     return null;
 }
 
-// A repeat count as a non-negative integer, or null when it is negative
-// or fractional.
-fn repeatCountOf(count: f64) ?usize {
-    if (count < 0 or @trunc(count) != count) return null;
-    return @intFromFloat(count);
-}
-
 // Print the source text of a region on one line for a report headline,
 // clipped at the first newline or excerpt_max_len bytes.
 fn printSourceExcerpt(source: []const u8, region: Region, writer: *Writer) !void {
@@ -1246,13 +1239,12 @@ pub const VM = struct {
                 const claim = self.readByte();
                 const fail_ip = self.readFailTarget();
                 const count_elem = self.pop();
-                const count_float = numberFloatOf(count_elem, self.strings) orelse
-                    return self.runtimeError("Repeat count must be a number", .{});
+                const repeat_count = count_elem.repeatCount(self.strings);
                 self.reclaimElem(count_elem);
-                const count = repeatCountOf(count_float) orelse {
+                const count: usize = @intCast(repeat_count orelse {
                     self.cur_frame.ip = fail_ip;
                     return;
-                };
+                });
                 const base = self.getScratch(claim).asDyn().asArray().elems.items.len;
                 const target = base + count * pair_len;
                 self.storeScratchUsize(dst, target);
@@ -1430,13 +1422,12 @@ pub const VM = struct {
                 const chunk_dst = self.readByte();
                 const fail_ip = self.readFailTarget();
                 const count_elem = self.pop();
-                const count_float = numberFloatOf(count_elem, self.strings) orelse
-                    return self.runtimeError("Repeat count must be a number", .{});
+                const repeat_count = count_elem.repeatCount(self.strings);
                 self.reclaimElem(count_elem);
-                const count = repeatCountOf(count_float) orelse {
+                const count: usize = @intCast(repeat_count orelse {
                     self.cur_frame.ip = fail_ip;
                     return;
-                };
+                });
                 const value = self.getScratch(src);
                 const chunk_elem: Elem = if (try value.stringBytes(self)) |bytes| blk: {
                     const chunk_len = if (count == 0) 0 else bytes.len / count;
@@ -1491,7 +1482,7 @@ pub const VM = struct {
                         self.cur_frame.ip = fail_ip;
                         return;
                     }
-                    break :blk Elem.numberFloat(value_float / count_float);
+                    break :blk Elem.numberFloat(value_float / @as(f64, @floatFromInt(count)));
                 } else {
                     self.cur_frame.ip = fail_ip;
                     return;
@@ -1629,20 +1620,8 @@ pub const VM = struct {
                 try self.push(b);
             },
             .ValidateRepeatPattern => {
-                const elem = self.peek(0);
-
-                var valid = false;
-                if (elem.isFloat()) {
-                    const f = elem.asFloat();
-                    valid = @trunc(f) == f and f >= 0 and f <= @as(f64, @floatFromInt(std.math.maxInt(i64)));
-                } else if (elem.isType(.NumberString)) {
-                    const floatVal = elem.asNumberString().toNumberFloat(self.strings);
-                    const f = floatVal.asFloat();
-                    valid = @trunc(f) == f and f >= 0 and f <= @as(f64, @floatFromInt(std.math.maxInt(i64)));
-                }
-
-                if (!valid) {
-                    return self.runtimeError("Invalid repeat pattern", .{});
+                if (self.peek(0).repeatCount(self.strings) == null) {
+                    return self.runtimeError("Invalid repeat count", .{});
                 }
             },
             .Merge => {
@@ -1857,13 +1836,15 @@ pub const VM = struct {
                 const lhs = self.peek(1);
                 const rhs = self.peek(0);
 
-                if (try Elem.repeat(lhs, rhs, self)) |result| {
-                    self.releaseConsumed(.RepeatValue, lhs, result);
-                    self.releaseConsumed(.RepeatValue, rhs, result);
-                    self.drop(2);
-                    try self.pushFreshOrTransferred(.RepeatValue, result);
-                } else {
-                    return self.runtimeError("Merge type mismatch", .{});
+                switch (try Elem.repeat(lhs, rhs, self)) {
+                    .value => |result| {
+                        self.releaseConsumed(.RepeatValue, lhs, result);
+                        self.releaseConsumed(.RepeatValue, rhs, result);
+                        self.drop(2);
+                        try self.pushFreshOrTransferred(.RepeatValue, result);
+                    },
+                    .invalid_count => return self.runtimeError("Invalid repeat count", .{}),
+                    .type_mismatch => return self.runtimeError("Merge type mismatch", .{}),
                 }
             },
             .ResetInput => {

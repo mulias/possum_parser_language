@@ -46,6 +46,7 @@ pub const Error = error{
     InvalidImport,
     InvalidPatternNode,
     InvalidFunctionArgument,
+    InvalidRepeatCount,
     MultipleMainParsers,
     DuplicateParameterName,
     NamespacedParameterName,
@@ -1501,6 +1502,7 @@ fn lowerPattern(
             } }, region);
         },
         .repeat => {
+            try self.checkLiteralRepeatCount(pattern);
             // Flatten nested repeats and count products into one factor list.
             var count_factors = ArrayList(Ast.Part).empty;
             var base = pattern;
@@ -1866,6 +1868,7 @@ fn lowerObjectMerge(
                 } }, part.region);
             },
             .repeat => {
+                try self.checkLiteralRepeatCount(part);
                 var base = part;
                 var count_factors = ArrayList(Ast.Part).empty;
                 while (base.node == .repeat) {
@@ -1902,6 +1905,42 @@ fn concatLiterals(self: *Goal, parts: []const *Pattern.RNode) Error![]const u8 {
         else => {},
     };
     return bytes;
+}
+
+// A count written as number literals that is negative or fractional cannot
+// repeat a chunk that is never a number.
+fn checkLiteralRepeatCount(self: *Goal, pattern: *Pattern.RNode) Error!void {
+    var product: f64 = 1;
+    var base = pattern;
+    while (base.node == .repeat) : (base = base.node.repeat.left) {
+        product *= literalCount(base.node.repeat.right) orelse return;
+    }
+    if (product >= 0 and @trunc(product) == product) return;
+    if (!neverNumber(base)) return;
+    try self.printError(pattern.node.repeat.right.region, "invalid repeat count", .{});
+    return Error.InvalidRepeatCount;
+}
+
+fn literalCount(count: *const Pattern.RNode) ?f64 {
+    return switch (count.node) {
+        .repeat => |product| (literalCount(product.left) orelse return null) *
+            (literalCount(product.right) orelse return null),
+        .negation => |inner| -(literalCount(inner) orelse return null),
+        else => constPatternNumber(count),
+    };
+}
+
+fn neverNumber(pattern: *const Pattern.RNode) bool {
+    return switch (pattern.node) {
+        .array, .object, .string, .string_template, .true, .false, .null => true,
+        .range => |range| isStringLimit(range.lower) or isStringLimit(range.upper),
+        else => false,
+    };
+}
+
+fn isStringLimit(limit: ?*Pattern.RNode) bool {
+    const pattern = limit orelse return false;
+    return pattern.node == .string;
 }
 
 // Append multiplied count factors recursively, treating other expressions as one factor.

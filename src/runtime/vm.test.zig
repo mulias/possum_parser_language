@@ -4010,7 +4010,7 @@ test "repeat leaves the repeated value untouched" {
     const a = try Elem.DynElem.Array.create(&vm, 1);
     try a.append(&vm, Elem.numberFloat(1));
 
-    const repeated = (try Elem.repeat(a.dyn.elem(), Elem.numberFloat(3), &vm)).?;
+    const repeated = (try Elem.repeat(a.dyn.elem(), Elem.numberFloat(3), &vm)).value;
 
     try std.testing.expect(a.dyn.id != repeated.asDyn().id);
     try std.testing.expectEqual(@as(usize, 1), a.len());
@@ -4067,7 +4067,7 @@ test "array repeat allocates one accumulator with fast paths, one per merge with
         try a.append(&vm, Elem.numberFloat(1));
 
         const before = vm.uniqueIdCount;
-        _ = (try Elem.repeat(a.dyn.elem(), Elem.numberFloat(count), &vm)).?;
+        _ = (try Elem.repeat(a.dyn.elem(), Elem.numberFloat(count), &vm)).value;
         try std.testing.expectEqual(before + 1, vm.uniqueIdCount);
     }
     {
@@ -4081,7 +4081,7 @@ test "array repeat allocates one accumulator with fast paths, one per merge with
         try a.append(&vm, Elem.numberFloat(1));
 
         const before = vm.uniqueIdCount;
-        _ = (try Elem.repeat(a.dyn.elem(), Elem.numberFloat(count), &vm)).?;
+        _ = (try Elem.repeat(a.dyn.elem(), Elem.numberFloat(count), &vm)).value;
         try std.testing.expectEqual(before + count - 1, vm.uniqueIdCount);
     }
 }
@@ -4095,7 +4095,7 @@ test "string repeat allocates one buffer with fast paths, one per merge without"
 
         const ab = Elem.string(try vm.strings.insert("ab"));
         const before = vm.uniqueIdCount;
-        _ = (try Elem.repeat(ab, Elem.numberFloat(count), &vm)).?;
+        _ = (try Elem.repeat(ab, Elem.numberFloat(count), &vm)).value;
         try std.testing.expectEqual(before + 1, vm.uniqueIdCount);
     }
     {
@@ -4107,7 +4107,7 @@ test "string repeat allocates one buffer with fast paths, one per merge without"
 
         const ab = Elem.string(try vm.strings.insert("ab"));
         const before = vm.uniqueIdCount;
-        _ = (try Elem.repeat(ab, Elem.numberFloat(count), &vm)).?;
+        _ = (try Elem.repeat(ab, Elem.numberFloat(count), &vm)).value;
         try std.testing.expectEqual(before + count - 1, vm.uniqueIdCount);
     }
 }
@@ -4279,7 +4279,7 @@ test "string repeat allocates one rope accumulator" {
     const s = Elem.string(try vm.strings.insert("ab"));
 
     const before = vm.uniqueIdCount;
-    const repeated = (try Elem.repeat(s, Elem.numberFloat(500), &vm)).?;
+    const repeated = (try Elem.repeat(s, Elem.numberFloat(500), &vm)).value;
     try std.testing.expectEqual(before + 1, vm.uniqueIdCount);
     try std.testing.expectEqual(@as(usize, 1000), repeated.asDyn().asString().byteLen());
 }

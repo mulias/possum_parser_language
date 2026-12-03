@@ -926,6 +926,399 @@ literals leave between the cursors:
   [ParserFailure]
   [1]
 
+A count written as a negative or fractional number is a compile error when the
+chunk cannot be a number.
+
+  $ possum -p 'const($[7]) -> ([A] * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:22-24:
+  1 \xe2\x96\x8f const($[7]) -> ([A] * -1) (esc)
+    \xe2\x96\x8f                       ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($5) -> ([A] * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:20-22:
+  1 \xe2\x96\x8f const($5) -> ([A] * -1) (esc)
+    \xe2\x96\x8f                     ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($[]) -> ([_] * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:21-23:
+  1 \xe2\x96\x8f const($[]) -> ([_] * -1) (esc)
+    \xe2\x96\x8f                      ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($[1, 1]) -> ([_] * 1.5)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:25-28:
+  1 \xe2\x96\x8f const($[1, 1]) -> ([_] * 1.5) (esc)
+    \xe2\x96\x8f                          ^^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($[1, 1]) -> ([_] * (2 * -1))' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:25-33:
+  1 \xe2\x96\x8f const($[1, 1]) -> ([_] * (2 * -1)) (esc)
+    \xe2\x96\x8f                          ^^^^^^^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($[1, 2, 3]) -> ([_, _] * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:31-33:
+  1 \xe2\x96\x8f const($[1, 2, 3]) -> ([_, _] * -1) (esc)
+    \xe2\x96\x8f                                ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const({}) -> ({K: V} * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:23-25:
+  1 \xe2\x96\x8f const({}) -> ({K: V} * -1) (esc)
+    \xe2\x96\x8f                        ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const({}) -> ({_: _} * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:23-25:
+  1 \xe2\x96\x8f const({}) -> ({_: _} * -1) (esc)
+    \xe2\x96\x8f                        ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const({"a": 1}) -> {"a": 1, ...({K: V} * -1)}' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:41-43:
+  1 \xe2\x96\x8f const({"a": 1}) -> {"a": 1, ...({K: V} * -1)} (esc)
+    \xe2\x96\x8f                                          ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const({"a": 1, "b": 2}) -> {...({_: _} * -1), ...Rest} $ Rest' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:41-43:
+  1 \xe2\x96\x8f const({"a": 1, "b": 2}) -> {...({_: _} * -1), ...Rest} $ Rest (esc)
+    \xe2\x96\x8f                                          ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($"abab") -> ("ab" * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:26-28:
+  1 \xe2\x96\x8f const($"abab") -> ("ab" * -1) (esc)
+    \xe2\x96\x8f                           ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($"") -> ("ab" * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:22-24:
+  1 \xe2\x96\x8f const($"") -> ("ab" * -1) (esc)
+    \xe2\x96\x8f                       ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($true) -> (true * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:24-26:
+  1 \xe2\x96\x8f const($true) -> (true * -1) (esc)
+    \xe2\x96\x8f                         ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($null) -> (null * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:24-26:
+  1 \xe2\x96\x8f const($null) -> (null * -1) (esc)
+    \xe2\x96\x8f                         ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($"ab") -> (("a".."z") * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:30-32:
+  1 \xe2\x96\x8f const($"ab") -> (("a".."z") * -1) (esc)
+    \xe2\x96\x8f                               ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+Any other invalid count fails the match.
+
+  $ possum -p 'const($-1) -> N & const($[]) -> ([_] * N)' -i ''
+  
+  Parse Failure: value [] did not match pattern ([_] * N)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:32-41:
+  
+  1 \xe2\x96\x8f const($-1) -> N & const($[]) -> ([_] * N) (esc)
+    \xe2\x96\x8f                                 ^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[-1, {"z": 9}]) -> [N, ({_: V} * N + {"z": Z})] $ Z' -i ''
+  
+  Parse Failure: value [-1, {"z": 9}] did not match pattern [N, ({_: V} * N + {"z": Z})]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:26-54:
+  
+  1 \xe2\x96\x8f const($[-1, {"z": 9}]) -> [N, ({_: V} * N + {"z": Z})] $ Z (esc)
+    \xe2\x96\x8f                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"ab") -> A & const($"abab") -> (A * -1)' -i ''
+  
+  Parse Failure: value "abab" did not match pattern (A * -1)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:38-46:
+  
+  1 \xe2\x96\x8f const($"ab") -> A & const($"abab") -> (A * -1) (esc)
+    \xe2\x96\x8f                                       ^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"abab") -> (A * -1)' -i ''
+  
+  Parse Failure: value "abab" did not match pattern (A * -1)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:18-26:
+  
+  1 \xe2\x96\x8f const($"abab") -> (A * -1) (esc)
+    \xe2\x96\x8f                   ^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($[7]) -> ([A] * Id(-1))' -i ''
+  
+  Parse Failure: value [7] did not match pattern ([A] * Id(-1))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:27-41:
+  
+  1 \xe2\x96\x8f Id(X) = X ; const($[7]) -> ([A] * Id(-1)) (esc)
+    \xe2\x96\x8f                            ^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"a") -> N & const($[]) -> ([_] * N)' -i ''
+  
+  Parse Failure: value [] did not match pattern ([_] * N)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:33-42:
+  
+  1 \xe2\x96\x8f const($"a") -> N & const($[]) -> ([_] * N) (esc)
+    \xe2\x96\x8f                                  ^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"x") -> N & const(${"a": 1}) -> ({_: _} * N)' -i ''
+  
+  Parse Failure: value {"a": 1} did not match pattern ({_: _} * N)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:39-51:
+  
+  1 \xe2\x96\x8f const($"x") -> N & const(${"a": 1}) -> ({_: _} * N) (esc)
+    \xe2\x96\x8f                                        ^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($5) -> (N * Id("x"))' -i ''
+  
+  Parse Failure: value 5 did not match pattern (N * Id("x"))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:25-38:
+  
+  1 \xe2\x96\x8f Id(X) = X ; const($5) -> (N * Id("x")) (esc)
+    \xe2\x96\x8f                          ^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"x") -> N & const(${"a": 1}) -> {...({_: _} * N), ..._}' -i ''
+  
+  Parse Failure: value {"a": 1} did not match pattern {...({_: _} * N), ..._}
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:39-62:
+  
+  1 \xe2\x96\x8f const($"x") -> N & const(${"a": 1}) -> {...({_: _} * N), ..._} (esc)
+    \xe2\x96\x8f                                        ^^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+A number chunk accepts a negative count.
+
+  $ possum -p 'const($-10) -> (5 * -2)' -i ''
+  -10
+
+  $ possum -p 'const($-10) -> (5 * -3)' -i ''
+  
+  Parse Failure: value -10 did not match pattern (5 * -3)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:15-23:
+  
+  1 \xe2\x96\x8f const($-10) -> (5 * -3) (esc)
+    \xe2\x96\x8f                ^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[1, 1]) -> ([_] * (-2 * N)) $ N' -i ''
+  -1
+
+  $ possum -p 'const($[1, 1]) -> ([_] * (-1..N)) $ N' -i ''
+  2
+
+  $ possum -p 'const($2) -> N & const($[7, 7]) -> ([A] * N) $ A' -i ''
+  7
+
+  $ possum -p 'const($[7, 7]) -> ([A] * 3)' -i ''
+  
+  Parse Failure: value [7, 7] did not match pattern ([A] * 3)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:18-27:
+  
+  1 \xe2\x96\x8f const($[7, 7]) -> ([A] * 3) (esc)
+    \xe2\x96\x8f                   ^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
   $ possum -p 'Length(A) = A -> ([_] * L) $ L ; const(Length([1,2,3]))' -i ''
   3
 
