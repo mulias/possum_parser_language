@@ -512,13 +512,13 @@ pub const VM = struct {
             },
             .CallFunctionLocal => {
                 const slot = self.readByte();
-                const local = try self.getBoundLocal(slot);
+                const local = self.getBoundLocal(slot);
                 try self.pushDerived(.CallFunctionLocal, local);
                 try self.callFunction(self.peek(0), 0, false);
             },
             .CallTailFunctionLocal => {
                 const slot = self.readByte();
-                const local = try self.getBoundLocal(slot);
+                const local = self.getBoundLocal(slot);
                 try self.pushDerived(.CallTailFunctionLocal, local);
                 try self.callFunction(self.peek(0), 0, true);
             },
@@ -600,7 +600,7 @@ pub const VM = struct {
             },
             .GetLocal => {
                 const slot = self.readByte();
-                const local = try self.getBoundLocal(slot);
+                const local = self.getBoundLocal(slot);
                 try self.pushDerived(.GetLocal, local);
             },
             .SetLocal => {
@@ -625,7 +625,7 @@ pub const VM = struct {
             .GetLocalMove => {
                 // Transfer the last-read handle and null its slot to prevent double release.
                 const slot = self.readByte();
-                const local = try self.getBoundLocal(slot);
+                const local = self.getBoundLocal(slot);
                 self.setLocal(slot, self.singleton_underscore_var);
                 try self.pushTransferred(.GetLocalMove, local);
             },
@@ -1058,7 +1058,7 @@ pub const VM = struct {
                 const value = self.getScratch(reg);
                 const other = switch (@as(MatchCmpKind, @enumFromInt(kind))) {
                     .constant => self.getConstant(arg),
-                    .slot => try self.getBoundLocal(arg),
+                    .slot => self.getBoundLocal(arg),
                     .reg => self.getScratch(@intCast(arg)),
                 };
                 if (!value.isEql(other, self.*)) self.cur_frame.ip = fail_ip;
@@ -1391,7 +1391,7 @@ pub const VM = struct {
                 const fail_ip = self.readFailTarget();
                 const limit = switch (kind) {
                     .const_elem => self.getConstant(arg),
-                    .read => try self.getBoundLocal(arg),
+                    .read => self.getBoundLocal(arg),
                     else => @panic("Internal Error: unsupported MatchBound kind"),
                 };
                 const value = self.getScratch(reg);
@@ -2330,16 +2330,11 @@ pub const VM = struct {
         return self.stack.items[self.cur_frame.elemsOffset + slot + 1];
     }
 
-    pub fn getBoundLocal(self: *VM, slot: usize) !Elem {
+    // Binding analysis rejects every read of an unbound local at compile time.
+    pub fn getBoundLocal(self: *VM, slot: usize) Elem {
         const local = self.getLocal(slot);
-        switch (local.getType()) {
-            .ValueVar => {
-                const varName = local.asValueVar().sid;
-                const nameStr = self.strings.get(varName);
-                return self.runtimeError("Undefined variable '{s}'.", .{nameStr});
-            },
-            else => return local,
-        }
+        std.debug.assert(!local.isType(.ValueVar));
+        return local;
     }
 
     pub fn setLocal(self: *VM, slot: usize, elem: Elem) void {
@@ -2496,7 +2491,7 @@ pub const VM = struct {
     fn repeatRangeCountBound(self: *VM, kind: RangeLimitKind, arg: u16) !?f64 {
         const limit: Elem = switch (kind) {
             .none => return null,
-            .read => try self.getBoundLocal(arg),
+            .read => self.getBoundLocal(arg),
             .const_elem => self.getConstant(arg),
         };
         return numberFloatOf(limit, self.strings) orelse
@@ -2508,7 +2503,7 @@ pub const VM = struct {
     fn repeatRangeCodepoint(self: *VM, kind: RangeLimitKind, arg: u16) !?u21 {
         const limit: Elem = switch (kind) {
             .none => return null,
-            .read => try self.getBoundLocal(arg),
+            .read => self.getBoundLocal(arg),
             .const_elem => self.getConstant(arg),
         };
         if (try limit.stringBytes(self)) |bytes| {
