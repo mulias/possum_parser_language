@@ -792,7 +792,11 @@ const Analyzer = struct {
             .bind, .eq_slot, .eq_global => unreachable,
             .local => |occ| try self.classifyLocalConstraint(env, constraint, occ, region),
             .eval_eq => |eval| try self.walkPatternExpr(env, bindable, eval.expr, null_before),
-            .in_range => |*range| {
+            // A bare limit binds to the value before the other limit is evaluated.
+            .in_range => |*range| if (range.upper == .local and range.lower != .local) {
+                try self.classifyLimit(env, bindable, &range.upper, region, null_before);
+                try self.classifyLimit(env, bindable, &range.lower, region, null_before);
+            } else {
                 try self.classifyLimit(env, bindable, &range.lower, region, null_before);
                 try self.classifyLimit(env, bindable, &range.upper, region, null_before);
             },
@@ -813,45 +817,85 @@ const Analyzer = struct {
                 }
             },
             .solve_repeat => |*repeat| {
-                const before = env.*;
-                try self.classifyPart(env, bindable, &repeat.pattern, region, null_before);
-                const chunk_env = env.*;
-                for (repeat.count_factors.items) |*factor| {
-                    try self.classifyPart(env, bindable, factor, region, null_before);
-                }
+                repeat.empty_unbound = try self.classifyRepeat(env, bindable, &repeat.pattern, repeat.count_factors.items, region, null_before);
                 repeat.solvable_index = try self.repeatSolvableIndex(repeat.count_factors.items, region);
-                if (repeat.pattern == .sub) repeat.empty_unbound = try self.leaveChunkMaybe(env, &before, &chunk_env);
             },
             .claim_members => |*claim| {
-                const before = env.*;
-                try self.classifyPart(env, bindable, &claim.pattern, region, null_before);
-                const chunk_env = env.*;
-                for (claim.count_factors.items) |*factor| {
-                    try self.classifyPart(env, bindable, factor, region, null_before);
-                }
+                claim.empty_unbound = try self.classifyRepeat(env, bindable, &claim.pattern, claim.count_factors.items, region, null_before);
                 claim.solvable_index = try self.repeatSolvableIndex(claim.count_factors.items, region);
-                if (claim.pattern == .sub) claim.empty_unbound = try self.leaveChunkMaybe(env, &before, &chunk_env);
             },
-            .search_key => |search| {
-                try self.scheduleConstraints(
-                    env,
-                    bindable,
-                    self.ast.constraint_sets.items[search.key].constraints.items,
-                    null_before,
-                );
-                try self.scheduleConstraints(
-                    env,
-                    bindable,
-                    self.ast.constraint_sets.items[search.value].constraints.items,
-                    null_before,
-                );
+            .search_key => |*search| {
+                const key = self.ast.constraint_sets.items[search.key].constraints.items;
+                const value = self.ast.constraint_sets.items[search.value].constraints.items;
+                search.value_first = self.keyReadsValueBind(env, key, value);
+                if (search.value_first) {
+                    try self.scheduleConstraints(env, bindable, value, null_before);
+                    try self.scheduleConstraints(env, bindable, key, null_before);
+                } else {
+                    try self.scheduleConstraints(env, bindable, key, null_before);
+                    try self.scheduleConstraints(env, bindable, value, null_before);
+                }
             },
         }
     }
 
+    // A computed key that reads a local only its value binds is tested after the
+    // value binds it.
+    fn keyReadsValueBind(self: *Analyzer, env: *const Env, key: []const Ast.Constraint, value: []const Ast.Constraint) bool {
+        var reads = SlotSet.initEmpty();
+        for (key) |constraint| self.collectEvalReads(constraint, &reads);
+        var binds = SlotSet.initEmpty();
+        self.collectBindable(value, &binds);
+        reads.setIntersection(binds);
+        var iter = reads.iterator(.{});
+        while (iter.next()) |slot| {
+            if (env.slots[slot].state == .unbound) return true;
+        }
+        return false;
+    }
+
+    // Classify a repeat's pattern and count factors in the order they run. The
+    // count of an array or object chunk is solved before the chunks are matched,
+    // so a bare count factor binds and the chunks compare. Return the locals an
+    // empty repeat leaves unbound.
+    fn classifyRepeat(
+        self: *Analyzer,
+        env: *Env,
+        bindable: *const SlotSet,
+        pattern: *Ast.Part,
+        count_factors: []Ast.Part,
+        region: Region,
+        null_before: *ArrayList(u8),
+    ) Allocator.Error![]const u8 {
+        const count_first = self.containerChunk(pattern.*);
+        if (count_first) {
+            for (count_factors) |*factor| try self.classifyPart(env, bindable, factor, region, null_before);
+        }
+        const before = env.*;
+        try self.classifyPart(env, bindable, pattern, region, null_before);
+        const chunk_env = env.*;
+        if (!count_first) {
+            for (count_factors) |*factor| try self.classifyPart(env, bindable, factor, region, null_before);
+        }
+        if (pattern.* != .sub) return &.{};
+        return self.leaveChunkMaybe(env, &before, &chunk_env);
+    }
+
+    fn containerChunk(self: *Analyzer, pattern: Ast.Part) bool {
+        const set_id = switch (pattern) {
+            .sub => |set_id| set_id,
+            else => return false,
+        };
+        for (self.ast.constraint_sets.items[set_id].constraints.items) |constraint| switch (constraint.kind) {
+            .is_type => |c| if (c.place == 0) return c.ty == .array or c.ty == .object,
+            else => {},
+        };
+        return false;
+    }
+
     // A repeat that matches no chunk leaves its chunk's binds undone: mark each
     // local the chunk bound maybe-bound, and return those that were unbound
-    // before the repeat. The count factors saw them bound.
+    // before the chunk.
     fn leaveChunkMaybe(self: *Analyzer, env: *Env, before: *const Env, chunk_env: *const Env) Allocator.Error![]const u8 {
         var fresh = ArrayList(u8).empty;
         for (&env.slots, before.slots, chunk_env.slots, 0..) |*slot, prior, chunk, i| {

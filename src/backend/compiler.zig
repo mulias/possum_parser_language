@@ -2240,8 +2240,15 @@ const PatternScope = struct {
                     // A rejected candidate retries from the advanced cursor; accepted keys
                     // join the claim array.
                     const loop = try self.emitClaimScan(src_reg, group.reg, key_reg, value_reg, try self.newReg(), step_region);
-                    // Match keys before values so values may read key bindings. Rejected
-                    // candidates' bindings are overwritten before reuse.
+                    // Match keys before values so values may read key bindings, unless
+                    // the key reads the value's. Rejected candidates' bindings are
+                    // overwritten before reuse.
+                    if (c.value_first) {
+                        try self.writeSubPattern(c.value, value_reg, .{ .retry = loop }, .bind, step_region);
+                        try self.writeSubPattern(c.key, key_reg, .{ .retry = loop }, .bind, step_region);
+                        try self.emitClaimAdd(group.reg, key_reg, step_region);
+                        continue;
+                    }
                     switch (lowering.search) {
                         .scan_bind => |slot| _ = try self.push(.{ .match_bind = .{ .slot = slot, .src = key_reg } }, step_region),
                         .scan_match => try self.writeSubPattern(c.key, key_reg, .{ .retry = loop }, .bind, step_region),
@@ -3532,8 +3539,14 @@ const PatternScope = struct {
             }
         }
         _ = try self.push(.{ .match_type = .{ .reg = reg, .class = .range_value } }, region);
-        try self.emitRangeBound(lower, reg, .lower, region);
-        try self.emitRangeBound(upper, reg, .upper, region);
+        // A bound limit binds to the value before the other limit is evaluated.
+        if (upper == .bind) {
+            try self.emitRangeBound(upper, reg, .upper, region);
+            try self.emitRangeBound(lower, reg, .lower, region);
+        } else {
+            try self.emitRangeBound(lower, reg, .lower, region);
+            try self.emitRangeBound(upper, reg, .upper, region);
+        }
     }
 
     // Return a compile-time range bound, or null for open, runtime, or invalid bounds.

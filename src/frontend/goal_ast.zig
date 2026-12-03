@@ -350,7 +350,7 @@ pub const Constraint = struct {
             solvable_index: ?u32,
             empty_unbound: []const u8 = &.{},
         },
-        search_key: struct { place: PlaceId, key: SetId, value: SetId },
+        search_key: struct { place: PlaceId, key: SetId, value: SetId, value_first: bool = false },
         claim_members: ClaimMembers,
     };
 

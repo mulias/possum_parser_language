@@ -520,3 +520,61 @@ preceded by `null_before`, and a variable nothing else binds gets
         A~0
         B~3
       ]))
+
+A computed key that reads the variable its value binds is tested after the
+value, against each candidate member. A bare range limit binds before the
+other limit is evaluated, and a count binds before an array chunk compares.
+
+  $ possum -p 'Id(X) = X ; Dec(X) = X - 1 ; input -> [{Id(V): V}, (Dec(A)..A), ([B] * B)] $ [V, A, B]' -i ''
+  Id(X) =
+    X~0
+  
+  Dec(X) =
+    (merge X~0 -1)
+  
+  main =
+    (seq result=1
+      (match
+        scrutinee: (call input)
+        %0 = scrutinee
+        %1 = elem %0 0
+        %2 = elem %0 1
+        %3 = elem %0 2
+        (arm
+          (is_type %0 array)
+            lowering: step
+          (len_eq %0 3)
+            lowering: step
+          (is_type %1 object)
+            lowering: step
+          (keys_exact %1 1)
+            lowering: step
+          (search_key %1 value_first
+            key: (set
+              %0 = scrutinee
+              (eval_eq %0 (call Id [V~0]))
+                lowering: step)
+            value: (set
+              %0 = scrutinee
+              (bind %0 V~0)
+                lowering: step))
+            lowering: search scan_match
+          (in_range %2 (call Dec [A~1]) (bind A~1))
+            lowering: step
+          (solve_repeat %3 solvable=0
+            pattern: (set
+              %0 = scrutinee
+              %1 = elem %0 0
+              (is_type %0 array)
+                lowering: step
+              (len_eq %0 1)
+                lowering: step
+              (eq_slot %1 B~2)
+                lowering: step)
+            count: (bind B~2))
+            lowering: repeat array len=1 loop count=single))
+      (array [
+        V~0
+        A~1
+        B~2
+      ]))

@@ -3065,7 +3065,7 @@ fn printConstraint(
             try writer.writeAll(")");
         },
         .search_key => |c| {
-            try writer.print("(search_key %{d}\n", .{c.place});
+            try writer.print("(search_key %{d}{s}\n", .{ c.place, if (c.value_first) " value_first" else "" });
             try printIndent(writer, indent + 1);
             try writer.writeAll("key: ");
             try self.printSet(writer, c.key, indent + 1);

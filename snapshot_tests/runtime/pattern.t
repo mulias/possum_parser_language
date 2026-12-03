@@ -1611,6 +1611,110 @@ A part that reads the variable gets `null` when no repeat bound it.
   [ParserFailure]
   [1]
 
+A constraint binds a variable before another of its own parts reads it: a
+bare range limit binds to the value, a search value binds before its key is
+tested, and a count binds before the chunks compare.
+
+  $ possum -p 'Dec(X) = X - 1 ; const($5) -> (Dec(A)..A) $ A' -i ''
+  5
+
+  $ possum -p 'Inc(X) = X + 1 ; const($5) -> (Inc(A)..A) $ A' -i ''
+  
+  Parse Failure: value 5 did not match pattern (Inc(A)..A)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:30-41:
+  
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($5) -> (Inc(A)..A) $ A (esc)
+    \xe2\x96\x8f                               ^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($5) -> (A..Inc(A)) $ A' -i ''
+  5
+
+  $ possum -p 'Dec(X) = X - 1 ; const($5) -> (A..Dec(A))' -i ''
+  
+  Parse Failure: value 5 did not match pattern (A..Dec(A))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:30-41:
+  
+  1 \xe2\x96\x8f Dec(X) = X - 1 ; const($5) -> (A..Dec(A)) (esc)
+    \xe2\x96\x8f                               ^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const({"a": "a"}) -> {Id(V): V} $ V' -i ''
+  "a"
+
+  $ possum -p 'Id(X) = X ; const({"a": "b"}) -> {Id(V): V} $ V' -i ''
+  
+  Parse Failure: value {"a": "b"} did not match pattern {Id(V): V}
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:33-43:
+  
+  1 \xe2\x96\x8f Id(X) = X ; const({"a": "b"}) -> {Id(V): V} $ V (esc)
+    \xe2\x96\x8f                                  ^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const({"a": "b", "c": "c"}) -> {Id(V): V, ..._} $ V' -i ''
+  "c"
+
+  $ possum -p 'const($[2, 2]) -> ([A] * A) $ A' -i ''
+  2
+
+  $ possum -p 'const($[3, 3]) -> ([A] * A)' -i ''
+  
+  Parse Failure: value [3, 3] did not match pattern ([A] * A)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:18-27:
+  
+  1 \xe2\x96\x8f const($[3, 3]) -> ([A] * A) (esc)
+    \xe2\x96\x8f                   ^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[]) -> ([A] * A) $ A' -i ''
+  0
+
+  $ possum -p 'const($[1, 1]) -> ([A] * (2 * A)) $ A' -i ''
+  1
+
+  $ possum -p 'const({"a": 1}) -> ({_: V} * V) $ V' -i ''
+  1
+
   $ possum -p 'Length(A) = A -> ([_] * L) $ L ; const(Length([1,2,3]))' -i ''
   3
 

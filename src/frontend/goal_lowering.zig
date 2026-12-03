@@ -70,7 +70,7 @@ fn constraintLowering(self: GoalLowering, allocator: Allocator, ast: *const Ast,
         .in_range => |c| if (rangeLimitsSupported(c.lower, c.upper)) .step else .unsupported,
         .negated => |c| if (c.part != .local) .step else .unsupported,
         .match_template => |c| if (try self.templateLowering(allocator, ast, c.segments.items)) |template| .{ .template = template } else .unsupported,
-        .search_key => |c| if (searchKeySupported(ast, c.key)) .{ .search = searchKeyMode(ast, c.key) } else .unsupported,
+        .search_key => |c| if (searchKeySupported(ast, c.key)) .{ .search = searchKeyMode(ast, c.key, c.value_first) } else .unsupported,
         .solve_merge => |c| if (try self.mergeLowering(allocator, ast, c.ty, c.parts.items, c.solvable_index)) |merge| .{ .merge = merge } else .unsupported,
         .solve_repeat => |c| if (self.repeatLowering(ast, c.pattern, c.count_factors.items, c.solvable_index)) |shape| .{ .repeat = shape } else .unsupported,
         .claim_members => |c| if (self.claimMembersLowering(ast, c)) |shape| .{ .claim = shape } else .unsupported,
@@ -383,7 +383,9 @@ fn searchKeySupported(ast: *const Ast, set_id: Ast.SetId) bool {
 }
 
 // Probe a known key; otherwise scan, binding, matching, or ignoring the candidate key.
-fn searchKeyMode(ast: *const Ast, set_id: Ast.SetId) Ast.SearchKey {
+// A key that reads its value's bind is matched against each candidate.
+fn searchKeyMode(ast: *const Ast, set_id: Ast.SetId, value_first: bool) Ast.SearchKey {
+    if (value_first) return .scan_match;
     if (ast.soleRootConstraint(set_id)) |constraint| switch (constraint.kind) {
         .eq_slot => |c| return .{ .probe = .{ .slot = c.slot } },
         .eq_global => |c| return .{ .probe = .{ .global = c.name } },
