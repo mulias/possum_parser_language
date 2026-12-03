@@ -2644,7 +2644,8 @@ pub const VM = struct {
                 if (!value.isType(.Const)) return null;
                 const value_const = value.asConst();
                 if (value_const != .True and value_const != .False) return null;
-                return if (pattern_value.isEql(value, self.*)) 1 else null;
+                if (pattern_value.isEql(value, self.*)) return 1;
+                return if (value_const == .False) 0 else null;
             }
         }
         return null;

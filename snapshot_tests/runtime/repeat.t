@@ -62,3 +62,11 @@
 
   $ possum -p '"a" * (0..1 + 1)' -i 'aaaaa'
   "aa"
+
+A parser repeated zero times returns `null`, unlike a value.
+
+  $ possum -p 'digit * 0' -i '5'
+  null
+
+  $ possum -p 'tuple(digit, $0)' -i ''
+  null

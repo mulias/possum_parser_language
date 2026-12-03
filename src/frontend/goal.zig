@@ -1287,7 +1287,7 @@ fn foldedPatternRepeat(
         },
         .null, .true, .false => {
             if (count < 0 or count != @floor(count)) return null;
-            if (count == 0) return try Pattern.create(self.alloc(), .null, region);
+            if (count == 0 and left.node != .null) return try Pattern.create(self.alloc(), .false, region);
             return left;
         },
         .range => |r| {
@@ -2336,8 +2336,8 @@ fn foldedRepeat(pattern: Ast.GoalNode, count: Ast.GoalNode) error{InvalidCharact
             .number_float = try numberValue(pattern) * count_float,
         },
         .null, .true, .false => if (count_float >= 0 and count_float == @floor(count_float))
-            // Zero repetitions merge nothing: the result is null.
-            (if (count_float == 0) .null else pattern)
+            // Zero repetitions give the empty value of the type.
+            (if (count_float == 0 and pattern != .null) .false else pattern)
         else
             null,
         else => null,

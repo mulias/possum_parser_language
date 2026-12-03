@@ -822,6 +822,8 @@ pub const Elem = packed union {
             return null;
         }
 
+        if (repeat_count == 0) return try emptyOfType(elem, vm);
+
         // Keep elem shared so in-place merges cannot consume the repeated value.
         elem.retain();
         defer elem.release();
@@ -842,6 +844,14 @@ pub const Elem = packed union {
         }
 
         return result;
+    }
+
+    fn emptyOfType(elem: Elem, vm: *VM) !Elem {
+        if (elem.isStringy()) return vm.singleton_empty_string;
+        if (elem.isDynType(.Array)) return (try Elem.DynElem.Array.create(vm, 0)).dyn.elem();
+        if (elem.isDynType(.Object)) return (try Elem.DynElem.Object.create(vm, 0)).dyn.elem();
+        if (elem.isConst(.True) or elem.isConst(.False)) return Elem.boolean(false);
+        return Elem.nullConst;
     }
 
     pub fn negateNumber(elem: Elem) !Elem {

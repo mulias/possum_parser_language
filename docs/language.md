@@ -108,6 +108,8 @@ In a value context all of the infix operators have similar behaviors, but do not
 | `V1 & V2`      | Same as `>`
 | `V1 ? V2 : V3` | Compute `V1`, if successful then compute `V2`. If `V1` fails then try `V3` instead |
 
+Repeating a value zero times gives the empty value of its type: `""`, `[]`, `{}`, `false`, or `0`. `null * 0` is `null`. A repeated parser differs: it returns `null` when it matches zero times.
+
 Despite not interacting with the parsing state, values still have a concept of failure which is used in control flow. Values can fail by either calling the `@Fail` builtin function, or by failing to destructure against a pattern.
 
 ### Destructure
@@ -199,7 +201,7 @@ A repeat in a destructure, `p -> (P * C)`, matches a value that equals `P` merge
 | `p -> (("a".."z") * N)` | Match a string of codepoints in the range, bind `N` to the codepoint count |
 | `p -> (5 * N)`          | Match a number, bind `N` to the parsed value divided by 5. |
 
-Identity edge cases: `"" * C` and `0 * C` match only their own identity value, with canonical count 1. A count of 0 matches only the type's empty value (`""`, `[]`, `{}`); a bare variable pattern binds that empty value, while binds inside a structural pattern stay unbound since no iteration runs. A non-number count is a runtime error; a negative or fractional count fails the match for any non-number value.
+Identity edge cases: `"" * C` and `0 * C` match only their own identity value, with canonical count 1. A count of 0 matches only the type's empty value (`""`, `[]`, `{}`, `false`); a bare variable pattern binds that empty value, while binds inside a structural pattern stay unbound since no iteration runs. A non-number count is a runtime error; a negative or fractional count fails the match for any non-number value.
 
 ## Parser Programs
 

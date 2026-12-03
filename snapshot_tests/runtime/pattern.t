@@ -854,6 +854,78 @@ literals leave between the cursors:
   $ possum -p 'const($false) -> (false * N)' -i ''
   false
 
+  $ possum -p 'const($false) -> (true * N) $ N' -i ''
+  0
+
+  $ possum -p 'const($true) -> (true * N) $ N' -i ''
+  1
+
+  $ possum -p 'const($false) -> (false * N) $ N' -i ''
+  1
+
+  $ possum -p 'const($true) -> (false * N) $ N' -i ''
+  
+  Parse Failure: value true did not match pattern (false * N)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:16-27:
+  
+  1 \xe2\x96\x8f const($true) -> (false * N) $ N (esc)
+    \xe2\x96\x8f                 ^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($false) -> (true * 0)' -i ''
+  false
+
+  $ possum -p 'const($null) -> (true * 0)' -i ''
+  
+  Parse Failure: value null did not match pattern (true * 0)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:16-26:
+  
+  1 \xe2\x96\x8f const($null) -> (true * 0) (esc)
+    \xe2\x96\x8f                 ^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[]) -> ([1] * 0)' -i ''
+  []
+
+  $ possum -p 'const($null) -> ([1] * 0)' -i ''
+  
+  Parse Failure: value null did not match pattern ([1] * 0)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:16-25:
+  
+  1 \xe2\x96\x8f const($null) -> ([1] * 0) (esc)
+    \xe2\x96\x8f                 ^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
   $ possum -p 'Length(A) = A -> ([_] * L) $ L ; const(Length([1,2,3]))' -i ''
   3
 
