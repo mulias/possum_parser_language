@@ -12,8 +12,8 @@ from a consumed unique rhs would flip that split.
   merges:            2 in place, 0 copied
   inserts:           9 in place, 0 copied
   husks:             3 parked, 1 reused
-  strings interned:  9
-  strings size:      26 chars
+  strings interned:  8
+  strings size:      24 chars
   bytes in use:      400
 
 Same build with the small result kept live, to pin the unique/shared split
@@ -32,6 +32,6 @@ of the survivors.
   merges:            2 in place, 0 copied
   inserts:           9 in place, 0 copied
   husks:             2 parked, 1 reused
-  strings interned:  8
-  strings size:      23 chars
+  strings interned:  7
+  strings size:      21 chars
   bytes in use:      1216

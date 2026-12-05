@@ -11,8 +11,8 @@ visible as ~500 extra dyns created.
   merges:            498 in place, 0 copied
   inserts:           0 in place, 0 copied
   husks:             1 parked, 0 reused
-  strings interned:  9
-  strings size:      27 chars
+  strings interned:  10
+  strings size:      32 chars
   bytes in use:      0
 
   $ PRINT_MEMORY_REPORT=true DISABLE_RC_FAST_PATHS=true possum -p '"" $ "ab" * 500 $ "ok"' -i ''
@@ -24,8 +24,8 @@ visible as ~500 extra dyns created.
   merges:            0 in place, 498 copied
   inserts:           0 in place, 0 copied
   husks:             0 parked, 0 reused
-  strings interned:  9
-  strings size:      27 chars
+  strings interned:  10
+  strings size:      32 chars
   bytes in use:      0
 
 Array repeat with the result kept live: the result array survives to the
@@ -40,6 +40,6 @@ report as the only unique live dyn.
   merges:            3 in place, 1 copied
   inserts:           0 in place, 0 copied
   husks:             0 parked, 0 reused
-  strings interned:  7
-  strings size:      21 chars
+  strings interned:  8
+  strings size:      24 chars
   bytes in use:      400

@@ -186,3 +186,74 @@ compile-time error that the operand can't be negated, for all four cases.
   
   [MergeTypeConflict]
   [1]
+
+
+Solving the left operand of a number repeat fails for a negative or
+fractional count. Expected: 3 and 6.
+
+  $ possum -p 'const($-6) -> (A * -2) $ A' -i ''
+  
+  Parse Failure: value -6 did not match pattern (A * -2)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:14-22:
+  
+  1 \xe2\x96\x8f const($-6) -> (A * -2) $ A (esc)
+    \xe2\x96\x8f               ^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($0.5) -> N & const($3) -> (A * N) $ A' -i ''
+  
+  Parse Failure: value 3 did not match pattern (A * N)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:32-39:
+  
+  1 \xe2\x96\x8f const($0.5) -> N & const($3) -> (A * N) $ A (esc)
+    \xe2\x96\x8f                                 ^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+
+A merge, template, count, or range limit that could bind a variable an empty
+repeat left unbound runs after the repeat and reads `null`. Expected: `A` = 5.
+
+  $ possum -p 'const($[[], 5]) -> [([A] * N), (N + A)] $ A' -i ''
+  
+  Parse Failure: value [[], 5] did not match pattern [([A] * N), (N + A)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:19-39:
+  
+  1 \xe2\x96\x8f const($[[], 5]) -> [([A] * N), (N + A)] $ A (esc)
+    \xe2\x96\x8f                    ^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+Two repeats that share a key variable have no lowering. Expected: `"a"`.
+
+  $ possum -p 'const($[{}, {"a": 7}]) -> [({K: _} * N), ({K: _} * M)] $ K' -i ''
+  [UnsupportedPattern]
+  [1]

@@ -13,8 +13,8 @@ string templates, and container construction.
   merges:            2 in place, 0 copied
   inserts:           4 in place, 0 copied
   husks:             6 parked, 1 reused
-  strings interned:  107
-  strings size:      739 chars
+  strings interned:  98
+  strings size:      712 chars
   bytes in use:      8568
 
 A dyn string passed to a native builtin and kept live: the native
@@ -30,6 +30,6 @@ instead of carrying the popped copy's count forever.
   merges:            0 in place, 0 copied
   inserts:           2 in place, 0 copied
   husks:             0 parked, 0 reused
-  strings interned:  11
-  strings size:      41 chars
+  strings interned:  9
+  strings size:      37 chars
   bytes in use:      657

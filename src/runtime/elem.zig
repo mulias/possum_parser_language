@@ -59,8 +59,7 @@ pub const Elem = packed union {
 
     pub const ValueVar = packed struct {
         sid: StringTable.Id,
-        placeholder: bool,
-        _unused: u15 = 0,
+        _unused: u16 = 0,
     };
 
     pub const InputSubstringElem = packed struct {
@@ -182,9 +181,9 @@ pub const Elem = packed union {
         }
     };
 
-    pub fn valueVar(sid: StringTable.Id, placeholder: bool) Elem {
+    pub fn valueVar(sid: StringTable.Id) Elem {
         return Elem{ .tagged = .{
-            .payload = .{ .value_var = .{ .sid = sid, .placeholder = placeholder } },
+            .payload = .{ .value_var = .{ .sid = sid } },
             .type = .ValueVar,
         } };
     }
@@ -781,13 +780,19 @@ pub const Elem = packed union {
         return s.dyn.elem();
     }
 
-    pub fn repeat(elem: Elem, count: Elem, vm: *VM) !?Elem {
-        if (elem.isConst(.Failure)) return Elem.failureConst;
-        if (count.isConst(.Failure)) return Elem.failureConst;
+    pub const Repeated = union(enum) {
+        value: Elem,
+        invalid_count,
+        type_mismatch,
+    };
+
+    pub fn repeat(elem: Elem, count: Elem, vm: *VM) !Repeated {
+        if (elem.isConst(.Failure)) return .{ .value = Elem.failureConst };
+        if (count.isConst(.Failure)) return .{ .value = Elem.failureConst };
 
         if (elem.isNumber() and count.isNumber()) {
             // Preserve number strings if multiplying by identity
-            if (count.isEql(numberFloat(1), vm.*)) return elem;
+            if (count.isEql(numberFloat(1), vm.*)) return .{ .value = elem };
 
             const floatElem = if (elem.isFloat())
                 elem
@@ -799,28 +804,11 @@ pub const Elem = packed union {
             else
                 count.asNumberString().toNumberFloat(vm.strings);
 
-            return numberFloat(floatElem.asFloat() * floatCount.asFloat());
+            return .{ .value = numberFloat(floatElem.asFloat() * floatCount.asFloat()) };
         }
 
-        var repeat_count: i64 = 0;
-        if (count.isFloat()) {
-            const f = count.asFloat();
-            if (@trunc(f) == f and f >= 0 and f <= @as(f64, @floatFromInt(std.math.maxInt(i64)))) {
-                repeat_count = @as(i64, @intFromFloat(f));
-            } else {
-                return null;
-            }
-        } else if (count.isType(.NumberString)) {
-            const floatCount = count.asNumberString().toNumberFloat(vm.strings);
-            const f = floatCount.asFloat();
-            if (@trunc(f) == f and f >= 0 and f <= @as(f64, @floatFromInt(std.math.maxInt(i64)))) {
-                repeat_count = @as(i64, @intFromFloat(f));
-            } else {
-                return null;
-            }
-        } else {
-            return null;
-        }
+        const repeat_count = count.repeatCount(vm.strings) orelse return .invalid_count;
+        if (repeat_count == 0) return .{ .value = try emptyOfType(elem, vm) };
 
         // Keep elem shared so in-place merges cannot consume the repeated value.
         elem.retain();
@@ -837,11 +825,32 @@ pub const Elem = packed union {
                 if (merged.isType(.Dyn)) try vm.pushTempDyn(merged.asDyn());
                 result = merged;
             } else {
-                return null;
+                return .type_mismatch;
             }
         }
 
-        return result;
+        return .{ .value = result };
+    }
+
+    // A repeat count as a non-negative integer, or null when the count is
+    // not a number, is negative or fractional, or is too large.
+    pub fn repeatCount(count: Elem, strings: StringTable) ?i64 {
+        const f = if (count.isFloat())
+            count.asFloat()
+        else if (count.isType(.NumberString))
+            count.asNumberString().toNumberFloat(strings).asFloat()
+        else
+            return null;
+        if (@trunc(f) != f or f < 0 or f > @as(f64, @floatFromInt(std.math.maxInt(i64)))) return null;
+        return @intFromFloat(f);
+    }
+
+    fn emptyOfType(elem: Elem, vm: *VM) !Elem {
+        if (elem.isStringy()) return vm.singleton_empty_string;
+        if (elem.isDynType(.Array)) return (try Elem.DynElem.Array.create(vm, 0)).dyn.elem();
+        if (elem.isDynType(.Object)) return (try Elem.DynElem.Object.create(vm, 0)).dyn.elem();
+        if (elem.isConst(.True) or elem.isConst(.False)) return Elem.boolean(false);
+        return Elem.nullConst;
     }
 
     pub fn negateNumber(elem: Elem) !Elem {

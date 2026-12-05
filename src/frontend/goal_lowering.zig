@@ -56,24 +56,6 @@ pub fn hasUnsupported(constraints: []const Ast.Constraint) bool {
     return false;
 }
 
-/// Detect typed merges left without a solvable part by a stalled binding schedule.
-/// A nested structural part may still be solvable and is excluded from this check.
-pub fn hasUnresolvableCycle(constraints: []const Ast.Constraint) bool {
-    for (constraints) |constraint| switch (constraint.kind) {
-        .solve_merge => |c| {
-            if (c.ty == null or c.solvable_index != null) continue;
-            var has_solvable_part = false;
-            for (c.parts.items) |part| switch (part) {
-                .bind, .placeholder, .sub => has_solvable_part = true,
-                else => {},
-            };
-            if (!has_solvable_part) return true;
-        },
-        else => {},
-    };
-    return false;
-}
-
 fn lowerConstraints(self: GoalLowering, allocator: Allocator, ast: *const Ast, constraints: []Ast.Constraint) error{OutOfMemory}!void {
     for (constraints) |*constraint| constraint.lowering = try self.constraintLowering(allocator, ast, constraint.*);
 }
@@ -88,7 +70,7 @@ fn constraintLowering(self: GoalLowering, allocator: Allocator, ast: *const Ast,
         .in_range => |c| if (rangeLimitsSupported(c.lower, c.upper)) .step else .unsupported,
         .negated => |c| if (c.part != .local) .step else .unsupported,
         .match_template => |c| if (try self.templateLowering(allocator, ast, c.segments.items)) |template| .{ .template = template } else .unsupported,
-        .search_key => |c| if (searchKeySupported(ast, c.key)) .{ .search = searchKeyMode(ast, c.key) } else .unsupported,
+        .search_key => |c| if (searchKeySupported(ast, c.key)) .{ .search = searchKeyMode(ast, c.key, c.value_first) } else .unsupported,
         .solve_merge => |c| if (try self.mergeLowering(allocator, ast, c.ty, c.parts.items, c.solvable_index)) |merge| .{ .merge = merge } else .unsupported,
         .solve_repeat => |c| if (self.repeatLowering(ast, c.pattern, c.count_factors.items, c.solvable_index)) |shape| .{ .repeat = shape } else .unsupported,
         .claim_members => |c| if (self.claimMembersLowering(ast, c)) |shape| .{ .claim = shape } else .unsupported,
@@ -102,8 +84,8 @@ fn constraintLowering(self: GoalLowering, allocator: Allocator, ast: *const Ast,
 fn mergeLowering(self: GoalLowering, allocator: Allocator, ast: *const Ast, ty: ?Ast.ValueType, parts: []const Ast.Part, solvable_index: ?u32) error{OutOfMemory}!?Ast.MergeLowering {
     const merge_ty = ty orelse return if (self.mergeEvalSupported(ast, ty, parts, solvable_index)) .eval else null;
     return switch (merge_ty) {
-        .number => if (classifyNumMergeStep(ast, ty, parts)) |step| .{ .number = step } else null,
-        .boolean => if (classifyBoolMergeStep(ast, ty, parts)) |step| .{ .boolean = step } else null,
+        .number => if (try classifyNumMergeStep(allocator, ast, ty, parts)) |step| .{ .number = step } else self.knownMergeLowering(ast, parts, solvable_index),
+        .boolean => if (classifyBoolMergeStep(ast, ty, parts)) |step| .{ .boolean = step } else self.knownMergeLowering(ast, parts, solvable_index),
         .array => if (try self.arrayMergeLowering(allocator, ast, ty, parts, solvable_index)) |roles| .{ .array_span = roles } else null,
         .object => if (try self.objectMergeLowering(allocator, ast, ty, parts, solvable_index)) |roles| .{ .object_claim = roles } else null,
         .string => if (self.mergeEvalSupported(ast, ty, parts, solvable_index))
@@ -264,6 +246,7 @@ fn repeatObjectSearchLen(ast: *const Ast, set_id: Ast.SetId) ?u8 {
             if (key_set.constraints.items.len > 0) {
                 if (key_set.constraints.items.len != 1) return null;
                 if (key_set.constraints.items[0].kind != .bind) return null;
+                if (key_set.constraints.items[0].kind.bind.maybe_bound) return null;
             }
         },
         .bind, .eq_const, .eq_slot, .eq_global => {},
@@ -387,15 +370,22 @@ fn repeatCountBareUnbound(factors: []const Ast.Part) bool {
 }
 
 // Whether a search key is a supported leaf or computed sub-pattern. Literal
-// keys use has_key constraints instead.
+// keys use has_key constraints instead. A key an empty repeat may have left
+// unbound would need a probe or a scan chosen at run time.
 fn searchKeySupported(ast: *const Ast, set_id: Ast.SetId) bool {
     const set = &ast.constraint_sets.items[set_id];
     if (set.places.items.len != 1 or set.constraints.items.len != 1) return true;
-    return set.constraints.items[0].kind != .eq_const;
+    return switch (set.constraints.items[0].kind) {
+        .eq_const => false,
+        .bind => |c| !c.maybe_bound,
+        else => true,
+    };
 }
 
 // Probe a known key; otherwise scan, binding, matching, or ignoring the candidate key.
-fn searchKeyMode(ast: *const Ast, set_id: Ast.SetId) Ast.SearchKey {
+// A key that reads its value's bind is matched against each candidate.
+fn searchKeyMode(ast: *const Ast, set_id: Ast.SetId, value_first: bool) Ast.SearchKey {
+    if (value_first) return .scan_match;
     if (ast.soleRootConstraint(set_id)) |constraint| switch (constraint.kind) {
         .eq_slot => |c| return .{ .probe = .{ .slot = c.slot } },
         .eq_global => |c| return .{ .probe = .{ .global = c.name } },
@@ -407,16 +397,21 @@ fn searchKeyMode(ast: *const Ast, set_id: Ast.SetId) Ast.SearchKey {
     return if (set.constraints.items.len > 0) .scan_match else .scan_any;
 }
 
-// Choose numeric residual steps with one leftover and evaluable numeric parts.
-// Negated runtime parts and multiple unknowns are unsupported.
+// Choose numeric residual steps with one leftover. Other parts are folded
+// constants or signed terms evaluated at match time, in source order. Multiple
+// unknowns are unsupported.
 fn classifyNumMergeStep(
+    allocator: Allocator,
     ast: *const Ast,
     ty: ?Ast.ValueType,
     parts: []const Ast.Part,
-) ?Ast.NumMergeStep {
+) error{OutOfMemory}!?Ast.NumMergeStep {
     if ((ty orelse return null) != .number) return null;
     var found: ?Ast.NumMergeStep = null;
-    var has_runtime = false;
+    var terms = ArrayList(Ast.NumMergeStep.Term).empty;
+    // A read leftover displaced by an unknown becomes a term at its source position.
+    var read_leftover: ?Ast.NumMergeStep.Term = null;
+    var read_term_index: usize = 0;
     for (parts, 0..) |part, i| {
         // A structural leftover receives the residual in a child window and must
         // be the only unbound part.
@@ -424,10 +419,10 @@ fn classifyNumMergeStep(
             const set = &ast.constraint_sets.items[part.sub];
             if (set.constraints.items.len == 1 and set.constraints.items[0].kind == .negated) break :structural;
             if (found) |f| {
-                if (f.leftover != .read or f.negate) return null;
-                has_runtime = true;
+                if (f.leftover != .read) return null;
+                try terms.insert(allocator, read_term_index, read_leftover.?);
             }
-            found = .{ .part_index = i, .negate = false, .leftover = .{ .sub = part.sub }, .has_runtime_part = false };
+            found = .{ .part_index = i, .negate = false, .leftover = .{ .sub = part.sub }, .terms = &.{} };
             continue;
         }
         var negate = false;
@@ -449,40 +444,46 @@ fn classifyNumMergeStep(
             .bind, .placeholder => {
                 if (found) |f| {
                     // An unbound part takes precedence over a read as the leftover.
-                    if (f.leftover != .read or f.negate) return null;
-                    has_runtime = true;
+                    if (f.leftover != .read) return null;
+                    try terms.insert(allocator, read_term_index, read_leftover.?);
                 }
                 found = .{ .part_index = i, .negate = negate, .leftover = switch (inner) {
                     .bind => |l| .{ .bind = l.slot },
                     .placeholder => .placeholder,
                     else => unreachable,
-                }, .has_runtime_part = false };
+                }, .terms = &.{} };
             },
             .read => |l| {
                 if (found == null) {
-                    found = .{ .part_index = i, .negate = negate, .leftover = .{ .read = l.slot }, .has_runtime_part = false };
+                    found = .{ .part_index = i, .negate = negate, .leftover = .{ .read = l.slot }, .terms = &.{} };
+                    read_leftover = .{ .part = inner, .negate = negate };
+                    read_term_index = terms.items.len;
                 } else {
-                    if (negate) return null;
-                    has_runtime = true;
+                    try terms.append(allocator, .{ .part = inner, .negate = negate });
                 }
             },
-            .expr => |node| {
-                if (negate) return null;
-                if (!ast.constNumberNode(node)) has_runtime = true;
+            .expr => |node| if (negate or !ast.constNumberNode(node)) {
+                try terms.append(allocator, signedTerm(ast, node, negate));
             },
-            .global => {
-                if (negate) return null;
-                has_runtime = true;
-            },
+            .global => try terms.append(allocator, .{ .part = inner, .negate = negate }),
             else => return null,
         }
     }
     var step = found orelse return null;
-    // Negating the leftover flips the residual sign, which the runtime
-    // subtraction chain does not express; reject it.
-    if (step.negate and has_runtime) return null;
-    step.has_runtime_part = has_runtime;
+    step.terms = terms.items;
     return step;
+}
+
+// Move negations around an evaluated part into the term's sign, so a non-number
+// fails the match instead of raising in NegateNumber.
+fn signedTerm(ast: *const Ast, id: Ast.NodeId, negate: bool) Ast.NumMergeStep.Term {
+    var node = id;
+    var sign = negate;
+    while (ast.goals.items[node].node == .neg) {
+        node = ast.goals.items[node].node.neg;
+        sign = !sign;
+    }
+    return .{ .part = .{ .expr = node }, .negate = sign };
 }
 
 // Whether an untyped or string merge can evaluate its known parts and match
@@ -492,7 +493,7 @@ fn mergeEvalSupported(self: GoalLowering, ast: *const Ast, ty: ?Ast.ValueType, p
     if (ty != null and ty != .string) return false;
     if (parts.len < 2) return false;
     const si = solvable_index orelse {
-        // Typed merges without a solvable part belong to cycle detection.
+        // Typed merges without a solvable part take their type's lowering.
         if (ty != null) return false;
         for (parts) |part| {
             if (!self.evaluableMergePart(ast, part)) return false;
@@ -508,6 +509,16 @@ fn mergeEvalSupported(self: GoalLowering, ast: *const Ast, ty: ?Ast.ValueType, p
         if (!self.evaluableMergePart(ast, part)) return false;
     }
     return true;
+}
+
+// A number or boolean merge with every part known evaluates the merge and
+// compares it with the scrutinee.
+fn knownMergeLowering(self: GoalLowering, ast: *const Ast, parts: []const Ast.Part, solvable_index: ?u32) ?Ast.MergeLowering {
+    if (solvable_index != null) return null;
+    for (parts) |part| {
+        if (!self.evaluableMergePart(ast, part)) return null;
+    }
+    return .eval;
 }
 
 // Choose string cursor steps for literals, character ranges, and nested templates.
@@ -574,6 +585,7 @@ fn objectMergeLowering(
                     .chunk = chunk,
                     .pair_len = repeatObjectLen(ast, chunk) orelse repeatObjectSearchLen(ast, chunk).?,
                     .count_factors = r.count_factors.items,
+                    .empty_unbound = r.empty_unbound,
                 } };
             } else if (repeatObjectSearchLen(ast, set_id) != null) .group else return null,
             else => return null,
@@ -701,7 +713,7 @@ const TemplatePart = union(enum) {
     unsupported,
 };
 
-fn templatePart(self: GoalLowering, ast: *const Ast, part: Ast.Part) TemplatePart {
+fn templatePart(self: GoalLowering, allocator: Allocator, ast: *const Ast, part: Ast.Part) error{OutOfMemory}!TemplatePart {
     return switch (part) {
         .placeholder, .bind => .{ .seg = .{ .solvable = .{ .raw = part } } },
         .read => .{ .seg = .{ .value = part } },
@@ -711,13 +723,13 @@ fn templatePart(self: GoalLowering, ast: *const Ast, part: Ast.Part) TemplatePar
             .{ .seg = .{ .value = part } }
         else
             .unsupported,
-        .sub => |set_id| self.templateSubPart(ast, set_id),
+        .sub => |set_id| try self.templateSubPart(allocator, ast, set_id),
         .global => .{ .seg = .{ .value = part } },
         .local => .unsupported,
     };
 }
 
-fn templateSubPart(self: GoalLowering, ast: *const Ast, set_id: Ast.SetId) TemplatePart {
+fn templateSubPart(self: GoalLowering, allocator: Allocator, ast: *const Ast, set_id: Ast.SetId) error{OutOfMemory}!TemplatePart {
     if (ast.templateSubTemplate(set_id)) |segments| return .{ .splice = segments };
     if (templateRangeLimits(ast, set_id)) |limits| {
         // Numeric ranges cast a whole substring; character ranges consume one codepoint.
@@ -726,7 +738,7 @@ fn templateSubPart(self: GoalLowering, ast: *const Ast, set_id: Ast.SetId) Templ
         else
             .{ .char_range = limits } };
     }
-    if (templateMergeSolvable(ast, set_id)) |step| return .{ .seg = .{ .solvable = .{ .merge_cast = .{ .set = set_id, .step = step } } } };
+    if (try templateMergeSolvable(allocator, ast, set_id)) |step| return .{ .seg = .{ .solvable = .{ .merge_cast = .{ .set = set_id, .step = step } } } };
     if (templateCastSupported(ast, set_id)) return .{ .seg = .{ .solvable = .{ .structural = set_id } } };
     if (self.templateRepeatSolvable(ast, set_id)) return .{ .seg = .{ .solvable = .{ .repeat = set_id } } };
     return .unsupported;
@@ -743,7 +755,7 @@ fn appendTemplateSegs(
 ) error{OutOfMemory}!bool {
     for (segments) |segment| switch (segment) {
         .literal => |s| try segs.append(allocator, .{ .literal = s }),
-        .part => |part| switch (self.templatePart(ast, part)) {
+        .part => |part| switch (try self.templatePart(allocator, ast, part)) {
             .seg => |seg| try segs.append(allocator, seg),
             .splice => |sub_segments| if (!try self.appendTemplateSegs(allocator, ast, sub_segments, segs)) return false,
             .unsupported => return false,
@@ -761,13 +773,13 @@ fn templateSolvableCount(segs: []const Ast.TemplateSeg) u32 {
 }
 
 // Return a numeric or boolean template merge strategy, or null for unsupported types.
-fn templateMergeSolvable(ast: *const Ast, set_id: Ast.SetId) ?Ast.MergeStep {
+fn templateMergeSolvable(allocator: Allocator, ast: *const Ast, set_id: Ast.SetId) error{OutOfMemory}!?Ast.MergeStep {
     const set = &ast.constraint_sets.items[set_id];
     if (set.places.items.len != 1) return null;
     if (set.constraints.items.len != 1) return null;
     switch (set.constraints.items[0].kind) {
         .solve_merge => |c| {
-            if (classifyNumMergeStep(ast, c.ty, c.parts.items)) |step| return .{ .number = step };
+            if (try classifyNumMergeStep(allocator, ast, c.ty, c.parts.items)) |step| return .{ .number = step };
             if (classifyBoolMergeStep(ast, c.ty, c.parts.items)) |step| return .{ .boolean = step };
             return null;
         },

@@ -12,8 +12,8 @@ the unmutated A.
   merges:            0 in place, 2 copied
   inserts:           0 in place, 0 copied
   husks:             1 parked, 0 reused
-  strings interned:  9
-  strings size:      25 chars
+  strings interned:  7
+  strings size:      21 chars
   bytes in use:      592
 
 When the first alternative succeeds, the copy is the fresh result and A
@@ -28,6 +28,6 @@ dies unread in its slot.
   merges:            0 in place, 2 copied
   inserts:           0 in place, 0 copied
   husks:             1 parked, 0 reused
-  strings interned:  8
-  strings size:      23 chars
+  strings interned:  7
+  strings size:      21 chars
   bytes in use:      600

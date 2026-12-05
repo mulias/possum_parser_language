@@ -27,134 +27,134 @@
   many(p) = p * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 22
-  0007    | Swap
-  0008    | CallFunctionLocal l0
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 36
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 22
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | SetInputMark
-  0024    | CallFunctionLocal l0
-  0026    | JumpIfFailure 26 -> 34
-  0029    | PopInputMark
-  0030    | Merge
-  0031    | JumpBack 31 -> 23
-  0034    | ResetInput
-  0035    | Drop
-  0036    | Swap
-  0037    | Drop
-  0038    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 21
+  0006    | Swap
+  0007    | CallFunctionLocal l0
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 35
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 21
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | SetInputMark
+  0023    | CallFunctionLocal l0
+  0025    | JumpIfFailure 25 -> 33
+  0028    | PopInputMark
+  0029    | Merge
+  0030    | JumpBack 30 -> 22
+  0033    | ResetInput
+  0034    | Drop
+  0035    | Swap
+  0036    | Drop
+  0037    | End
   ========================================
   
   ===============1:many_sep===============
   many_sep(p, sep) = p + ((sep > p) * 0..)
   ========================================
   0000    | CallFunctionLocal l0
-  0002    | JumpIfFailure 2 -> 54
+  0002    | JumpIfFailure 2 -> 53
   0005    | PushNull
-  0006    | PushInteger 0
-  0008    | ValidateRepeatPattern
-  0009    | JumpIfZero 9 -> 32
-  0012    | Swap
-  0013    | CallFunctionLocal l1
-  0015    | TakeRight 15 -> 20
-  0018    | CallFunctionLocal l0
-  0020    | Merge
-  0021    | JumpIfFailure 21 -> 51
-  0024    | Swap
-  0025    | Decrement
-  0026    | JumpIfZero 26 -> 32
-  0029    | JumpBack 29 -> 12
-  0032    | Swap
-  0033    | SetInputMark
-  0034    | CallFunctionLocal l1
-  0036    | TakeRight 36 -> 41
-  0039    | CallFunctionLocal l0
-  0041    | JumpIfFailure 41 -> 49
-  0044    | PopInputMark
-  0045    | Merge
-  0046    | JumpBack 46 -> 33
-  0049    | ResetInput
-  0050    | Drop
-  0051    | Swap
-  0052    | Drop
-  0053    | Merge
-  0054    | End
+  0006    | PushNumberStringZero
+  0007    | ValidateRepeatPattern
+  0008    | JumpIfZero 8 -> 31
+  0011    | Swap
+  0012    | CallFunctionLocal l1
+  0014    | TakeRight 14 -> 19
+  0017    | CallFunctionLocal l0
+  0019    | Merge
+  0020    | JumpIfFailure 20 -> 50
+  0023    | Swap
+  0024    | Decrement
+  0025    | JumpIfZero 25 -> 31
+  0028    | JumpBack 28 -> 11
+  0031    | Swap
+  0032    | SetInputMark
+  0033    | CallFunctionLocal l1
+  0035    | TakeRight 35 -> 40
+  0038    | CallFunctionLocal l0
+  0040    | JumpIfFailure 40 -> 48
+  0043    | PopInputMark
+  0044    | Merge
+  0045    | JumpBack 45 -> 32
+  0048    | ResetInput
+  0049    | Drop
+  0050    | Swap
+  0051    | Drop
+  0052    | Merge
+  0053    | End
   ========================================
   
   ==============1:many_until==============
   many_until(p, stop) = unless(p, stop) * 1.. < peek(stop)
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 28
-  0007    | Swap
-  0008    | GetConstant 0: unless
-  0010    | GetLocal l0
-  0012    | GetLocal l1
-  0014    | CallFunction 2
-  0016    | Merge
-  0017    | JumpIfFailure 17 -> 48
-  0020    | Swap
-  0021    | Decrement
-  0022    | JumpIfZero 22 -> 28
-  0025    | JumpBack 25 -> 7
-  0028    | Swap
-  0029    | SetInputMark
-  0030    | GetConstant 0: unless
-  0032    | GetLocal l0
-  0034    | GetLocal l1
-  0036    | CallFunction 2
-  0038    | JumpIfFailure 38 -> 46
-  0041    | PopInputMark
-  0042    | Merge
-  0043    | JumpBack 43 -> 29
-  0046    | ResetInput
-  0047    | Drop
-  0048    | Swap
-  0049    | Drop
-  0050    | JumpIfFailure 50 -> 60
-  0053    | GetConstant 1: peek
-  0055    | GetLocalMove l1
-  0057    | CallFunction 1
-  0059    | TakeLeft
-  0060    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 27
+  0006    | Swap
+  0007    | GetConstant 0: unless
+  0009    | GetLocal l0
+  0011    | GetLocal l1
+  0013    | CallFunction 2
+  0015    | Merge
+  0016    | JumpIfFailure 16 -> 47
+  0019    | Swap
+  0020    | Decrement
+  0021    | JumpIfZero 21 -> 27
+  0024    | JumpBack 24 -> 6
+  0027    | Swap
+  0028    | SetInputMark
+  0029    | GetConstant 0: unless
+  0031    | GetLocal l0
+  0033    | GetLocal l1
+  0035    | CallFunction 2
+  0037    | JumpIfFailure 37 -> 45
+  0040    | PopInputMark
+  0041    | Merge
+  0042    | JumpBack 42 -> 28
+  0045    | ResetInput
+  0046    | Drop
+  0047    | Swap
+  0048    | Drop
+  0049    | JumpIfFailure 49 -> 59
+  0052    | GetConstant 1: peek
+  0054    | GetLocalMove l1
+  0056    | CallFunction 1
+  0058    | TakeLeft
+  0059    | End
   ========================================
   
   ==============1:maybe_many==============
   maybe_many(p) = p * 0..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 0
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 22
-  0007    | Swap
-  0008    | CallFunctionLocal l0
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 36
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 22
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | SetInputMark
-  0024    | CallFunctionLocal l0
-  0026    | JumpIfFailure 26 -> 34
-  0029    | PopInputMark
-  0030    | Merge
-  0031    | JumpBack 31 -> 23
-  0034    | ResetInput
-  0035    | Drop
-  0036    | Swap
-  0037    | Drop
-  0038    | End
+  0001    | PushNumberStringZero
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 21
+  0006    | Swap
+  0007    | CallFunctionLocal l0
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 35
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 21
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | SetInputMark
+  0023    | CallFunctionLocal l0
+  0025    | JumpIfFailure 25 -> 33
+  0028    | PopInputMark
+  0029    | Merge
+  0030    | JumpBack 30 -> 22
+  0033    | ResetInput
+  0034    | Drop
+  0035    | Swap
+  0036    | Drop
+  0037    | End
   ========================================
   
   ============1:maybe_many_sep============
@@ -173,16 +173,16 @@
   =================1:peek=================
   peek(p) = @input.offset -> Pos & @at(Pos, p)
   ========================================
-  0000    | PushVar Pos
-  0002    | CallFunctionConstant 3: @input.offset
-  0004    | JumpIfFailure 4 -> 9
-  0007    | BindLocal l1
-  0009    | TakeRight 9 -> 20
-  0012    | GetConstant 4: @at
-  0014    | GetLocalMove l1
-  0016    | GetLocalMove l0
-  0018    | CallTailFunction 2
-  0020    | End
+  0000    | PushUnderscoreVar
+  0001    | CallFunctionConstant 3: @input.offset
+  0003    | JumpIfFailure 3 -> 8
+  0006    | BindLocal l1
+  0008    | TakeRight 8 -> 19
+  0011    | GetConstant 4: @at
+  0013    | GetLocalMove l1
+  0015    | GetLocalMove l0
+  0017    | CallTailFunction 2
+  0019    | End
   ========================================
   
   ================1:maybe=================
@@ -316,17 +316,17 @@
   ==============1:as_number===============
   as_number(p) = p -> "%(0 + N)" $ N
   ========================================
-  0000    | PushVar2 N
+  0000    | PushUnderscoreVar
+  0001    | MatchReserve 2
   0003    | CallFunctionLocal l0
   0005    | JumpIfFailure 5 -> 31
-  0008    | MatchWindowEnter 2
-  0010    | MatchScrutinee r0
-  0012    | MatchType r0 string fail->29
-  0017    | MatchCast r1 <- num r0 fail->29
-  0023    | MatchBind l1 r1
-  0026    | Jump 26 -> 30
-  0029    | MatchFail
-  0030    | MatchWindowExit
+  0008    | MatchScrutinee r2
+  0010    | MatchType r2 string fail->27
+  0015    | MatchCast r3 <- num r2 fail->27
+  0021    | MatchBind l1 r3
+  0024    | Jump 24 -> 28
+  0027    | MatchFail
+  0028    | MatchRelease r2 2
   0031    | TakeRight 31 -> 36
   0034    | GetLocalMove l1
   0036    | End
@@ -413,12 +413,12 @@
   =================1:@fn0=================
   find(p)
   ========================================
-  0000    | PushVar p
-  0002    | SetClosureCaptures
-  0003    | GetConstant 10: find
-  0005    | GetLocalMove l0
-  0007    | CallTailFunction 1
-  0009    | End
+  0000    | PushUnderscoreVar
+  0001    | SetClosureCaptures
+  0002    | GetConstant 10: find
+  0004    | GetLocalMove l0
+  0006    | CallTailFunction 1
+  0008    | End
   ========================================
   
   =================1:@fn1=================
@@ -433,25 +433,25 @@
   =================1:@fn2=================
   find_before(p, stop)
   ========================================
-  0000    | PushVar p
-  0002    | PushVar stop
-  0004    | SetClosureCaptures
-  0005    | GetConstant 16: find_before
-  0007    | GetLocalMove l0
-  0009    | GetLocalMove l1
-  0011    | CallTailFunction 2
-  0013    | End
+  0000    | PushUnderscoreVar
+  0001    | PushUnderscoreVar
+  0002    | SetClosureCaptures
+  0003    | GetConstant 16: find_before
+  0005    | GetLocalMove l0
+  0007    | GetLocalMove l1
+  0009    | CallTailFunction 2
+  0011    | End
   ========================================
   
   =================1:@fn3=================
   chars_until(stop)
   ========================================
-  0000    | PushVar stop
-  0002    | SetClosureCaptures
-  0003    | GetConstant 19: chars_until
-  0005    | GetLocalMove l0
-  0007    | CallTailFunction 1
-  0009    | End
+  0000    | PushUnderscoreVar
+  0001    | SetClosureCaptures
+  0002    | GetConstant 19: chars_until
+  0004    | GetLocalMove l0
+  0006    | CallTailFunction 1
+  0008    | End
   ========================================
   
   =================1:@fn4=================
@@ -553,84 +553,84 @@
   many(p) = p * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 22
-  0007    | Swap
-  0008    | CallFunctionLocal l0
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 36
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 22
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | SetInputMark
-  0024    | CallFunctionLocal l0
-  0026    | JumpIfFailure 26 -> 34
-  0029    | PopInputMark
-  0030    | Merge
-  0031    | JumpBack 31 -> 23
-  0034    | ResetInput
-  0035    | Drop
-  0036    | Swap
-  0037    | Drop
-  0038    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 21
+  0006    | Swap
+  0007    | CallFunctionLocal l0
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 35
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 21
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | SetInputMark
+  0023    | CallFunctionLocal l0
+  0025    | JumpIfFailure 25 -> 33
+  0028    | PopInputMark
+  0029    | Merge
+  0030    | JumpBack 30 -> 22
+  0033    | ResetInput
+  0034    | Drop
+  0035    | Swap
+  0036    | Drop
+  0037    | End
   ========================================
   
   ==============3:many_until==============
   many_until(p, stop) = unless(p, stop) * 1.. < peek(stop)
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 28
-  0007    | Swap
-  0008    | GetConstant 0: unless
-  0010    | GetLocal l0
-  0012    | GetLocal l1
-  0014    | CallFunction 2
-  0016    | Merge
-  0017    | JumpIfFailure 17 -> 48
-  0020    | Swap
-  0021    | Decrement
-  0022    | JumpIfZero 22 -> 28
-  0025    | JumpBack 25 -> 7
-  0028    | Swap
-  0029    | SetInputMark
-  0030    | GetConstant 0: unless
-  0032    | GetLocal l0
-  0034    | GetLocal l1
-  0036    | CallFunction 2
-  0038    | JumpIfFailure 38 -> 46
-  0041    | PopInputMark
-  0042    | Merge
-  0043    | JumpBack 43 -> 29
-  0046    | ResetInput
-  0047    | Drop
-  0048    | Swap
-  0049    | Drop
-  0050    | JumpIfFailure 50 -> 60
-  0053    | GetConstant 1: peek
-  0055    | GetLocalMove l1
-  0057    | CallFunction 1
-  0059    | TakeLeft
-  0060    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 27
+  0006    | Swap
+  0007    | GetConstant 0: unless
+  0009    | GetLocal l0
+  0011    | GetLocal l1
+  0013    | CallFunction 2
+  0015    | Merge
+  0016    | JumpIfFailure 16 -> 47
+  0019    | Swap
+  0020    | Decrement
+  0021    | JumpIfZero 21 -> 27
+  0024    | JumpBack 24 -> 6
+  0027    | Swap
+  0028    | SetInputMark
+  0029    | GetConstant 0: unless
+  0031    | GetLocal l0
+  0033    | GetLocal l1
+  0035    | CallFunction 2
+  0037    | JumpIfFailure 37 -> 45
+  0040    | PopInputMark
+  0041    | Merge
+  0042    | JumpBack 42 -> 28
+  0045    | ResetInput
+  0046    | Drop
+  0047    | Swap
+  0048    | Drop
+  0049    | JumpIfFailure 49 -> 59
+  0052    | GetConstant 1: peek
+  0054    | GetLocalMove l1
+  0056    | CallFunction 1
+  0058    | TakeLeft
+  0059    | End
   ========================================
   
   =================3:peek=================
   peek(p) = @input.offset -> Pos & @at(Pos, p)
   ========================================
-  0000    | PushVar Pos
-  0002    | CallFunctionConstant 3: @input.offset
-  0004    | JumpIfFailure 4 -> 9
-  0007    | BindLocal l1
-  0009    | TakeRight 9 -> 20
-  0012    | GetConstant 4: @at
-  0014    | GetLocalMove l1
-  0016    | GetLocalMove l0
-  0018    | CallTailFunction 2
-  0020    | End
+  0000    | PushUnderscoreVar
+  0001    | CallFunctionConstant 3: @input.offset
+  0003    | JumpIfFailure 3 -> 8
+  0006    | BindLocal l1
+  0008    | TakeRight 8 -> 19
+  0011    | GetConstant 4: @at
+  0013    | GetLocalMove l1
+  0015    | GetLocalMove l0
+  0017    | CallTailFunction 2
+  0019    | End
   ========================================
   
   ================3:unless================
@@ -658,45 +658,45 @@
   array(elem) = tuple1(elem) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 26
-  0007    | Swap
-  0008    | GetConstant 0: tuple1
-  0010    | GetLocal l0
-  0012    | CallFunction 1
-  0014    | Merge
-  0015    | JumpIfFailure 15 -> 44
-  0018    | Swap
-  0019    | Decrement
-  0020    | JumpIfZero 20 -> 26
-  0023    | JumpBack 23 -> 7
-  0026    | Swap
-  0027    | SetInputMark
-  0028    | GetConstant 0: tuple1
-  0030    | GetLocal l0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 42
-  0037    | PopInputMark
-  0038    | Merge
-  0039    | JumpBack 39 -> 27
-  0042    | ResetInput
-  0043    | Drop
-  0044    | Swap
-  0045    | Drop
-  0046    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 25
+  0006    | Swap
+  0007    | GetConstant 0: tuple1
+  0009    | GetLocal l0
+  0011    | CallFunction 1
+  0013    | Merge
+  0014    | JumpIfFailure 14 -> 43
+  0017    | Swap
+  0018    | Decrement
+  0019    | JumpIfZero 19 -> 25
+  0022    | JumpBack 22 -> 6
+  0025    | Swap
+  0026    | SetInputMark
+  0027    | GetConstant 0: tuple1
+  0029    | GetLocal l0
+  0031    | CallFunction 1
+  0033    | JumpIfFailure 33 -> 41
+  0036    | PopInputMark
+  0037    | Merge
+  0038    | JumpBack 38 -> 26
+  0041    | ResetInput
+  0042    | Drop
+  0043    | Swap
+  0044    | Drop
+  0045    | End
   ========================================
   
   ================7:tuple1================
   tuple1(elem) =  elem -> Elem $ [Elem]
   ========================================
-  0000    | PushVar Elem
-  0002    | CallFunctionLocal l0
-  0004    | JumpIfFailure 4 -> 9
-  0007    | BindLocal l1
-  0009    | TakeRight 9 -> 18
-  0012    | GetConstantMutable 1: [_]
-  0014    | GetLocalMove l1
-  0016    | InsertAtIndex 0
-  0018    | End
+  0000    | PushUnderscoreVar
+  0001    | CallFunctionLocal l0
+  0003    | JumpIfFailure 3 -> 8
+  0006    | BindLocal l1
+  0008    | TakeRight 8 -> 17
+  0011    | GetConstantMutable 1: [_]
+  0013    | GetLocalMove l1
+  0015    | InsertAtIndex 0
+  0017    | End
   ========================================

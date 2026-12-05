@@ -62,5 +62,5 @@ one rope allocation cycles through the whole loop.
   inserts:           0 in place, 0 copied
   husks:             7 parked, 6 reused
   strings interned:  11
-  strings size:      32 chars
+  strings size:      33 chars
   bytes in use:      448

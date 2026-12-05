@@ -84,6 +84,36 @@ fn bareIdentName(self: *const Goal, id: NodeId) ?PathTable.Id {
     };
 }
 
+/// Whether evaluating the goal may bind a local. Lambdas are separate frames.
+pub fn containsBind(self: *const Goal, id: NodeId) bool {
+    return switch (self.goals.items[id].node) {
+        .true, .false, .null, .string, .number_string, .number_float, .ident, .lambda => false,
+        .match => true,
+        .repeat => |repeat| repeat.count_test != null or self.containsBind(repeat.body),
+        .call => |call| self.containsBind(call.callee) or for (call.args) |arg| {
+            if (self.containsBind(arg)) break true;
+        } else false,
+        .seq => |seq| for (seq.goals.items) |goal| {
+            if (self.containsBind(goal)) break true;
+        } else false,
+        .merge => |merge| self.containsBind(merge.left) or self.containsBind(merge.right),
+        .mult => |mult| self.containsBind(mult.left) or self.containsBind(mult.right),
+        .neg, .to_string => |inner| self.containsBind(inner),
+        .range => |range| (if (range.lower) |lower| self.containsBind(lower) else false) or
+            (if (range.upper) |upper| self.containsBind(upper) else false),
+        .array => |elems| for (elems.items) |elem| {
+            if (self.containsBind(elem)) break true;
+        } else false,
+        .object => |pairs| for (pairs.items) |pair| {
+            if (self.containsBind(pair.key) or self.containsBind(pair.value)) break true;
+        } else false,
+        .alt => |arms| for (arms.items) |arm| {
+            if (arm.guard) |guard| if (self.containsBind(guard)) break true;
+            if (arm.body) |body| if (self.containsBind(body)) break true;
+        } else false,
+    };
+}
+
 pub const GoalType = enum {
     alt,
     seq,
@@ -207,6 +237,8 @@ pub const MatchArm = struct {
     constraints: ArrayList(Constraint),
     region: Region,
     object_keys: []const ObjectKeys = &.{},
+    /// Slots an empty repeat may leave unbound; null once the arm has matched.
+    null_after: []const u8 = &.{},
 };
 
 /// Constraints on one synthetic scrutinee at place 0, used for repeat counts and
@@ -276,12 +308,17 @@ pub const Constraint = struct {
     kind: Kind,
     region: Region,
     lowering: Lowering = .unclassified,
+    /// Slots an empty repeat may leave unbound that this constraint reads;
+    /// null before it runs when still unbound.
+    null_before: []const u8 = &.{},
 
     /// Constraint execution order is chosen by analysis; only relative eval_eq order
     /// follows source order. Binding classifies local occurrences, and lowering chooses
     /// execution steps. Lengths count array elements or string bytes. Composite solves
     /// allow at most one unbound part; repeat count factors multiply. Object searches
-    /// commit to the first matching unclaimed member.
+    /// commit to the first matching unclaimed member. A repeat that matches no
+    /// chunk leaves the slots in empty_unbound unbound; a maybe_bound bind
+    /// compares when the slot already holds a value.
     pub const Kind = union(enum) {
         is_type: struct { place: PlaceId, ty: ValueType },
         len_eq: struct { place: PlaceId, len: u8 },
@@ -294,7 +331,7 @@ pub const Constraint = struct {
         eq_const: struct { place: PlaceId, value: NodeId },
         in_range: struct { place: PlaceId, lower: Limit, upper: Limit },
         local: struct { place: PlaceId, name: PathTable.Id },
-        bind: struct { place: PlaceId, slot: u8, name: PathTable.Id },
+        bind: struct { place: PlaceId, slot: u8, name: PathTable.Id, maybe_bound: bool = false },
         eq_slot: struct { place: PlaceId, slot: u8, name: PathTable.Id },
         eq_global: struct { place: PlaceId, name: PathTable.Id },
         eval_eq: struct { place: PlaceId, expr: NodeId },
@@ -311,8 +348,9 @@ pub const Constraint = struct {
             pattern: Part,
             count_factors: ArrayList(Part),
             solvable_index: ?u32,
+            empty_unbound: []const u8 = &.{},
         },
-        search_key: struct { place: PlaceId, key: SetId, value: SetId },
+        search_key: struct { place: PlaceId, key: SetId, value: SetId, value_first: bool = false },
         claim_members: ClaimMembers,
     };
 
@@ -322,6 +360,7 @@ pub const Constraint = struct {
         count_factors: ArrayList(Part),
         solvable_index: ?u32,
         exact: bool,
+        empty_unbound: []const u8 = &.{},
     };
 };
 
@@ -452,13 +491,19 @@ pub const MergeStep = union(enum) {
     boolean: BoolMergeStep,
 };
 
-/// Numeric residual strategy. Runtime parts are subtracted after folded constants;
+/// Numeric residual strategy. Terms are added or subtracted after folded constants;
 /// negate reverses the residual sign before matching the leftover.
 pub const NumMergeStep = struct {
     part_index: usize,
     negate: bool,
     leftover: Leftover,
-    has_runtime_part: bool,
+    terms: []const Term,
+
+    /// A known part evaluated at match time: a read, a global, or an expression.
+    pub const Term = struct {
+        part: Part,
+        negate: bool,
+    };
 
     /// The numeric residual's consumer. A sub-pattern receives it in a child window.
     pub const Leftover = union(enum) {
@@ -497,7 +542,7 @@ pub const ArrayMergePart = union(enum) {
 pub const ObjectMergePart = union(enum) {
     value,
     group,
-    repeat: struct { chunk: SetId, pair_len: u8, count_factors: []const Part },
+    repeat: struct { chunk: SetId, pair_len: u8, count_factors: []const Part, empty_unbound: []const u8 },
     solvable,
 };
 

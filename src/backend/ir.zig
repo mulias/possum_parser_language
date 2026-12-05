@@ -27,7 +27,7 @@ pub const Ir = struct {
 
     pub const unpatched_jump: Index = std.math.maxInt(Index);
 
-    /// A match register, numbered from the base of the window it is in.
+    /// A match register: a frame slot reserved above the function's locals.
     pub const Reg = enum(u8) { _ };
 
     pub const Insn = struct {
@@ -35,10 +35,11 @@ pub const Ir = struct {
         region: Region,
     };
 
-    /// Typed instruction operands; runtime OpCode defines execution. Match registers
-    /// are relative to the current window, except parent_src. Fallible match steps
-    /// use their innermost window's shared failure target, which writeTo appends
-    /// as each step's last operand.
+    /// Typed instruction operands; runtime OpCode defines execution. A window's
+    /// entry is a marker that writes no bytes; it holds the window's register
+    /// range and its shared failure target. Fallible match steps use their
+    /// innermost window's failure target, which writeTo appends as each step's
+    /// last operand.
     pub const Operand = union(enum) {
         none: OpCode,
         byte: struct { op: OpCode, byte: u8 },
@@ -47,15 +48,15 @@ pub const Ir = struct {
         get_constant: u24,
         get_constant_mutable: u24,
         push_string: StringTable.Id,
-        push_var: StringTable.Id,
         call_function_constant: u24,
         call_tail_function_constant: u24,
         jump: struct { op: OpCode, target: Index },
         jump_back: struct { op: OpCode, target: Index },
+        match_reserve: struct { count: u8 },
         match_scrutinee: struct { dst: Reg },
         match_sub_scrutinee: struct { dst: Reg, parent_src: Reg },
         match_iter_init: struct { cursor: Reg },
-        match_bind: struct { slot: u8, src: Reg },
+        match_bind: struct { op: OpCode = .MatchBind, slot: u8, src: Reg },
         match_elem: struct { dst: Reg, src: Reg, index: u8, from: MatchEnd },
         match_slice: struct { dst: Reg, src: Reg, front: u8, back: u8 },
         match_type: struct { reg: Reg, class: MatchTypeClass },
@@ -67,7 +68,8 @@ pub const Ir = struct {
         match_claim_seed: struct { dst: Reg, keys: u16 },
         match_claim_add: struct { claim: Reg, key: Reg },
         match_claim_object: struct { claim: Reg, src: Reg },
-        w_enter: struct { width: u8, target: Index },
+        w_enter: struct { start: Reg, width: u8, target: Index },
+        match_release: struct { start: Reg, count: u8 },
         match_count: struct { reg: Reg, n: u8, mode: MatchCountMode },
         match_cmp: struct { reg: Reg, kind: MatchCmpKind, arg: u16 },
         match_cast: struct { dst: Reg, src: Reg, ty: MatchCastKind },
@@ -178,6 +180,12 @@ pub const Ir = struct {
         self.instructions.items[index].operand.w_enter.width = width;
     }
 
+    /// Set the function's register reservation, known only once every
+    /// pattern in it has been emitted.
+    pub fn patchReserveCount(self: *Ir, index: Index, count: u8) void {
+        self.instructions.items[index].operand.match_reserve.count = count;
+    }
+
     pub fn lastByteRegion(self: *Ir) Region {
         const insn = self.instructions.getLast();
         return switch (insn.operand) {
@@ -223,7 +231,6 @@ pub const Ir = struct {
                 .get_constant => |idx| try writeIndexed(chunk, allocator, idx, .GetConstant, .GetConstant2, .GetConstant3, region),
                 .get_constant_mutable => |idx| try writeIndexed(chunk, allocator, idx, .GetConstantMutable, .GetConstantMutable2, .GetConstantMutable3, region),
                 .push_string => |sid| try writeSid(chunk, allocator, sid, .PushString, .PushString2, .PushString3, .PushString4, region),
-                .push_var => |sid| try writeSid(chunk, allocator, sid, .PushVar, .PushVar2, .PushVar3, .PushVar4, region),
                 .call_function_constant => |idx| try writeIndexed(chunk, allocator, idx, .CallFunctionConstant, .CallFunctionConstant2, .CallFunctionConstant3, region),
                 .call_tail_function_constant => |idx| try writeIndexed(chunk, allocator, idx, .CallTailFunctionConstant, .CallTailFunctionConstant2, .CallTailFunctionConstant3, region),
                 .jump => |j| {
@@ -236,6 +243,10 @@ pub const Ir = struct {
                     std.debug.assert(j.target <= i);
                     const distance = (offsets[i] + 3) - offsets[j.target];
                     try self.writeJumpOperand(chunk, allocator, j.op, distance, region);
+                },
+                .match_reserve => |m| if (m.count > 0) {
+                    try chunk.writeOp(allocator, insn_op, region);
+                    try chunk.write(allocator, m.count, region);
                 },
                 .match_scrutinee => |m| {
                     try chunk.writeOp(allocator, insn_op, region);
@@ -338,9 +349,11 @@ pub const Ir = struct {
                     try chunk.write(allocator, @intFromEnum(m.src), region);
                     try chunk.writeShort(allocator, m.keys, region);
                 },
-                .w_enter => |m| {
+                .w_enter => {},
+                .match_release => |m| {
                     try chunk.writeOp(allocator, insn_op, region);
-                    try chunk.write(allocator, m.width, region);
+                    try chunk.write(allocator, @intFromEnum(m.start), region);
+                    try chunk.write(allocator, m.count, region);
                 },
                 .match_count => |m| {
                     try chunk.writeOp(allocator, insn_op, region);
@@ -564,8 +577,9 @@ pub const Ir = struct {
             .call_function_constant,
             .call_tail_function_constant,
             => |idx| indexedByteLength(idx),
-            .push_string, .push_var => |sid| sidByteLength(sid),
+            .push_string => |sid| sidByteLength(sid),
             .jump, .jump_back => 3,
+            .match_reserve => |m| if (m.count > 0) 2 else 0,
             .match_scrutinee => 2,
             .match_sub_scrutinee => 3,
             .match_iter_init => 2,
@@ -585,7 +599,8 @@ pub const Ir = struct {
             .match_key => 5,
             .match_merge_bool => 5,
             .match_object_rest => 5,
-            .w_enter => 2,
+            .w_enter => 0,
+            .match_release => 3,
             .match_count => 4,
             .match_cmp => 5,
             .match_cast => 4,
@@ -633,39 +648,82 @@ pub const Ir = struct {
         UnverifiableOp,
         LocalSlotOutOfRange,
         RegisterOutsideWindow,
+        RegisterOutsideReserve,
         FailOutsideWindow,
+        MisplacedReserve,
+        ReleaseMismatch,
+        ScopeMismatch,
         MissingEnd,
     };
 
+    /// Stack depth and innermost open window on entry to an instruction.
+    const FlowState = struct { depth: u32, scope: Index };
+
+    const no_scope: Index = unpatched_jump;
+
     /// Verify reachability, jump targets, stack depth, local slots, and match-register
     /// windows before serialization. entry_depth includes the function and arguments.
+    /// A register reservation runs once, in the straight-line prologue, and every
+    /// window's registers lie in the reserved slots. Along every path a window is
+    /// released once, by a release naming its range, before the frame ends.
     /// On failure, verify_failure identifies the offending instruction.
     pub fn verify(self: *Ir, allocator: Allocator, entry_depth: u32) (Allocator.Error || VerifyError)!void {
         const insns = self.instructions.items;
 
         if (insns.len == 0) return self.verifyFail(0, VerifyError.MissingEnd);
 
-        try self.verifyRegisters(allocator);
+        const parents = try self.verifyRegisters(allocator);
+        defer allocator.free(parents);
 
         const fail_targets = try self.matchFailTargets(allocator);
         defer allocator.free(fail_targets);
 
-        const depths = try allocator.alloc(?u32, insns.len);
-        defer allocator.free(depths);
-        @memset(depths, null);
-        depths[0] = entry_depth;
+        const states = try allocator.alloc(?FlowState, insns.len);
+        defer allocator.free(states);
+        @memset(states, null);
+        states[0] = .{ .depth = entry_depth, .scope = no_scope };
+
+        var in_prologue = true;
+        var reserve_index: ?Index = null;
+        var reserved_first: u32 = 0;
+        var reserved_end: u32 = 0;
 
         for (insns, 0..) |insn, i| {
             const index: Index = @intCast(i);
-            const depth = depths[i] orelse return self.verifyFail(index, VerifyError.UnreachableInstruction);
+            const state = states[i] orelse return self.verifyFail(index, VerifyError.UnreachableInstruction);
+            const depth = state.depth;
+            const scope = state.scope;
             const op = operandOp(insn.operand);
+            const effect_kind = op.stackEffect();
 
             if (localSlotOperand(op, insn.operand)) |slot| {
                 // The value for slot N sits N + 1 above the function elem.
                 if (slot + 2 > depth) return self.verifyFail(index, VerifyError.LocalSlotOutOfRange);
             }
+            const regs = regOperands(insn.operand);
+            for (regs.slice()) |reg| {
+                if (@as(u32, @intFromEnum(reg)) + 2 > depth) return self.verifyFail(index, VerifyError.RegisterOutsideReserve);
+            }
 
-            switch (op.stackEffect()) {
+            var next_scope = scope;
+            switch (insn.operand) {
+                .w_enter => |m| {
+                    const end = @as(u32, @intFromEnum(m.start)) + m.width;
+                    if (@intFromEnum(m.start) < reserved_first or end > reserved_end) {
+                        return self.verifyFail(index, VerifyError.RegisterOutsideReserve);
+                    }
+                    next_scope = index;
+                },
+                .match_release => |m| {
+                    if (scope == no_scope) return self.verifyFail(index, VerifyError.ReleaseMismatch);
+                    const window = insns[scope].operand.w_enter;
+                    if (window.start != m.start or window.width != m.count) return self.verifyFail(index, VerifyError.ReleaseMismatch);
+                    next_scope = parents[scope];
+                },
+                else => {},
+            }
+
+            switch (effect_kind) {
                 .fixed => |effect| {
                     switch (insn.operand) {
                         .jump, .jump_back => return self.verifyFail(index, VerifyError.OperandKindMismatch),
@@ -675,9 +733,12 @@ pub const Ir = struct {
                     if (op.failsToWindow()) {
                         const fail_target = fail_targets[i];
                         if (fail_target == unpatched_jump) return self.verifyFail(index, VerifyError.FailOutsideWindow);
-                        try self.flowTo(depths, index, fail_target, next);
+                        try self.flowTo(states, index, fail_target, .{ .depth = next, .scope = next_scope });
                     }
-                    try self.flowTo(depths, index, i + 1, next);
+                    // MatchRefail only cascades to its parent's failure block.
+                    if (op != .MatchRefail) {
+                        try self.flowTo(states, index, i + 1, .{ .depth = next, .scope = next_scope });
+                    }
                 },
                 .call => {
                     const arg_count: u32 = switch (insn.operand) {
@@ -685,7 +746,20 @@ pub const Ir = struct {
                         else => return self.verifyFail(index, VerifyError.OperandKindMismatch),
                     };
                     const next = try self.applyEffect(index, depth, .{ .pops = arg_count + 1, .pushes = 1 });
-                    try self.flowTo(depths, index, i + 1, next);
+                    try self.flowTo(states, index, i + 1, .{ .depth = next, .scope = next_scope });
+                },
+                .reserve => {
+                    const count = switch (insn.operand) {
+                        .match_reserve => |m| m.count,
+                        else => return self.verifyFail(index, VerifyError.OperandKindMismatch),
+                    };
+                    if (!in_prologue or reserve_index != null) return self.verifyFail(index, VerifyError.MisplacedReserve);
+                    reserve_index = index;
+                    // The function elem sits below the first local.
+                    reserved_first = try self.applyEffect(index, depth, .{ .pops = 1, .pushes = 0 });
+                    reserved_end = reserved_first + count;
+                    const next = try self.applyEffect(index, depth, .{ .pops = 0, .pushes = count });
+                    try self.flowTo(states, index, i + 1, .{ .depth = next, .scope = next_scope });
                 },
                 .branch => |branch| {
                     const forward_target: ?Index = switch (insn.operand) {
@@ -703,27 +777,47 @@ pub const Ir = struct {
                     } else target: {
                         const j = insn.operand.jump_back;
                         if (j.target > index) return self.verifyFail(index, VerifyError.InvalidJumpTarget);
+                        if (reserve_index) |reserve| {
+                            if (j.target <= reserve) return self.verifyFail(index, VerifyError.MisplacedReserve);
+                        }
                         break :target j.target;
                     };
                     const jump_depth = try self.applyEffect(index, depth, branch.jump);
-                    try self.flowTo(depths, index, target, jump_depth);
+                    try self.flowTo(states, index, target, .{ .depth = jump_depth, .scope = next_scope });
                     if (branch.fallthrough) |effect| {
                         const next = try self.applyEffect(index, depth, effect);
-                        try self.flowTo(depths, index, i + 1, next);
+                        try self.flowTo(states, index, i + 1, .{ .depth = next, .scope = next_scope });
                     }
                 },
                 .terminal => {
                     if (depth < 1) return self.verifyFail(index, VerifyError.StackUnderflow);
+                    if (scope != no_scope) return self.verifyFail(index, VerifyError.ScopeMismatch);
                 },
                 .unknown => return self.verifyFail(index, VerifyError.UnverifiableOp),
             }
+
+            in_prologue = in_prologue and effect_kind == .fixed and !op.failsToWindow();
         }
     }
 
-    // Check register operands against their window widths, tracking each window
-    // from its entry to its failure block.
-    fn verifyRegisters(self: *Ir, allocator: Allocator) (Allocator.Error || VerifyError)!void {
-        const Window = struct { fail: Index, width: u8 };
+    // Check register operands against their window ranges, tracking each window
+    // from its entry to its failure block. Returns each window entry's enclosing
+    // window entry, or no_scope.
+    fn verifyRegisters(self: *Ir, allocator: Allocator) (Allocator.Error || VerifyError)![]Index {
+        const Window = struct {
+            entry: Index,
+            fail: Index,
+            start: u32,
+            end: u32,
+
+            fn holds(window: @This(), reg: Reg) bool {
+                const slot = @intFromEnum(reg);
+                return slot >= window.start and slot < window.end;
+            }
+        };
+        const parents = try allocator.alloc(Index, self.instructions.items.len);
+        errdefer allocator.free(parents);
+        @memset(parents, no_scope);
         var windows = ArrayList(Window).empty;
         defer windows.deinit(allocator);
         for (self.instructions.items, 0..) |insn, i| {
@@ -734,19 +828,24 @@ pub const Ir = struct {
             if (regs.len > 0) {
                 const window = windows.getLastOrNull() orelse return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
                 for (regs.slice()) |reg| {
-                    if (@intFromEnum(reg) >= window.width) return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
+                    if (!window.holds(reg)) return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
                 }
             }
             switch (insn.operand) {
-                .w_enter => |m| try windows.append(allocator, .{ .fail = m.target, .width = m.width }),
+                .w_enter => |m| {
+                    if (windows.getLastOrNull()) |parent| parents[i] = parent.entry;
+                    const start: u32 = @intFromEnum(m.start);
+                    try windows.append(allocator, .{ .entry = index, .fail = m.target, .start = start, .end = start + m.width });
+                },
                 .match_sub_scrutinee => |m| {
                     if (windows.items.len < 2) return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
                     const parent = windows.items[windows.items.len - 2];
-                    if (@intFromEnum(m.parent_src) >= parent.width) return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
+                    if (!parent.holds(m.parent_src)) return self.verifyFail(index, VerifyError.RegisterOutsideWindow);
                 },
                 else => {},
             }
         }
+        return parents;
     }
 
     pub const RegOperands = struct {
@@ -784,12 +883,13 @@ pub const Ir = struct {
             .get_constant,
             .get_constant_mutable,
             .push_string,
-            .push_var,
             .call_function_constant,
             .call_tail_function_constant,
             .jump,
             .jump_back,
+            .match_reserve,
             .w_enter,
+            .match_release,
             => .{},
             .match_scrutinee => |m| RegOperands.of(&.{m.dst}),
             .match_sub_scrutinee => |m| RegOperands.of(&.{m.dst}),
@@ -841,12 +941,13 @@ pub const Ir = struct {
         return depth - effect.pops + effect.pushes;
     }
 
-    fn flowTo(self: *Ir, depths: []?u32, from: Index, to: usize, depth: u32) VerifyError!void {
-        if (to >= depths.len) return self.verifyFail(from, VerifyError.MissingEnd);
-        if (depths[to]) |existing| {
-            if (existing != depth) return self.verifyFail(from, VerifyError.StackDepthMismatch);
+    fn flowTo(self: *Ir, states: []?FlowState, from: Index, to: usize, state: FlowState) VerifyError!void {
+        if (to >= states.len) return self.verifyFail(from, VerifyError.MissingEnd);
+        if (states[to]) |existing| {
+            if (existing.depth != state.depth) return self.verifyFail(from, VerifyError.StackDepthMismatch);
+            if (existing.scope != state.scope) return self.verifyFail(from, VerifyError.ScopeMismatch);
         } else {
-            depths[to] = depth;
+            states[to] = state;
         }
     }
 
@@ -864,16 +965,17 @@ pub const Ir = struct {
             .get_constant => .GetConstant,
             .get_constant_mutable => .GetConstantMutable,
             .push_string => .PushString,
-            .push_var => .PushVar,
             .call_function_constant => .CallFunctionConstant,
             .call_tail_function_constant => .CallTailFunctionConstant,
             .jump => |j| j.op,
             .jump_back => |j| j.op,
             .w_enter => .MatchWindowEnter,
+            .match_release => .MatchRelease,
+            .match_reserve => .MatchReserve,
             .match_scrutinee => .MatchScrutinee,
             .match_sub_scrutinee => .MatchSubScrutinee,
             .match_iter_init => .MatchIterInit,
-            .match_bind => .MatchBind,
+            .match_bind => |m| m.op,
             .match_elem => .MatchElem,
             .match_slice => .MatchSlice,
             .match_type => .MatchType,
@@ -919,6 +1021,7 @@ pub const Ir = struct {
             .CaptureLocal,
             .GetLocal,
             .GetLocalMove,
+            .MatchNullIfUnbound,
             => switch (operand) {
                 .byte => |b| b.byte,
                 else => null,
@@ -928,7 +1031,8 @@ pub const Ir = struct {
     }
 
     /// Return the frame-local slot overwritten without reading its previous value,
-    /// or null. Match scratch registers belong to a separate address space.
+    /// or null. Match registers sit in frame slots above every local and are not
+    /// tracked here.
     pub fn localSlotDefOperand(op: OpCode, operand: Operand) ?u32 {
         return switch (op) {
             .BindLocal, .SetLocal => switch (operand) {
@@ -966,6 +1070,10 @@ const testing = std.testing;
 
 fn testRegion(n: usize) Region {
     return Region.new(n, n + 1);
+}
+
+fn testReg(n: u8) Ir.Reg {
+    return @enumFromInt(n);
 }
 
 test "simple ops and byte operands" {
@@ -1081,11 +1189,11 @@ test "failing match ops end with their window's fail offset" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 1, .target = 4 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(0), .width = 1, .target = 4 } }, testRegion(0));
     _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(1));
     _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(0), .class = .object } }, testRegion(2));
     _ = try ir.push(allocator, .{ .none = .MatchRefail }, testRegion(3));
-    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(4));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(0), .count = 1 } }, testRegion(4));
     _ = try ir.push(allocator, .{ .none = .End }, testRegion(5));
 
     var chunk = Chunk{ .source_region = testRegion(0) };
@@ -1093,8 +1201,6 @@ test "failing match ops end with their window's fail offset" {
     try ir.writeTo(allocator, &chunk);
 
     try testing.expectEqualSlices(u8, &[_]u8{
-        @intFromEnum(OpCode.MatchWindowEnter),
-        1,
         @intFromEnum(OpCode.MatchScrutinee),
         0,
         @intFromEnum(OpCode.MatchType),
@@ -1105,7 +1211,44 @@ test "failing match ops end with their window's fail offset" {
         @intFromEnum(OpCode.MatchRefail),
         0x00,
         0x00,
-        @intFromEnum(OpCode.MatchWindowExit),
+        @intFromEnum(OpCode.MatchRelease),
+        0,
+        1,
+        @intFromEnum(OpCode.End),
+    }, chunk.code.items);
+}
+
+test "a zero-byte instruction as a jump and fail target keeps offsets" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(0), .width = 1, .target = 4 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(0), .class = .object } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .jump = .{ .op = .Jump, .target = 4 } }, testRegion(3));
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 0 } }, testRegion(4));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(0), .count = 1 } }, testRegion(5));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(6));
+
+    var chunk = Chunk{ .source_region = testRegion(0) };
+    defer chunk.deinit(allocator);
+    try ir.writeTo(allocator, &chunk);
+
+    try testing.expectEqualSlices(u8, &[_]u8{
+        @intFromEnum(OpCode.MatchScrutinee),
+        0,
+        @intFromEnum(OpCode.MatchType),
+        0,
+        @intFromEnum(MatchTypeClass.object),
+        0x00,
+        0x03,
+        @intFromEnum(OpCode.Jump),
+        0x00,
+        0x00,
+        @intFromEnum(OpCode.MatchRelease),
+        0,
+        1,
         @intFromEnum(OpCode.End),
     }, chunk.code.items);
 }
@@ -1195,6 +1338,60 @@ test "verify accepts a loop with a balanced body" {
     _ = try ir.push(allocator, .{ .none = .End }, testRegion(6));
 
     try ir.verify(allocator, 2);
+}
+
+test "verify counts a reservation's pushes as frame slots" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 2 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .byte = .{ .op = .GetLocal, .byte = 1 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .none = .Drop }, testRegion(2));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(3));
+
+    try ir.verify(allocator, 1);
+}
+
+test "verify rejects a reservation after a branch" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .get_constant = 0 }, testRegion(0));
+    const jump = try ir.push(allocator, .{ .jump = .{ .op = .JumpIfFailure, .target = Ir.unpatched_jump } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(2));
+    ir.patchJumpTarget(jump);
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(3));
+
+    try testing.expectError(Ir.VerifyError.MisplacedReserve, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+}
+
+test "verify rejects a second reservation" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(2));
+
+    try testing.expectError(Ir.VerifyError.MisplacedReserve, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 1), ir.verify_failure.?);
+}
+
+test "verify rejects a loop back to the reservation" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 0 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .jump_back = .{ .op = .JumpBack, .target = 0 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(2));
+
+    try testing.expectError(Ir.VerifyError.MisplacedReserve, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 1), ir.verify_failure.?);
 }
 
 test "verify rejects popping past the frame" {
@@ -1325,14 +1522,15 @@ test "verify rejects a register past the window width" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 1, .target = 3 } }, testRegion(0));
-    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(1));
-    _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(1), .class = .array } }, testRegion(2));
-    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(3));
-    _ = try ir.push(allocator, .{ .none = .End }, testRegion(4));
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 2 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(0), .width = 1, .target = 4 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(1), .class = .array } }, testRegion(3));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(0), .count = 1 } }, testRegion(4));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(5));
 
     try testing.expectError(Ir.VerifyError.RegisterOutsideWindow, ir.verify(allocator, 1));
-    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+    try testing.expectEqual(@as(Ir.Index, 3), ir.verify_failure.?);
 }
 
 test "verify rejects a register after its window's fail block" {
@@ -1340,13 +1538,14 @@ test "verify rejects a register after its window's fail block" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 1, .target = 2 } }, testRegion(0));
-    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(1));
-    _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(0), .class = .array } }, testRegion(2));
-    _ = try ir.push(allocator, .{ .none = .End }, testRegion(3));
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(0), .width = 1, .target = 3 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(0), .class = .array } }, testRegion(3));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(4));
 
     try testing.expectError(Ir.VerifyError.RegisterOutsideWindow, ir.verify(allocator, 1));
-    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+    try testing.expectEqual(@as(Ir.Index, 3), ir.verify_failure.?);
 }
 
 test "verify rejects a register comparand wider than a byte" {
@@ -1354,14 +1553,15 @@ test "verify rejects a register comparand wider than a byte" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 1, .target = 3 } }, testRegion(0));
-    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(1));
-    _ = try ir.push(allocator, .{ .match_cmp = .{ .reg = @enumFromInt(0), .kind = .reg, .arg = 256 } }, testRegion(2));
-    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(3));
-    _ = try ir.push(allocator, .{ .none = .End }, testRegion(4));
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(0), .width = 1, .target = 4 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .match_cmp = .{ .reg = @enumFromInt(0), .kind = .reg, .arg = 256 } }, testRegion(3));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(0), .count = 1 } }, testRegion(4));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(5));
 
     try testing.expectError(Ir.VerifyError.RegisterOutsideWindow, ir.verify(allocator, 1));
-    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+    try testing.expectEqual(@as(Ir.Index, 3), ir.verify_failure.?);
 }
 
 test "verify checks a sub-scrutinee source against the enclosing window" {
@@ -1369,15 +1569,16 @@ test "verify checks a sub-scrutinee source against the enclosing window" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 2, .target = 4 } }, testRegion(0));
-    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 3, .target = 3 } }, testRegion(1));
-    _ = try ir.push(allocator, .{ .match_sub_scrutinee = .{ .dst = @enumFromInt(0), .parent_src = @enumFromInt(2) } }, testRegion(2));
-    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(3));
-    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(4));
-    _ = try ir.push(allocator, .{ .none = .End }, testRegion(5));
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 5 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(0), .width = 2, .target = 5 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(2), .width = 3, .target = 4 } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .match_sub_scrutinee = .{ .dst = @enumFromInt(2), .parent_src = @enumFromInt(2) } }, testRegion(3));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(2), .count = 3 } }, testRegion(4));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(0), .count = 2 } }, testRegion(5));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(6));
 
     try testing.expectError(Ir.VerifyError.RegisterOutsideWindow, ir.verify(allocator, 1));
-    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+    try testing.expectEqual(@as(Ir.Index, 3), ir.verify_failure.?);
 }
 
 test "verify rejects a failing op at a different depth than its fail block" {
@@ -1385,16 +1586,141 @@ test "verify rejects a failing op at a different depth than its fail block" {
     var ir = Ir{};
     defer ir.deinit(allocator);
 
-    _ = try ir.push(allocator, .{ .w_enter = .{ .width = 1, .target = 5 } }, testRegion(0));
-    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(1));
-    _ = try ir.push(allocator, .{ .get_constant = 0 }, testRegion(2));
-    _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(0), .class = .array } }, testRegion(3));
-    _ = try ir.push(allocator, .{ .none = .Drop }, testRegion(4));
-    _ = try ir.push(allocator, .{ .none = .MatchWindowExit }, testRegion(5));
-    _ = try ir.push(allocator, .{ .none = .End }, testRegion(6));
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(0), .width = 1, .target = 6 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .get_constant = 0 }, testRegion(3));
+    _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(0), .class = .array } }, testRegion(4));
+    _ = try ir.push(allocator, .{ .none = .Drop }, testRegion(5));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(0), .count = 1 } }, testRegion(6));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(7));
 
     try testing.expectError(Ir.VerifyError.StackDepthMismatch, ir.verify(allocator, 1));
-    try testing.expectEqual(@as(Ir.Index, 3), ir.verify_failure.?);
+    try testing.expectEqual(@as(Ir.Index, 4), ir.verify_failure.?);
+}
+
+// A root window over r0 with a nested window over r1 whose failure path
+// releases r1 and cascades to the root's failure block.
+fn pushRefailPattern(ir: *Ir, allocator: Allocator, release_on_fail: bool) !void {
+    const shift: Ir.Index = if (release_on_fail) 1 else 0;
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 2 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = testReg(0), .width = 1, .target = 10 + shift } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = testReg(0) } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = testReg(1), .width = 1, .target = 7 } }, testRegion(3));
+    _ = try ir.push(allocator, .{ .match_sub_scrutinee = .{ .dst = testReg(1), .parent_src = testReg(0) } }, testRegion(4));
+    _ = try ir.push(allocator, .{ .match_type = .{ .reg = testReg(1), .class = .array } }, testRegion(5));
+    _ = try ir.push(allocator, .{ .jump = .{ .op = .Jump, .target = 8 + shift } }, testRegion(6));
+    if (release_on_fail) {
+        _ = try ir.push(allocator, .{ .match_release = .{ .start = testReg(1), .count = 1 } }, testRegion(7));
+    }
+    _ = try ir.push(allocator, .{ .none = .MatchRefail }, testRegion(8));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = testReg(1), .count = 1 } }, testRegion(9));
+    _ = try ir.push(allocator, .{ .jump = .{ .op = .Jump, .target = 11 + shift } }, testRegion(10));
+    _ = try ir.push(allocator, .{ .none = .MatchFail }, testRegion(11));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = testReg(0), .count = 1 } }, testRegion(12));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(13));
+}
+
+test "verify accepts a nested window that releases before refailing" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    try pushRefailPattern(&ir, allocator, true);
+    try ir.verify(allocator, 1);
+}
+
+test "verify rejects a nested window that refails without releasing" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    try pushRefailPattern(&ir, allocator, false);
+    try testing.expectError(Ir.VerifyError.ScopeMismatch, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 7), ir.verify_failure.?);
+}
+
+test "verify rejects a nested window that retries without releasing" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 2 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(0), .width = 1, .target = 11 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = @enumFromInt(0) } }, testRegion(2));
+    const loop = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(0), .class = .object } }, testRegion(3));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(1), .width = 1, .target = 8 } }, testRegion(4));
+    _ = try ir.push(allocator, .{ .match_sub_scrutinee = .{ .dst = @enumFromInt(1), .parent_src = @enumFromInt(0) } }, testRegion(5));
+    _ = try ir.push(allocator, .{ .match_type = .{ .reg = @enumFromInt(1), .class = .array } }, testRegion(6));
+    _ = try ir.push(allocator, .{ .jump = .{ .op = .Jump, .target = 9 } }, testRegion(7));
+    _ = try ir.push(allocator, .{ .jump_back = .{ .op = .JumpBack, .target = loop } }, testRegion(8));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(1), .count = 1 } }, testRegion(9));
+    _ = try ir.push(allocator, .{ .jump = .{ .op = .Jump, .target = 12 } }, testRegion(10));
+    _ = try ir.push(allocator, .{ .none = .MatchFail }, testRegion(11));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(0), .count = 1 } }, testRegion(12));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(13));
+
+    try testing.expectError(Ir.VerifyError.ScopeMismatch, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 8), ir.verify_failure.?);
+}
+
+test "verify rejects a release that does not match the open window" {
+    const allocator = testing.allocator;
+    const Case = struct { start: u8, count: u8 };
+    for ([_]Case{ .{ .start = 1, .count = 1 }, .{ .start = 0, .count = 2 } }) |case| {
+        var ir = Ir{};
+        defer ir.deinit(allocator);
+
+        _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 2 } }, testRegion(0));
+        _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(0), .width = 1, .target = 2 } }, testRegion(1));
+        _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(case.start), .count = case.count } }, testRegion(2));
+        _ = try ir.push(allocator, .{ .none = .End }, testRegion(3));
+
+        try testing.expectError(Ir.VerifyError.ReleaseMismatch, ir.verify(allocator, 1));
+        try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+    }
+}
+
+test "verify rejects a release with no open window" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(0), .count = 1 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(2));
+
+    try testing.expectError(Ir.VerifyError.ReleaseMismatch, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 1), ir.verify_failure.?);
+}
+
+test "verify rejects ending the frame with a window open" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(0), .width = 1, .target = 2 } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(2));
+
+    try testing.expectError(Ir.VerifyError.ScopeMismatch, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
+}
+
+test "verify rejects a window outside the reserved slots" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    // Slot 1 holds the pushed scrutinee, not a reserved register.
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 1 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .get_constant = 0 }, testRegion(1));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = @enumFromInt(1), .width = 1, .target = 3 } }, testRegion(2));
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = @enumFromInt(1), .count = 1 } }, testRegion(3));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(4));
+
+    try testing.expectError(Ir.VerifyError.RegisterOutsideReserve, ir.verify(allocator, 1));
+    try testing.expectEqual(@as(Ir.Index, 2), ir.verify_failure.?);
 }
 
 test "verify rejects a failing op outside a window" {

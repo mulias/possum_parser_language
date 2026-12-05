@@ -5,17 +5,17 @@
   ==============1:Str.Length==============
   Str.Length(S) = S -> ("\u000000".. * L) $ L
   ========================================
-  0000    | PushVar L
-  0002    | GetLocalMove l0
-  0004    | JumpIfFailure 4 -> 30
-  0007    | MatchWindowEnter 2
-  0009    | MatchScrutinee r0
-  0011    | MatchRepeatRange r0 r1 _0_.. fail->28
-  0022    | MatchBind l1 r1
-  0025    | Jump 25 -> 29
-  0028    | MatchFail
-  0029    | MatchWindowExit
-  0030    | TakeRight 30 -> 35
-  0033    | GetLocalMove l1
-  0035    | End
+  0000    | PushUnderscoreVar
+  0001    | MatchReserve 2
+  0003    | GetLocalMove l0
+  0005    | JumpIfFailure 5 -> 31
+  0008    | MatchScrutinee r2
+  0010    | MatchRepeatRange r2 r3 _0_.. fail->27
+  0021    | MatchBind l1 r3
+  0024    | Jump 24 -> 28
+  0027    | MatchFail
+  0028    | MatchRelease r2 2
+  0031    | TakeRight 31 -> 36
+  0034    | GetLocalMove l1
+  0036    | End
   ========================================

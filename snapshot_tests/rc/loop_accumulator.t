@@ -11,8 +11,8 @@ place every iteration.
   merges:            38 in place, 1 copied
   inserts:           0 in place, 0 copied
   husks:             1 parked, 0 reused
-  strings interned:  8
-  strings size:      24 chars
+  strings interned:  9
+  strings size:      28 chars
   bytes in use:      192
 
   $ PRINT_MEMORY_REPORT=true DISABLE_RC_FAST_PATHS=true possum -p '("a" $ [1]) * 40 $ "ok"' -i 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -24,6 +24,6 @@ place every iteration.
   merges:            0 in place, 39 copied
   inserts:           0 in place, 0 copied
   husks:             0 parked, 0 reused
-  strings interned:  8
-  strings size:      24 chars
+  strings interned:  9
+  strings size:      28 chars
   bytes in use:      192

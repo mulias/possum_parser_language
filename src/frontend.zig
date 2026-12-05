@@ -387,37 +387,25 @@ fn selectConstraintLowerings(self: *Frontend) !void {
     }
 }
 
-// Diagnose unsupported match constraints and stalled scheduling cycles before
-// bytecode emission.
+// Reject unsupported match constraints before bytecode emission.
 fn reportUnsupportedPatterns(self: *Frontend) !void {
     var iter = self.goals.iterator();
     while (iter.next()) |entry| {
-        const module_id = entry.key_ptr.*;
         const ast = &entry.value_ptr.*.ast;
         for (ast.goals.items) |rnode| switch (rnode.node) {
             .match => |match| for (match.arms.items) |arm| {
-                try self.checkPatternScope(module_id, arm.constraints.items, arm.region);
+                try checkPatternScope(arm.constraints.items);
             },
             else => {},
         };
         for (ast.constraint_sets.items) |set| {
-            try self.checkPatternScope(module_id, set.constraints.items, set.region);
+            try checkPatternScope(set.constraints.items);
         }
     }
 }
 
-fn checkPatternScope(self: *Frontend, module_id: Module.Id, constraints: []const Ast.Constraint, region: Region) !void {
-    if (!goal_lowering.hasUnsupported(constraints)) return;
-    if (goal_lowering.hasUnresolvableCycle(constraints)) {
-        try self.printError(
-            module_id,
-            region,
-            "unresolvable cycle in pattern: its constraints each depend on a value another binds, so no evaluation order exists",
-            .{},
-        );
-        return Error.UnresolvablePatternCycle;
-    }
-    return Error.UnsupportedPattern;
+fn checkPatternScope(constraints: []const Ast.Constraint) !void {
+    if (goal_lowering.hasUnsupported(constraints)) return Error.UnsupportedPattern;
 }
 
 fn analyzeGoalBindings(self: *Frontend) !void {
@@ -435,6 +423,7 @@ fn analyzeGoalBindings(self: *Frontend) !void {
 
 // Report binding diagnostics with their owning module and source region.
 fn reportGoalDiagnostics(self: *Frontend) !void {
+    var has_cycle = false;
     for (self.goal_diagnostics.items) |diagnostic| {
         const module_id = diagnostic.module_id;
         const region = diagnostic.region;
@@ -474,9 +463,19 @@ fn reportGoalDiagnostics(self: *Frontend) !void {
                 "pattern part is unbound here: a pattern can solve at most one unbound part",
                 .{},
             ),
+            .cycle => {
+                has_cycle = true;
+                try self.printError(
+                    module_id,
+                    region,
+                    "unresolvable cycle in pattern: its constraints each depend on a value another binds, so no evaluation order exists",
+                    .{},
+                );
+            },
         }
     }
 
+    if (has_cycle) return Error.UnresolvablePatternCycle;
     if (self.goal_diagnostics.items.len > 0) return Error.UnboundVariable;
 }
 

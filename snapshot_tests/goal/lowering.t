@@ -14,7 +14,7 @@ chunk, is lowered too.
         scrutinee: (call json)
         %0 = scrutinee
         (arm
-          (solve_repeat %0 solvable=0
+          (solve_repeat %0 solvable=0 (empty_unbound ~0)
             pattern: (set
               %0 = scrutinee
               %1 = elem %0 0
@@ -25,7 +25,8 @@ chunk, is lowered too.
               (bind %1 A~0)
                 lowering: step)
             count: (bind N~1))
-            lowering: repeat array len=1 loop count=single))
+            lowering: repeat array len=1 loop count=single
+          (null_after ~0)))
       N~1)
 
 A template of literals around one binder takes the static layout; any
@@ -305,7 +306,7 @@ Repeats by pattern shape, each with how its count solves.
         scrutinee: (call json)
         %0 = scrutinee
         (arm
-          (solve_repeat %0 solvable=0
+          (solve_repeat %0 solvable=0 (empty_unbound ~0 ~1)
             pattern: (set
               %0 = scrutinee
               (is_type %0 object)
@@ -324,7 +325,8 @@ Repeats by pattern shape, each with how its count solves.
                 lowering: search scan_bind)
             count: (bind N~2)
             count: 2)
-            lowering: repeat object_search pair_len=1 count=product))
+            lowering: repeat object_search pair_len=1 count=product
+          (null_after ~0 ~1)))
       N~2)
 
   $ possum -p 'json -> ("a" * (2..3 * N)) $ N' -i ''
@@ -450,3 +452,129 @@ A constraint with no lowering is unsupported; compiling it fails.
           lowering: search scan_bind))
   [UnsupportedPattern]
   [1]
+
+A repeat lists the chunk variables it leaves unbound when it matches no
+chunk. A later bare occurrence binds or compares (`maybe`), a read is
+preceded by `null_before`, and a variable nothing else binds gets
+`null_after`.
+
+  $ possum -p 'Inc(X) = X + 1 ; input -> [([A] * N), ([A] * M), Inc(A), ([B] * L)] $ [A, B]' -i ''
+  Inc(X) =
+    (merge X~0 1)
+  
+  main =
+    (seq result=1
+      (match
+        scrutinee: (call input)
+        %0 = scrutinee
+        %1 = elem %0 0
+        %2 = elem %0 1
+        %3 = elem %0 2
+        %4 = elem %0 3
+        (arm
+          (is_type %0 array)
+            lowering: step
+          (len_eq %0 4)
+            lowering: step
+          (solve_repeat %4 solvable=0 (empty_unbound ~3)
+            pattern: (set
+              %0 = scrutinee
+              %1 = elem %0 0
+              (is_type %0 array)
+                lowering: step
+              (len_eq %0 1)
+                lowering: step
+              (bind %1 B~3)
+                lowering: step)
+            count: (bind L~4))
+            lowering: repeat array len=1 loop count=single
+          (solve_repeat %1 solvable=0 (empty_unbound ~0)
+            pattern: (set
+              %0 = scrutinee
+              %1 = elem %0 0
+              (is_type %0 array)
+                lowering: step
+              (len_eq %0 1)
+                lowering: step
+              (bind %1 A~0)
+                lowering: step)
+            count: (bind N~1))
+            lowering: repeat array len=1 loop count=single
+          (solve_repeat %2 solvable=0
+            pattern: (set
+              %0 = scrutinee
+              %1 = elem %0 0
+              (is_type %0 array)
+                lowering: step
+              (len_eq %0 1)
+                lowering: step
+              (bind %1 A~0 maybe)
+                lowering: step)
+            count: (bind M~2))
+            lowering: repeat array len=1 loop count=single
+          (null_before ~0)
+          (eval_eq %3 (call Inc [A~0]))
+            lowering: step
+          (null_after ~3)))
+      (array [
+        A~0
+        B~3
+      ]))
+
+A computed key that reads the variable its value binds is tested after the
+value, against each candidate member. A bare range limit binds before the
+other limit is evaluated, and a count binds before an array chunk compares.
+
+  $ possum -p 'Id(X) = X ; Dec(X) = X - 1 ; input -> [{Id(V): V}, (Dec(A)..A), ([B] * B)] $ [V, A, B]' -i ''
+  Id(X) =
+    X~0
+  
+  Dec(X) =
+    (merge X~0 -1)
+  
+  main =
+    (seq result=1
+      (match
+        scrutinee: (call input)
+        %0 = scrutinee
+        %1 = elem %0 0
+        %2 = elem %0 1
+        %3 = elem %0 2
+        (arm
+          (is_type %0 array)
+            lowering: step
+          (len_eq %0 3)
+            lowering: step
+          (is_type %1 object)
+            lowering: step
+          (keys_exact %1 1)
+            lowering: step
+          (search_key %1 value_first
+            key: (set
+              %0 = scrutinee
+              (eval_eq %0 (call Id [V~0]))
+                lowering: step)
+            value: (set
+              %0 = scrutinee
+              (bind %0 V~0)
+                lowering: step))
+            lowering: search scan_match
+          (in_range %2 (call Dec [A~1]) (bind A~1))
+            lowering: step
+          (solve_repeat %3 solvable=0
+            pattern: (set
+              %0 = scrutinee
+              %1 = elem %0 0
+              (is_type %0 array)
+                lowering: step
+              (len_eq %0 1)
+                lowering: step
+              (eq_slot %1 B~2)
+                lowering: step)
+            count: (bind B~2))
+            lowering: repeat array len=1 loop count=single))
+      (array [
+        V~0
+        A~1
+        B~2
+      ]))

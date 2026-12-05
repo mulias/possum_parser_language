@@ -9,15 +9,15 @@ pub const SlotSet = std.bit_set.StaticBitSet(max_locals);
 
 /// Last-use analysis for frame-local slots over verified IR. deaths[i] contains
 /// slots whose final read on every reachable path occurs at instruction i.
-/// Definitions kill prior liveness; match scratch registers are a separate address
-/// space. Bindings only overwrite slots unbound or out of scope on every incoming
+/// Definitions kill prior liveness; match registers sit in frame slots above the
+/// locals and are not tracked. Bindings only overwrite slots unbound or out of scope on every incoming
 /// path, so they kill liveness even when the match fails. Paths that skip remaining
 /// reads retain the slot conservatively.
 pub const Liveness = struct {
     deaths: []SlotSet,
 
     /// Compute local-slot deaths for verified IR. Only frame-local operands count;
-    /// match scratch registers use a separate address space.
+    /// match registers are not tracked.
     pub fn analyze(allocator: Allocator, ir: *const Ir) Allocator.Error!Liveness {
         const insns = ir.instructions.items;
 
@@ -74,6 +74,7 @@ fn instructionReads(operand: Ir.Operand) SlotSet {
     var reads = SlotSet.initEmpty();
     switch (operand) {
         .match_cmp => |m| if (m.kind == .slot) reads.set(@intCast(m.arg)),
+        .match_bind => |m| if (m.op == .MatchBindOrCmp) reads.set(m.slot),
         .match_bound => |m| if (m.kind == .read) reads.set(@intCast(m.arg)),
         .match_repeat_range => |m| {
             if (m.lower_kind == .read) reads.set(@intCast(m.lower_arg));
@@ -112,7 +113,7 @@ fn liveOut(insns: []const Ir.Insn, live_in: []const SlotSet, fail_targets: []con
         return out;
     }
     switch (op.stackEffect()) {
-        .fixed, .call => return live_in[i + 1],
+        .fixed, .call, .reserve => return live_in[i + 1],
         .branch => |branch| {
             const target = switch (operand) {
                 .jump => |j| j.target,
@@ -220,4 +221,59 @@ test "a SetLocal definition ends the previous value's live range" {
     try testing.expectEqual(slots(&.{0}), liveness.deaths[0]);
     try testing.expectEqual(slots(&.{}), liveness.deaths[1]);
     try testing.expectEqual(slots(&.{0}), liveness.deaths[2]);
+}
+
+// A repeat loop whose first exit lands on a block after the back jump that
+// leaves the local unbound, then a null default for the still-unbound local.
+test "a bind-or-compare and a null default read the local they may write" {
+    const allocator = testing.allocator;
+    var ir = Ir{};
+    defer ir.deinit(allocator);
+
+    const local = 3;
+    _ = try ir.push(allocator, .{ .match_reserve = .{ .count = 4 } }, testRegion(0));
+    _ = try ir.push(allocator, .{ .byte = .{ .op = .GetLocal, .byte = local } }, testRegion(1));
+    _ = try ir.push(allocator, .{ .none = .Drop }, testRegion(2));
+    _ = try ir.push(allocator, .{ .w_enter = .{ .start = testReg(0), .width = 3, .target = 14 } }, testRegion(3));
+    _ = try ir.push(allocator, .{ .match_scrutinee = .{ .dst = testReg(0) } }, testRegion(4));
+    const first = try ir.push(allocator, .{ .match_repeat_next = .{
+        .src = testReg(0),
+        .base = testReg(1),
+        .len = 1,
+        .chunk_dst = testReg(2),
+        .target = Ir.unpatched_jump,
+    } }, testRegion(5));
+    _ = try ir.push(allocator, .{ .match_bind = .{ .op = .MatchBindOrCmp, .slot = local, .src = testReg(2) } }, testRegion(6));
+    const head = ir.nextIndex();
+    const next = try ir.push(allocator, .{ .match_repeat_next = .{
+        .src = testReg(0),
+        .base = testReg(1),
+        .len = 1,
+        .chunk_dst = testReg(2),
+        .target = Ir.unpatched_jump,
+    } }, testRegion(7));
+    _ = try ir.push(allocator, .{ .match_cmp = .{ .reg = testReg(2), .kind = .slot, .arg = local } }, testRegion(8));
+    _ = try ir.push(allocator, .{ .jump_back = .{ .op = .JumpBack, .target = head } }, testRegion(9));
+    ir.patchJumpTarget(first);
+    _ = try ir.push(allocator, .{ .none = .PushUnderscoreVar }, testRegion(10));
+    _ = try ir.push(allocator, .{ .byte = .{ .op = .SetLocal, .byte = local } }, testRegion(11));
+    ir.patchJumpTarget(next);
+    _ = try ir.push(allocator, .{ .byte = .{ .op = .MatchNullIfUnbound, .byte = local } }, testRegion(12));
+    const ok = try ir.push(allocator, .{ .jump = .{ .op = .Jump, .target = Ir.unpatched_jump } }, testRegion(13));
+    _ = try ir.push(allocator, .{ .none = .MatchFail }, testRegion(14));
+    ir.patchJumpTarget(ok);
+    _ = try ir.push(allocator, .{ .match_release = .{ .start = testReg(0), .count = 3 } }, testRegion(15));
+    _ = try ir.push(allocator, .{ .none = .End }, testRegion(16));
+
+    try ir.verify(allocator, 1);
+
+    var liveness = try Liveness.analyze(allocator, &ir);
+    defer liveness.deinit(allocator);
+
+    try testing.expectEqual(slots(&.{}), liveness.deaths[1]);
+    try testing.expectEqual(slots(&.{local}), liveness.deaths[12]);
+}
+
+fn testReg(n: u8) Ir.Reg {
+    return @enumFromInt(n);
 }

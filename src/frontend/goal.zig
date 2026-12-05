@@ -46,6 +46,7 @@ pub const Error = error{
     InvalidImport,
     InvalidPatternNode,
     InvalidFunctionArgument,
+    InvalidRepeatCount,
     MultipleMainParsers,
     DuplicateParameterName,
     NamespacedParameterName,
@@ -747,13 +748,10 @@ fn convertValue(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
         .True => self.addGoal(.true, region),
         .Null => self.addGoal(.null, region),
         .NumberFloat => |f| self.addGoal(.{ .number_float = f }, region),
-        .NumberString => |ns| if (ns.toFloat()) |f|
-            self.addGoal(.{ .number_float = f }, region)
-        else |_|
-            self.addGoal(.{ .number_string = .{
-                .number = try self.alloc().dupe(u8, ns.number),
-                .negated = ns.negated,
-            } }, region),
+        .NumberString => |ns| self.addGoal(.{ .number_string = .{
+            .number = try self.alloc().dupe(u8, ns.number),
+            .negated = ns.negated,
+        } }, region),
         .String => |s| self.addGoal(.{ .string = try self.alloc().dupe(u8, s) }, region),
         .Identifier => |ident| switch (ident.kind) {
             .Value => self.parsedIdentGoal(ident, .value, region),
@@ -922,13 +920,10 @@ fn convertPattern(self: *Goal, rnode: *ParsedAst.RNode) Error!*Pattern.RNode {
         .True => .true,
         .Null => .null,
         .NumberFloat => |f| .{ .number_float = f },
-        .NumberString => |ns| if (ns.toFloat()) |f|
-            Pattern.Node{ .number_float = f }
-        else |_|
-            Pattern.Node{ .number_string = .{
-                .number = try self.alloc().dupe(u8, ns.number),
-                .negated = ns.negated,
-            } },
+        .NumberString => |ns| .{ .number_string = .{
+            .number = try self.alloc().dupe(u8, ns.number),
+            .negated = ns.negated,
+        } },
         .String => |s| .{ .string = try self.alloc().dupe(u8, s) },
         .Identifier => |ident| if (ident.kind == .Parser) {
             try self.printError(region, "Parser variable not allowed in pattern", .{});
@@ -1287,7 +1282,7 @@ fn foldedPatternRepeat(
         },
         .null, .true, .false => {
             if (count < 0 or count != @floor(count)) return null;
-            if (count == 0) return try Pattern.create(self.alloc(), .null, region);
+            if (count == 0 and left.node != .null) return try Pattern.create(self.alloc(), .false, region);
             return left;
         },
         .range => |r| {
@@ -1501,6 +1496,7 @@ fn lowerPattern(
             } }, region);
         },
         .repeat => {
+            try self.checkLiteralRepeatCount(pattern);
             // Flatten nested repeats and count products into one factor list.
             var count_factors = ArrayList(Ast.Part).empty;
             var base = pattern;
@@ -1866,6 +1862,7 @@ fn lowerObjectMerge(
                 } }, part.region);
             },
             .repeat => {
+                try self.checkLiteralRepeatCount(part);
                 var base = part;
                 var count_factors = ArrayList(Ast.Part).empty;
                 while (base.node == .repeat) {
@@ -1904,6 +1901,42 @@ fn concatLiterals(self: *Goal, parts: []const *Pattern.RNode) Error![]const u8 {
     return bytes;
 }
 
+// A count written as number literals that is negative or fractional cannot
+// repeat a chunk that is never a number.
+fn checkLiteralRepeatCount(self: *Goal, pattern: *Pattern.RNode) Error!void {
+    var product: f64 = 1;
+    var base = pattern;
+    while (base.node == .repeat) : (base = base.node.repeat.left) {
+        product *= literalCount(base.node.repeat.right) orelse return;
+    }
+    if (product >= 0 and @trunc(product) == product) return;
+    if (!neverNumber(base)) return;
+    try self.printError(pattern.node.repeat.right.region, "invalid repeat count", .{});
+    return Error.InvalidRepeatCount;
+}
+
+fn literalCount(count: *const Pattern.RNode) ?f64 {
+    return switch (count.node) {
+        .repeat => |product| (literalCount(product.left) orelse return null) *
+            (literalCount(product.right) orelse return null),
+        .negation => |inner| -(literalCount(inner) orelse return null),
+        else => constPatternNumber(count),
+    };
+}
+
+fn neverNumber(pattern: *const Pattern.RNode) bool {
+    return switch (pattern.node) {
+        .array, .object, .string, .string_template, .true, .false, .null => true,
+        .range => |range| isStringLimit(range.lower) or isStringLimit(range.upper),
+        else => false,
+    };
+}
+
+fn isStringLimit(limit: ?*Pattern.RNode) bool {
+    const pattern = limit orelse return false;
+    return pattern.node == .string;
+}
+
 // Append multiplied count factors recursively, treating other expressions as one factor.
 fn appendCountFactors(self: *Goal, count: *Pattern.RNode, factors: *ArrayList(Ast.Part)) Error!void {
     switch (count.node) {
@@ -1925,8 +1958,19 @@ fn patternPart(self: *Goal, pattern: *Pattern.RNode) Error!Ast.Part {
             .expr = try self.patternLiteralGoal(pattern),
         },
         .function_call => |expr| .{ .expr = expr },
+        .negation => if (negatesCall(pattern))
+            .{ .expr = try self.patternExprGoal(pattern) }
+        else
+            .{ .sub = try self.patternSet(pattern) },
         else => .{ .sub = try self.patternSet(pattern) },
     };
+}
+
+// A negated identifier stays a sub-pattern: binding analysis decides whether it binds.
+fn negatesCall(pattern: *Pattern.RNode) bool {
+    var inner = pattern;
+    while (inner.node == .negation) inner = inner.node.negation;
+    return inner.node == .function_call;
 }
 
 fn patternLimit(self: *Goal, bound: ?*Pattern.RNode) Error!Ast.Limit {
@@ -2325,8 +2369,8 @@ fn foldedRepeat(pattern: Ast.GoalNode, count: Ast.GoalNode) error{InvalidCharact
             .number_float = try numberValue(pattern) * count_float,
         },
         .null, .true, .false => if (count_float >= 0 and count_float == @floor(count_float))
-            // Zero repetitions merge nothing: the result is null.
-            (if (count_float == 0) .null else pattern)
+            // Zero repetitions give the empty value of the type.
+            (if (count_float == 0 and pattern != .null) .false else pattern)
         else
             null,
         else => null,
@@ -2532,6 +2576,11 @@ fn printGoal(self: *Goal, writer: *Writer, id: NodeId, indent: u32) Writer.Error
                 try printIndent(writer, indent + 1);
                 try writer.writeAll("(arm");
                 try self.printConstraints(writer, arm.constraints.items, indent + 2);
+                if (arm.null_after.len > 0) {
+                    try writer.writeAll("\n");
+                    try printIndent(writer, indent + 2);
+                    try printSlotList(writer, "null_after", arm.null_after);
+                }
                 try writer.writeAll(")");
             }
             try writer.writeAll(")");
@@ -2746,6 +2795,11 @@ fn printConstraints(
     indent: u32,
 ) Writer.Error!void {
     for (constraints) |constraint| {
+        if (constraint.null_before.len > 0) {
+            try writer.writeAll("\n");
+            try printIndent(writer, indent);
+            try printSlotList(writer, "null_before", constraint.null_before);
+        }
         try writer.writeAll("\n");
         try printIndent(writer, indent);
         try self.printConstraint(writer, constraint, indent);
@@ -2756,6 +2810,12 @@ fn printConstraints(
             try self.printLowering(writer, constraint.lowering, indent + 1);
         }
     }
+}
+
+fn printSlotList(writer: *Writer, label: []const u8, slots: []const u8) Writer.Error!void {
+    try writer.print("({s}", .{label});
+    for (slots) |slot| try writer.print(" ~{d}", .{slot});
+    try writer.writeAll(")");
 }
 
 fn printLowering(self: *Goal, writer: *Writer, lowering: Ast.Lowering, indent: u32) Writer.Error!void {
@@ -2845,7 +2905,7 @@ fn printNumMergeStep(writer: *Writer, step: Ast.NumMergeStep) Writer.Error!void 
         .placeholder => {},
     }
     if (step.negate) try writer.writeAll(" negate");
-    if (step.has_runtime_part) try writer.writeAll(" runtime");
+    if (step.terms.len > 0) try writer.writeAll(" runtime");
 }
 
 fn printBoolMergeStep(writer: *Writer, step: Ast.BoolMergeStep) Writer.Error!void {
@@ -2938,7 +2998,12 @@ fn printConstraint(
             try writer.writeAll(")");
         },
         .local => |c| try writer.print("(local %{d} {s})", .{ c.place, self.pathName(c.name) }),
-        .bind => |c| try writer.print("(bind %{d} {s}~{d})", .{ c.place, self.pathName(c.name), c.slot }),
+        .bind => |c| try writer.print("(bind %{d} {s}~{d}{s})", .{
+            c.place,
+            self.pathName(c.name),
+            c.slot,
+            if (c.maybe_bound) " maybe" else "",
+        }),
         .eq_slot => |c| try writer.print("(eq_slot %{d} {s}~{d})", .{ c.place, self.pathName(c.name), c.slot }),
         .eq_global => |c| try writer.print("(eq_global %{d} {s})", .{ c.place, self.pathName(c.name) }),
         .eval_eq => |c| {
@@ -2977,6 +3042,10 @@ fn printConstraint(
         .solve_repeat => |c| {
             try writer.print("(solve_repeat %{d}", .{c.place});
             if (c.solvable_index) |index| try writer.print(" solvable={d}", .{index});
+            if (c.empty_unbound.len > 0) {
+                try writer.writeAll(" ");
+                try printSlotList(writer, "empty_unbound", c.empty_unbound);
+            }
             try writer.writeAll("\n");
             try printIndent(writer, indent + 1);
             try writer.writeAll("pattern: ");
@@ -2990,7 +3059,7 @@ fn printConstraint(
             try writer.writeAll(")");
         },
         .search_key => |c| {
-            try writer.print("(search_key %{d}\n", .{c.place});
+            try writer.print("(search_key %{d}{s}\n", .{ c.place, if (c.value_first) " value_first" else "" });
             try printIndent(writer, indent + 1);
             try writer.writeAll("key: ");
             try self.printSet(writer, c.key, indent + 1);
@@ -3004,6 +3073,10 @@ fn printConstraint(
             try writer.print("(claim_members %{d}", .{c.place});
             if (c.exact) try writer.writeAll(" exact");
             if (c.solvable_index) |index| try writer.print(" solvable={d}", .{index});
+            if (c.empty_unbound.len > 0) {
+                try writer.writeAll(" ");
+                try printSlotList(writer, "empty_unbound", c.empty_unbound);
+            }
             try writer.writeAll("\n");
             try printIndent(writer, indent + 1);
             try writer.writeAll("pattern: ");

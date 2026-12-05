@@ -62,3 +62,63 @@
 
   $ possum -p '"a" * (0..1 + 1)' -i 'aaaaa'
   "aa"
+
+A parser repeated zero times returns `null`, unlike a value.
+
+  $ possum -p 'digit * 0' -i '5'
+  null
+
+  $ possum -p 'tuple(digit, $0)' -i ''
+  null
+
+  $ possum -p 'digit * -1' -i '5'
+  
+  Runtime Error: Invalid repeat count
+  
+  
+  program:1:8-10:
+  
+  1 \xe2\x96\x8f digit * -1 (esc)
+    \xe2\x96\x8f         ^^ (esc)
+  
+  [RuntimeError]
+  [1]
+
+  $ possum -p 'digit * 1.5' -i '5'
+  
+  Runtime Error: Invalid repeat count
+  
+  
+  program:1:8-11:
+  
+  1 \xe2\x96\x8f digit * 1.5 (esc)
+    \xe2\x96\x8f         ^^^ (esc)
+  
+  [RuntimeError]
+  [1]
+
+  $ possum -p 'const($-1) -> N & (digit * N)' -i '5'
+  
+  Runtime Error: Invalid repeat count
+  
+  
+  program:1:27-28:
+  
+  1 \xe2\x96\x8f const($-1) -> N & (digit * N) (esc)
+    \xe2\x96\x8f                            ^ (esc)
+  
+  [RuntimeError]
+  [1]
+
+  $ possum -p 'digit * (-1..2)' -i '5'
+  
+  Runtime Error: Invalid repeat count
+  
+  
+  program:1:0-15:
+  
+  1 \xe2\x96\x8f digit * (-1..2) (esc)
+    \xe2\x96\x8f ^^^^^^^^^^^^^^^ (esc)
+  
+  [RuntimeError]
+  [1]

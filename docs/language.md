@@ -108,6 +108,8 @@ In a value context all of the infix operators have similar behaviors, but do not
 | `V1 & V2`      | Same as `>`
 | `V1 ? V2 : V3` | Compute `V1`, if successful then compute `V2`. If `V1` fails then try `V3` instead |
 
+Repeating a value zero times gives the empty value of its type: `""`, `[]`, `{}`, `false`, or `0`. `null * 0` is `null`. A repeated parser differs: it returns `null` when it matches zero times. A count that is not a number, or is negative or fractional, is a runtime error unless both operands are numbers.
+
 Despite not interacting with the parsing state, values still have a concept of failure which is used in control flow. Values can fail by either calling the `@Fail` builtin function, or by failing to destructure against a pattern.
 
 ### Destructure
@@ -119,7 +121,9 @@ Patterns can contain variables that are both bound and unbound. Variables must b
 A binding made inside a parser that fails is out of scope afterward:
   - The right side of `|` and the else branch of `?:` run only after the left side or condition failed, so they do not see its bindings and may bind the same variable fresh.
   - A variable bound in every branch of an alternation is bound afterward. A variable bound in only some branches is neither bound nor unbound on the paths that follow; using it there is a compile error.
-  - Reading a variable that has no binding in scope — never bound, bound only in a failed alternative, or bound only inside a repeat body — is a compile error.
+  - Reading a variable that has no binding in scope — never bound, bound only in a failed alternative, bound only inside a repeat body, or bound only inside a function call argument — is a compile error.
+
+A destructure inside a value binds left to right: a variable bound in one operand of an array, object, merge, template, or `*` is bound in later operands and after the value. When the destructure fails, the value fails and its later operands do not run. A function call argument is a scope instead. A failed argument is still passed to the function, so a variable bound inside an argument is out of scope in later arguments and after the call: `K([2] -> [B]) $ B` is a compile error, while `([2] -> [B]) $ K(B)` is not.
 
 | Destructured Value      | Description                                               |
 | ----------------------- | --------------------------------------------------------- |
@@ -197,7 +201,7 @@ A repeat in a destructure, `p -> (P * C)`, matches a value that equals `P` merge
 | `p -> (("a".."z") * N)` | Match a string of codepoints in the range, bind `N` to the codepoint count |
 | `p -> (5 * N)`          | Match a number, bind `N` to the parsed value divided by 5. |
 
-Identity edge cases: `"" * C` and `0 * C` match only their own identity value, with canonical count 1. A count of 0 matches only the type's empty value (`""`, `[]`, `{}`); a bare variable pattern binds that empty value, while binds inside a structural pattern stay unbound since no iteration runs. A non-number count is a runtime error; a negative or fractional count fails the match for any non-number value.
+Identity edge cases: `"" * C` and `0 * C` match only their own identity value, with canonical count 1. A count of 0 matches only the type's empty value (`""`, `[]`, `{}`, `false`); a bare variable pattern binds that empty value. A repeat that matches zero chunks does not bind the variables in its chunk; if nothing else in the pattern binds them, they are `null`. `[A] * N` on `[]` binds `N` to 0 and `A` to `null`; `{"x": A, "y": ([A] * N)}` on `{"x": 7, "y": []}` binds `A` to 7. In a parser or a value, a count that is not a number is a runtime error; so is a negative or fractional count, unless the repeated value is a number. In a pattern such a count fails the match, and a count written as a negative or fractional number is a compile error when the chunk cannot be a number (`[A] * -1`).
 
 ## Parser Programs
 

@@ -219,6 +219,288 @@ steps earlier) and solves through the same runtime-typed residual.
   $ possum -p 'Pre(N) = "p%(N)" ; json -> [A, (Pre(A) + B)] $ B' -i '[2, "p2yz"]'
   "yz"
 
+A merge whose parts are all known evaluates the merge and compares it
+with the value. A boolean merge is "or".
+
+  $ possum -p 'const($7) -> (5 + Num.Inc(1)) $ 1' -i ''
+  1
+
+  $ possum -p 'const($8) -> (5 + Num.Inc(1)) $ 1' -i ''
+  
+  Parse Failure: value 8 did not match pattern (5 + Num.Inc(1))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:13-29:
+  
+  1 \xe2\x96\x8f const($8) -> (5 + Num.Inc(1)) $ 1 (esc)
+    \xe2\x96\x8f              ^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'T(X) = true ; const($true) -> (false + T(0)) $ 1' -i ''
+  1
+
+  $ possum -p 'T(X) = false ; const($true) -> (false + T(0)) $ 1' -i ''
+  
+  Parse Failure: value true did not match pattern (false + T(0))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:31-45:
+  
+  1 \xe2\x96\x8f T(X) = false ; const($true) -> (false + T(0)) $ 1 (esc)
+    \xe2\x96\x8f                                ^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($7) -> (Num.Inc(1) + Num.Inc(4)) $ 1' -i ''
+  1
+
+  $ possum -p 'const($"ab") -> ("a" + Array.First(["b"])) $ 1' -i ''
+  1
+
+  $ possum -p 'const($7) -> (A + Num.Inc(1)) $ A' -i ''
+  5
+
+A negated function call in a merge is an evaluated part, like the call.
+
+  $ possum -p 'const($7) -> (5 - Num.Inc(-3)) $ 1' -i ''
+  1
+
+  $ possum -p 'const($8) -> (5 - Num.Inc(-3)) $ 1' -i ''
+  
+  Parse Failure: value 8 did not match pattern (5 - Num.Inc(-3))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:13-30:
+  
+  1 \xe2\x96\x8f const($8) -> (5 - Num.Inc(-3)) $ 1 (esc)
+    \xe2\x96\x8f              ^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($6) -> (5 - -Num.Inc(0)) $ 1' -i ''
+  1
+
+  $ possum -p 'const($7) -> (B - Num.Inc(1)) $ B' -i ''
+  9
+
+  $ possum -p 'const($7) -> -Num.Inc(-8) $ 1' -i ''
+  1
+
+  $ possum -p 'const($7) -> (10 - A) $ A' -i ''
+  3
+
+  $ possum -p 'const([2, 5]) -> [A, 7 - A] $ A' -i ''
+  2
+
+A number merge accepts any mix of signs. Known parts other than constants
+are added or subtracted at match time, by whether their sign matches the
+leftover's. A non-number part fails the match.
+
+  $ possum -p 'const([2, 5]) -> [A, B - A] $ B' -i ''
+  7
+
+  $ possum -p 'const([2, 5]) -> [A, -A + B] $ B' -i ''
+  7
+
+  $ possum -p 'const([1, 7]) -> [B, 10 - A - B] $ A' -i ''
+  2
+
+  $ possum -p 'const([2, 5]) -> [A, 7 - A - Num.Inc(-1)] $ A' -i ''
+  2
+
+  $ possum -p 'const([2, 4]) -> [A, 7 - A - Num.Inc(0)] $ A' -i ''
+  2
+
+  $ possum -p 'const([2, 9]) -> [A, 7 - A - Num.Inc(0)] $ A' -i ''
+  
+  Parse Failure: value [2, 9] did not match pattern [A, 7 - A - Num.Inc(0)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:17-40:
+  
+  1 \xe2\x96\x8f const([2, 9]) -> [A, 7 - A - Num.Inc(0)] $ A (esc)
+    \xe2\x96\x8f                  ^^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($7) -> (10 - A - Num.Inc(0)) $ A' -i ''
+  2
+
+  $ possum -p 'const(["x", 5]) -> [A, B - A] $ B' -i ''
+  
+  Parse Failure: value ["x", 5] did not match pattern [A, B - A]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:19-29:
+  
+  1 \xe2\x96\x8f const(["x", 5]) -> [A, B - A] $ B (esc)
+    \xe2\x96\x8f                    ^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'S(X) = "a" ; const($7) -> (A - S(0)) $ A' -i ''
+  
+  Parse Failure: value 7 did not match pattern (A - S(0))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:26-36:
+  
+  1 \xe2\x96\x8f S(X) = "a" ; const($7) -> (A - S(0)) $ A (esc)
+    \xe2\x96\x8f                           ^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const([2, "x7"]) -> [A, "x%(B - A)"] $ B' -i ''
+  9
+
+  $ possum -p 'const([2, "x-1"]) -> [A, "x%(B - A - Num.Inc(0))"] $ B' -i ''
+  2
+
+  $ possum -p 'const([2, 5]) -> [A, B + A] $ B' -i ''
+  3
+
+  $ possum -p 'const(["x", 5]) -> [A, B + A] $ B' -i ''
+  
+  Parse Failure: value ["x", 5] did not match pattern [A, B + A]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:19-29:
+  
+  1 \xe2\x96\x8f const(["x", 5]) -> [A, B + A] $ B (esc)
+    \xe2\x96\x8f                    ^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+
+A failed value in a template hole or a computed key fails the match. A
+key that is neither a string nor a failure is a runtime error.
+
+  $ possum -p 'const($"abc") -> "ab%(Array.First([]))" $ 1' -i ''
+  
+  Parse Failure: value "abc" did not match pattern "ab%(Array.First([]))"
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [F, ..._] (parser `Array.First`, stdlib/array_value.possum:1:22)
+    "ab%(Array.First([]))" (parser `@main`, program:1:17)
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"abc") -> "%(A)%(Array.First([]))" $ A' -i ''
+  
+  Parse Failure: value "abc" did not match pattern "%(A)%(Array.First([]))"
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [F, ..._] (parser `Array.First`, stdlib/array_value.possum:1:22)
+    "%(A)%(Array.First([]))" (parser `@main`, program:1:17)
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const({"a": 1}) -> {Array.First([]): V} $ V' -i ''
+  
+  Parse Failure: value {"a": 1} did not match pattern {Array.First([]): V}
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [F, ..._] (parser `Array.First`, stdlib/array_value.possum:1:22)
+    {Array.First([]): V} (parser `@main`, program:1:19)
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const({"a": 1}) -> {Array.First([5]): V} $ V' -i ''
+  
+  Runtime Error: Object key must be a string
+  
+  
+  program:1:20-36:
+  
+  1 \xe2\x96\x8f const({"a": 1}) -> {Array.First([5]): V} $ V (esc)
+    \xe2\x96\x8f                     ^^^^^^^^^^^^^^^^ (esc)
+  
+  [RuntimeError]
+  [1]
+
+  $ possum -p 'const({"a": 1}) -> {Array.First(["a"]): V} $ V' -i ''
+  1
+
+  $ possum -p 'const([1, 2]) -> [A, Array.First([])] $ A' -i ''
+  
+  Parse Failure: value [1, 2] did not match pattern [A, Array.First([])]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [F, ..._] (parser `Array.First`, stdlib/array_value.possum:1:22)
+    [A, Array.First([])] (parser `@main`, program:1:17)
+  [ParserFailure]
+  [1]
+
 A string merge whose parts match substrings in place — string constants,
 template sub-patterns — takes the span-cursor path: fixed parts chomp
 from both ends and the solvable binds the residual span. A template
@@ -571,6 +853,1055 @@ literals leave between the cursors:
 
   $ possum -p 'const($false) -> (false * N)' -i ''
   false
+
+  $ possum -p 'const($false) -> (true * N) $ N' -i ''
+  0
+
+  $ possum -p 'const($true) -> (true * N) $ N' -i ''
+  1
+
+  $ possum -p 'const($false) -> (false * N) $ N' -i ''
+  1
+
+  $ possum -p 'const($true) -> (false * N) $ N' -i ''
+  
+  Parse Failure: value true did not match pattern (false * N)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:16-27:
+  
+  1 \xe2\x96\x8f const($true) -> (false * N) $ N (esc)
+    \xe2\x96\x8f                 ^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($false) -> (true * 0)' -i ''
+  false
+
+  $ possum -p 'const($null) -> (true * 0)' -i ''
+  
+  Parse Failure: value null did not match pattern (true * 0)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:16-26:
+  
+  1 \xe2\x96\x8f const($null) -> (true * 0) (esc)
+    \xe2\x96\x8f                 ^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[]) -> ([1] * 0)' -i ''
+  []
+
+  $ possum -p 'const($null) -> ([1] * 0)' -i ''
+  
+  Parse Failure: value null did not match pattern ([1] * 0)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:16-25:
+  
+  1 \xe2\x96\x8f const($null) -> ([1] * 0) (esc)
+    \xe2\x96\x8f                 ^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+A count written as a negative or fractional number is a compile error when the
+chunk cannot be a number.
+
+  $ possum -p 'const($[7]) -> ([A] * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:22-24:
+  1 \xe2\x96\x8f const($[7]) -> ([A] * -1) (esc)
+    \xe2\x96\x8f                       ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($5) -> ([A] * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:20-22:
+  1 \xe2\x96\x8f const($5) -> ([A] * -1) (esc)
+    \xe2\x96\x8f                     ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($[]) -> ([_] * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:21-23:
+  1 \xe2\x96\x8f const($[]) -> ([_] * -1) (esc)
+    \xe2\x96\x8f                      ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($[1, 1]) -> ([_] * 1.5)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:25-28:
+  1 \xe2\x96\x8f const($[1, 1]) -> ([_] * 1.5) (esc)
+    \xe2\x96\x8f                          ^^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($[1, 1]) -> ([_] * (2 * -1))' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:25-33:
+  1 \xe2\x96\x8f const($[1, 1]) -> ([_] * (2 * -1)) (esc)
+    \xe2\x96\x8f                          ^^^^^^^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($[1, 2, 3]) -> ([_, _] * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:31-33:
+  1 \xe2\x96\x8f const($[1, 2, 3]) -> ([_, _] * -1) (esc)
+    \xe2\x96\x8f                                ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const({}) -> ({K: V} * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:23-25:
+  1 \xe2\x96\x8f const({}) -> ({K: V} * -1) (esc)
+    \xe2\x96\x8f                        ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const({}) -> ({_: _} * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:23-25:
+  1 \xe2\x96\x8f const({}) -> ({_: _} * -1) (esc)
+    \xe2\x96\x8f                        ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const({"a": 1}) -> {"a": 1, ...({K: V} * -1)}' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:41-43:
+  1 \xe2\x96\x8f const({"a": 1}) -> {"a": 1, ...({K: V} * -1)} (esc)
+    \xe2\x96\x8f                                          ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const({"a": 1, "b": 2}) -> {...({_: _} * -1), ...Rest} $ Rest' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:41-43:
+  1 \xe2\x96\x8f const({"a": 1, "b": 2}) -> {...({_: _} * -1), ...Rest} $ Rest (esc)
+    \xe2\x96\x8f                                          ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($"abab") -> ("ab" * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:26-28:
+  1 \xe2\x96\x8f const($"abab") -> ("ab" * -1) (esc)
+    \xe2\x96\x8f                           ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($"") -> ("ab" * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:22-24:
+  1 \xe2\x96\x8f const($"") -> ("ab" * -1) (esc)
+    \xe2\x96\x8f                       ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($true) -> (true * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:24-26:
+  1 \xe2\x96\x8f const($true) -> (true * -1) (esc)
+    \xe2\x96\x8f                         ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($null) -> (null * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:24-26:
+  1 \xe2\x96\x8f const($null) -> (null * -1) (esc)
+    \xe2\x96\x8f                         ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+  $ possum -p 'const($"ab") -> (("a".."z") * -1)' -i ''
+  
+  Validation Error: invalid repeat count
+  
+  program:1:30-32:
+  1 \xe2\x96\x8f const($"ab") -> (("a".."z") * -1) (esc)
+    \xe2\x96\x8f                               ^^ (esc)
+  
+  [InvalidRepeatCount]
+  [1]
+
+Any other invalid count fails the match.
+
+  $ possum -p 'const($-1) -> N & const($[]) -> ([_] * N)' -i ''
+  
+  Parse Failure: value [] did not match pattern ([_] * N)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:32-41:
+  
+  1 \xe2\x96\x8f const($-1) -> N & const($[]) -> ([_] * N) (esc)
+    \xe2\x96\x8f                                 ^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[-1, {"z": 9}]) -> [N, ({_: V} * N + {"z": Z})] $ Z' -i ''
+  
+  Parse Failure: value [-1, {"z": 9}] did not match pattern [N, ({_: V} * N + {"z": Z})]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:26-54:
+  
+  1 \xe2\x96\x8f const($[-1, {"z": 9}]) -> [N, ({_: V} * N + {"z": Z})] $ Z (esc)
+    \xe2\x96\x8f                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"ab") -> A & const($"abab") -> (A * -1)' -i ''
+  
+  Parse Failure: value "abab" did not match pattern (A * -1)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:38-46:
+  
+  1 \xe2\x96\x8f const($"ab") -> A & const($"abab") -> (A * -1) (esc)
+    \xe2\x96\x8f                                       ^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"abab") -> (A * -1)' -i ''
+  
+  Parse Failure: value "abab" did not match pattern (A * -1)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:18-26:
+  
+  1 \xe2\x96\x8f const($"abab") -> (A * -1) (esc)
+    \xe2\x96\x8f                   ^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($[7]) -> ([A] * Id(-1))' -i ''
+  
+  Parse Failure: value [7] did not match pattern ([A] * Id(-1))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:27-41:
+  
+  1 \xe2\x96\x8f Id(X) = X ; const($[7]) -> ([A] * Id(-1)) (esc)
+    \xe2\x96\x8f                            ^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"a") -> N & const($[]) -> ([_] * N)' -i ''
+  
+  Parse Failure: value [] did not match pattern ([_] * N)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:33-42:
+  
+  1 \xe2\x96\x8f const($"a") -> N & const($[]) -> ([_] * N) (esc)
+    \xe2\x96\x8f                                  ^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"x") -> N & const(${"a": 1}) -> ({_: _} * N)' -i ''
+  
+  Parse Failure: value {"a": 1} did not match pattern ({_: _} * N)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:39-51:
+  
+  1 \xe2\x96\x8f const($"x") -> N & const(${"a": 1}) -> ({_: _} * N) (esc)
+    \xe2\x96\x8f                                        ^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($5) -> (N * Id("x"))' -i ''
+  
+  Parse Failure: value 5 did not match pattern (N * Id("x"))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:25-38:
+  
+  1 \xe2\x96\x8f Id(X) = X ; const($5) -> (N * Id("x")) (esc)
+    \xe2\x96\x8f                          ^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($"x") -> N & const(${"a": 1}) -> {...({_: _} * N), ..._}' -i ''
+  
+  Parse Failure: value {"a": 1} did not match pattern {...({_: _} * N), ..._}
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:39-62:
+  
+  1 \xe2\x96\x8f const($"x") -> N & const(${"a": 1}) -> {...({_: _} * N), ..._} (esc)
+    \xe2\x96\x8f                                        ^^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+A number chunk accepts a negative count.
+
+  $ possum -p 'const($-10) -> (5 * -2)' -i ''
+  -10
+
+  $ possum -p 'const($-10) -> (5 * -3)' -i ''
+  
+  Parse Failure: value -10 did not match pattern (5 * -3)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:15-23:
+  
+  1 \xe2\x96\x8f const($-10) -> (5 * -3) (esc)
+    \xe2\x96\x8f                ^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[1, 1]) -> ([_] * (-2 * N)) $ N' -i ''
+  -1
+
+  $ possum -p 'const($[1, 1]) -> ([_] * (-1..N)) $ N' -i ''
+  2
+
+  $ possum -p 'const($2) -> N & const($[7, 7]) -> ([A] * N) $ A' -i ''
+  7
+
+  $ possum -p 'const($[7, 7]) -> ([A] * 3)' -i ''
+  
+  Parse Failure: value [7, 7] did not match pattern ([A] * 3)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:18-27:
+  
+  1 \xe2\x96\x8f const($[7, 7]) -> ([A] * 3) (esc)
+    \xe2\x96\x8f                   ^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+A repeat runs after the other constraints that can bind its chunk variables.
+
+  $ possum -p 'const(${"y": [], "x": 7}) -> {"y": ([A] * N), "x": A} $ [A, N]' -i ''
+  [7, 0]
+
+  $ possum -p 'const($[[], 7]) -> [([A] * N), A] $ [A, N]' -i ''
+  [7, 0]
+
+  $ possum -p 'const($[[], 5]) -> [([A] * N), (1 + A)] $ [A, N]' -i ''
+  [4, 0]
+
+  $ possum -p 'const($[[], [], 7]) -> [([A] * N), ([A] * M), A] $ A' -i ''
+  7
+
+  $ possum -p 'const($[[2, 2], 2]) -> [([A] * A), A] $ A' -i ''
+  2
+
+  $ possum -p 'const($["", "z"]) -> [(("a"..Z) * N), Z] $ [Z, N]' -i ''
+  ["z", 0]
+
+  $ possum -p 'const($[[4], 5]) -> [([A] * N), (1 + A)] $ [A, N]' -i ''
+  [4, 1]
+
+  $ possum -p 'const($[[8], 5]) -> [([A] * N), (1 + A)]' -i ''
+  
+  Parse Failure: value [[8], 5] did not match pattern [([A] * N), (1 + A)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:20-40:
+  
+  1 \xe2\x96\x8f const($[[8], 5]) -> [([A] * N), (1 + A)] (esc)
+    \xe2\x96\x8f                     ^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const(${"x": 7, "y": []}) -> {"x": A, "y": ([A] * N)} $ [A, N]' -i ''
+  [7, 0]
+
+  $ possum -p 'const($[7, []]) -> [A, ([A] * N)] $ [A, N]' -i ''
+  [7, 0]
+
+A repeat that matches no chunk leaves its chunk variables unbound. Another part
+of the pattern may bind them; a variable still unbound when the pattern has
+matched, or when another part reads it, is `null`.
+
+  $ possum -p 'const($[]) -> ([A] * N) $ [A, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'const($[]) -> ([A, B] * N) $ [A, B, N]' -i ''
+  [null, null, 0]
+
+  $ possum -p 'const($[]) -> ([[A]] * N) $ A' -i ''
+  null
+
+  $ possum -p 'const($[]) -> ([A] * 0) $ A' -i ''
+  null
+
+  $ possum -p 'const($0) -> N & const($[]) -> ([A] * N) $ A' -i ''
+  null
+
+  $ possum -p 'const($[]) -> ([1..Z] * N) $ [Z, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'const($[]) -> ([A] * (0..N)) $ [A, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'const(${}) -> ({K: V} * N) $ [K, V, N]' -i ''
+  [null, null, 0]
+
+  $ possum -p 'const(${}) -> ({"a": V} * N) $ [V, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'const(${"a": 1}) -> {"a": 1, ...({K: V} * N)} $ [K, V, N]' -i ''
+  [null, null, 0]
+
+  $ possum -p 'const($[0, {"a": 1}]) -> [N, {...({_: V} * N), ...Rest}] $ [V, Rest]' -i ''
+  [
+    null,
+    {"a": 1}
+  ]
+
+  $ possum -p 'const($[0, {"z": 9}]) -> [N, ({_: V} * N + {"z": Z})] $ [V, Z]' -i ''
+  [null, 9]
+
+  $ possum -p 'const($[]) -> ([A] * N) & const($7) -> A' -i ''
+  
+  Parse Failure: value 7 did not match pattern A
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:39-40:
+  
+  1 \xe2\x96\x8f const($[]) -> ([A] * N) & const($7) -> A (esc)
+    \xe2\x96\x8f                                        ^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'array_sep(json -> ([A] * N) $ A, ",")' -i '[7],[]'
+  [7, null]
+
+  $ possum -p 'Count(A, X) = X -> ([A] * N) & N ; "" $ Count(7, [])' -i ''
+  0
+
+  $ possum -p 'const($[]) -> ([A] * N) $ N' -i ''
+  0
+
+  $ possum -p 'const({}) -> ({K: V} * Size) $ Size' -i ''
+  0
+
+  $ possum -p 'const($[7, 7]) -> ([A] * N) $ [A, N]' -i ''
+  [7, 2]
+
+  $ possum -p 'const($[null, null]) -> ([A] * N) $ [A, N]' -i ''
+  [null, 2]
+
+  $ possum -p 'const($[]) -> ([A] * 1..N) $ N' -i ''
+  
+  Parse Failure: value [] did not match pattern ([A] * 1..N)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:14-26:
+  
+  1 \xe2\x96\x8f const($[]) -> ([A] * 1..N) $ N (esc)
+    \xe2\x96\x8f               ^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[]) -> ([_] * N) $ N' -i ''
+  0
+
+  $ possum -p 'const(${}) -> ({_: _} * N) $ N' -i ''
+  0
+
+  $ possum -p '"" $ [Array.Length([]), Obj.Size({})]' -i ''
+  [0, 0]
+
+  $ possum -p 'const($[]) -> (A * N) $ [A, N]' -i ''
+  [
+    [],
+    1
+  ]
+
+  $ possum -p 'const($"c") -> Z & const($"") -> (("a"..Z) * N) $ N' -i ''
+  0
+
+Repeats that share a variable: whichever matches a chunk binds it, and the
+others compare.
+
+  $ possum -p 'const($[[], [7]]) -> [([A] * N), ([A] * M)] $ [A, N, M]' -i ''
+  [7, 0, 1]
+
+  $ possum -p 'const($[[7], []]) -> [([A] * N), ([A] * M)] $ [A, N, M]' -i ''
+  [7, 1, 0]
+
+  $ possum -p 'const($[[], []]) -> [([A] * N), ([A] * M)] $ [A, N, M]' -i ''
+  [null, 0, 0]
+
+  $ possum -p 'const($[[7], [8]]) -> [([A] * N), ([A] * M)]' -i ''
+  
+  Parse Failure: value [[7], [8]] did not match pattern [([A] * N), ([A] * M)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:22-44:
+  
+  1 \xe2\x96\x8f const($[[7], [8]]) -> [([A] * N), ([A] * M)] (esc)
+    \xe2\x96\x8f                       ^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[[null], [7]]) -> [([A] * N), ([A] * M)]' -i ''
+  
+  Parse Failure: value [[null], [7]] did not match pattern [([A] * N), ([A] * M)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:25-47:
+  
+  1 \xe2\x96\x8f const($[[null], [7]]) -> [([A] * N), ([A] * M)] (esc)
+    \xe2\x96\x8f                          ^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[[7], [7, 7]]) -> [([A] * N), ([A] * M)] $ [A, N, M]' -i ''
+  [7, 1, 2]
+
+  $ possum -p 'const($[[], [7, 8]]) -> [([A] * N), ([A, B] * M)] $ [A, B, N, M]' -i ''
+  [7, 8, 0, 1]
+
+  $ possum -p 'const($[[7, 8], []]) -> [([A, B] * N), ([B, C] * M)] $ [A, B, C]' -i ''
+  [7, 8, null]
+
+  $ possum -p 'const($[[], [8, 9]]) -> [([A, B] * N), ([B, C] * M)] $ [A, B, C]' -i ''
+  [null, 8, 9]
+
+  $ possum -p 'const($[[], [], [7]]) -> [([A] * N), ([A] * M), ([A] * L)] $ A' -i ''
+  7
+
+  $ possum -p 'const($[[], [7], [8]]) -> [([A] * N), ([A] * M), ([A] * L)]' -i ''
+  
+  Parse Failure: value [[], [7], [8]] did not match pattern [([A] * N), ([A] * M), ([A] * L)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:26-59:
+  
+  1 \xe2\x96\x8f const($[[], [7], [8]]) -> [([A] * N), ([A] * M), ([A] * L)] (esc)
+    \xe2\x96\x8f                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[{}, {"a": 7}]) -> [({_: V} * N), ({_: V} * M)] $ [V, N, M]' -i ''
+  [7, 0, 1]
+
+  $ possum -p 'const($[[], {"a": 7}]) -> [([V] * N), ({_: V} * M)] $ V' -i ''
+  7
+
+  $ possum -p 'array_sep(json -> [([A] * N), ([A] * M)] $ A, ",")' -i '[[7],[]],[[],[]]'
+  [7, null]
+
+  $ possum -p 'const($[{}, {"a": 7}]) -> [({K: _} * N), ({K: _} * M)] $ K' -i ''
+  [UnsupportedPattern]
+  [1]
+
+A part that reads the variable gets `null` when no repeat bound it.
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[[], 1]) -> [([A] * N), Inc(A)] $ [A, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[[7], 8]) -> [([A] * N), Inc(A)] $ [A, N]' -i ''
+  [7, 1]
+
+  $ possum -p 'const($[[], 0]) -> [([A] * N), (N + A)] $ [A, N]' -i ''
+  [null, 0]
+
+  $ possum -p 'const($[[], 5]) -> [([A] * N), (N + A)]' -i ''
+  
+  Parse Failure: value [[], 5] did not match pattern [([A] * N), (N + A)]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:19-39:
+  
+  1 \xe2\x96\x8f const($[[], 5]) -> [([A] * N), (N + A)] (esc)
+    \xe2\x96\x8f                    ^^^^^^^^^^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+A constraint binds a variable before another of its own parts reads it: a
+bare range limit binds to the value, a search value binds before its key is
+tested, and a count binds before the chunks compare.
+
+  $ possum -p 'Dec(X) = X - 1 ; const($5) -> (Dec(A)..A) $ A' -i ''
+  5
+
+  $ possum -p 'Inc(X) = X + 1 ; const($5) -> (Inc(A)..A) $ A' -i ''
+  
+  Parse Failure: value 5 did not match pattern (Inc(A)..A)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:30-41:
+  
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($5) -> (Inc(A)..A) $ A (esc)
+    \xe2\x96\x8f                               ^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($5) -> (A..Inc(A)) $ A' -i ''
+  5
+
+  $ possum -p 'Dec(X) = X - 1 ; const($5) -> (A..Dec(A))' -i ''
+  
+  Parse Failure: value 5 did not match pattern (A..Dec(A))
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:30-41:
+  
+  1 \xe2\x96\x8f Dec(X) = X - 1 ; const($5) -> (A..Dec(A)) (esc)
+    \xe2\x96\x8f                               ^^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const({"a": "a"}) -> {Id(V): V} $ V' -i ''
+  "a"
+
+  $ possum -p 'Id(X) = X ; const({"a": "b"}) -> {Id(V): V} $ V' -i ''
+  
+  Parse Failure: value {"a": "b"} did not match pattern {Id(V): V}
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:33-43:
+  
+  1 \xe2\x96\x8f Id(X) = X ; const({"a": "b"}) -> {Id(V): V} $ V (esc)
+    \xe2\x96\x8f                                  ^^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const({"a": "b", "c": "c"}) -> {Id(V): V, ..._} $ V' -i ''
+  "c"
+
+  $ possum -p 'const($[2, 2]) -> ([A] * A) $ A' -i ''
+  2
+
+  $ possum -p 'const($[3, 3]) -> ([A] * A)' -i ''
+  
+  Parse Failure: value [3, 3] did not match pattern ([A] * A)
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:18-27:
+  
+  1 \xe2\x96\x8f const($[3, 3]) -> ([A] * A) (esc)
+    \xe2\x96\x8f                   ^^^^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p 'const($[]) -> ([A] * A) $ A' -i ''
+  0
+
+  $ possum -p 'const($[1, 1]) -> ([A] * (2 * A)) $ A' -i ''
+  1
+
+  $ possum -p 'const({"a": 1}) -> ({_: V} * V) $ V' -i ''
+  1
+
+A read that no order lets a bind run first is a compile error. Array and
+object merges walk their parts in order; other merges and templates evaluate
+every function call first; a count is evaluated before a bare pattern.
+
+  $ possum -p 'Inc(X) = X + 1 ; const($5) -> (Inc(A) + A) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:35-36:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($5) -> (Inc(A) + A) $ A (esc)
+    \xe2\x96\x8f                                    ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($5) -> (A + Inc(A)) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:39-40:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($5) -> (A + Inc(A)) $ A (esc)
+    \xe2\x96\x8f                                        ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($"ab") -> (Id(A) + A) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:32-33:
+  1 \xe2\x96\x8f Id(X) = X ; const($"ab") -> (Id(A) + A) $ A (esc)
+    \xe2\x96\x8f                                 ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($"3X2") -> "%(Inc(A))X%(A)" $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:41-42:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($"3X2") -> "%(Inc(A))X%(A)" $ A (esc)
+    \xe2\x96\x8f                                          ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($"2X3") -> "%(A)X%(Inc(A))" $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:46-47:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($"2X3") -> "%(A)X%(Inc(A))" $ A (esc)
+    \xe2\x96\x8f                                               ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[1, 1]) -> ([A] * Inc(A)) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:46-47:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($[1, 1]) -> ([A] * Inc(A)) $ A (esc)
+    \xe2\x96\x8f                                               ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const({"a": 1, "b": 1}) -> ({_: V} * Inc(V)) $ V' -i ''
+  
+  Program Error: variable 'V' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:58-59:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const({"a": 1, "b": 1}) -> ({_: V} * Inc(V)) $ V (esc)
+    \xe2\x96\x8f                                                           ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Inc(X) = X + 1 ; const($"aa") -> (A * Inc(A)) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:42-43:
+  1 \xe2\x96\x8f Inc(X) = X + 1 ; const($"aa") -> (A * Inc(A)) $ A (esc)
+    \xe2\x96\x8f                                           ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'const($4) -> (A * A) $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: a pattern can solve at most one unbound part
+  
+  program:1:13-20:
+  1 \xe2\x96\x8f const($4) -> (A * A) $ A (esc)
+    \xe2\x96\x8f              ^^^^^^^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($[1, 1]) -> (R + Id(R)) $ R' -i ''
+  
+  Program Error: variable 'R' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:38-39:
+  1 \xe2\x96\x8f Id(X) = X ; const($[1, 1]) -> (R + Id(R)) $ R (esc)
+    \xe2\x96\x8f                                       ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($[1, 2, 2]) -> ([A] + R + Id(R)) $ R' -i ''
+  
+  Program Error: variable 'R' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:47-48:
+  1 \xe2\x96\x8f Id(X) = X ; const($[1, 2, 2]) -> ([A] + R + Id(R)) $ R (esc)
+    \xe2\x96\x8f                                                ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($[1, 9, 1]) -> (Id([A]) + R + [A]) $ [A, R]' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:38-39:
+  1 \xe2\x96\x8f Id(X) = X ; const($[1, 9, 1]) -> (Id([A]) + R + [A]) $ [A, R] (esc)
+    \xe2\x96\x8f                                       ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const({"a": 1, "b": 1, "c": 3}) -> (Id({"b": A}) + R + {"a": A}) $ [A, R]' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:57-58:
+  1 \xe2\x96\x8f Id(X) = X ; const({"a": 1, "b": 1, "c": 3}) -> (Id({"b": A}) + R + {"a": A}) $ [A, R] (esc)
+    \xe2\x96\x8f                                                          ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($"1X1") -> "%(Id(A))X%(0 + A)" $ A' -i ''
+  
+  Program Error: variable 'A' is unbound here: variables in pattern function calls must be bound
+  
+  program:1:35-36:
+  1 \xe2\x96\x8f Id(X) = X ; const($"1X1") -> "%(Id(A))X%(0 + A)" $ A (esc)
+    \xe2\x96\x8f                                    ^ (esc)
+  
+  [UnboundVariable]
+  [1]
+
+  $ possum -p 'Id(X) = X ; const($[1, 9, 1]) -> ([A] + R + Id([A])) $ [A, R]' -i ''
+  [
+    1,
+    [9]
+  ]
+
+  $ possum -p 'Id(X) = X ; const({"a": 1, "b": 1, "c": 3}) -> ({"a": A} + R + Id({"b": A})) $ [A, R]' -i ''
+  [
+    1,
+    {"c": 3}
+  ]
+
+  $ possum -p 'Id(X) = X ; const($[1, 1]) -> (Id([A]) + [A]) $ A' -i ''
+  1
+
+  $ possum -p 'const({"a": "a"}) -> {K: K} $ K' -i ''
+  "a"
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[1, 2]) -> [A, Inc(A)] $ A' -i ''
+  1
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[2, 1]) -> [Inc(A), A] $ A' -i ''
+  1
+
+  $ possum -p 'Inc(X) = X + 1 ; const($[1, 2]) -> ([A] + [Inc(A)]) $ A' -i ''
+  1
+
+  $ possum -p 'const($[2, "aa"]) -> [A, (B * A)] $ B' -i ''
+  "a"
 
   $ possum -p 'Length(A) = A -> ([_] * L) $ L ; const(Length([1,2,3]))' -i ''
   3

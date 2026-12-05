@@ -97,6 +97,7 @@ pub const OpCode = enum(u8) {
     JumpIfFailure,
     JumpIfZero,
     MatchBind,
+    MatchBindOrCmp,
     MatchCast,
     MatchClaimAdd,
     MatchClaimCount,
@@ -117,6 +118,7 @@ pub const OpCode = enum(u8) {
     MatchKey,
     MatchMergeBool,
     MatchMergeNum,
+    MatchNullIfUnbound,
     MatchObjectRest,
     MatchRangeBound,
     MatchRefail,
@@ -126,6 +128,7 @@ pub const OpCode = enum(u8) {
     MatchRepeatRange,
     MatchRepeatRangeDivide,
     MatchRepeatValue,
+    MatchReserve,
     MatchScrutinee,
     MatchIterInit,
     MatchSlice,
@@ -138,10 +141,11 @@ pub const OpCode = enum(u8) {
     MatchStrLit,
     MatchSubScrutinee,
     MatchSubtractEval,
+    MatchAddEval,
     MatchMergeEval,
     MatchType,
     MatchWindowEnter,
-    MatchWindowExit,
+    MatchRelease,
     Merge,
     MergeAsString,
     NativeCode,
@@ -161,10 +165,6 @@ pub const OpCode = enum(u8) {
     PushString2,
     PushString3,
     PushString4,
-    PushVar,
-    PushVar2,
-    PushVar3,
-    PushVar4,
     PushEmptyArray,
     PushEmptyObject,
     PushEmptyString,
@@ -193,10 +193,12 @@ pub const OpCode = enum(u8) {
     /// Value-stack effects used for IR verification. Inspected values count as both
     /// popped and pushed. Calls consume the callee and arguments; even tail calls may
     /// fall through when invoking builtins or literal parsers. Branches specify both
-    /// paths, with null fallthrough for unconditional jumps. NativeCode is opaque.
+    /// paths, with null fallthrough for unconditional jumps. A reservation pushes
+    /// the count in its operand. NativeCode is opaque.
     pub const StackEffect = union(enum) {
         fixed: PopPush,
         call,
+        reserve,
         branch: struct { fallthrough: ?PopPush, jump: PopPush },
         terminal,
         unknown,
@@ -210,8 +212,8 @@ pub const OpCode = enum(u8) {
             .ResetInput,
             .SetClosureCaptures,
             .SetInputMark,
-            // Window bookkeeping uses the separate match-register stack.
-            .MatchWindowExit,
+            // Releases reset registers in their frame slots.
+            .MatchRelease,
             .MatchRefail,
             => .{ .fixed = .{ .pops = 0, .pushes = 0 } },
 
@@ -240,10 +242,6 @@ pub const OpCode = enum(u8) {
             .PushString2,
             .PushString3,
             .PushString4,
-            .PushVar,
-            .PushVar2,
-            .PushVar3,
-            .PushVar4,
             .PushEmptyArray,
             .PushEmptyObject,
             .PushEmptyString,
@@ -284,6 +282,7 @@ pub const OpCode = enum(u8) {
             .MatchClaimRest,
             .MatchClaimSeed,
             .MatchElem,
+            .MatchNullIfUnbound,
             .MatchObjectRest,
             .MatchIterInit,
             .MatchSlice,
@@ -294,12 +293,15 @@ pub const OpCode = enum(u8) {
 
             .MatchScrutinee => .{ .fixed = .{ .pops = 1, .pushes = 1 } },
 
+            .MatchReserve => .reserve,
+
             .BindLocal => .{ .fixed = .{ .pops = 1, .pushes = 1 } },
 
             .MatchFail => .{ .fixed = .{ .pops = 1, .pushes = 1 } },
 
             // Fallible match steps preserve stack depth; MatchWindowEnter seeds
             // their shared failure block for verification.
+            .MatchBindOrCmp,
             .MatchBound,
             .MatchCast,
             .MatchClaimCount,
@@ -329,6 +331,7 @@ pub const OpCode = enum(u8) {
             .MatchRepeatValue,
             .MatchSpanVal,
             .MatchSubtractEval,
+            .MatchAddEval,
             .MatchMergeEval,
             .MatchDivideEval,
             => .{ .fixed = .{ .pops = 1, .pushes = 0 } },
@@ -437,10 +440,12 @@ pub const OpCode = enum(u8) {
             .ResetInput,
             .SetClosureCaptures,
             .SetInputMark,
-            // Window entry/exit manages match-register handles directly.
+            // Releases reclaim register handles directly.
             .MatchWindowEnter,
-            .MatchWindowExit,
+            .MatchRelease,
             .MatchRefail,
+            // Reserved registers start as the immortal placeholder.
+            .MatchReserve,
             => .{ .operands = .none, .result = .none },
 
             .CallFunctionLocal,
@@ -481,10 +486,6 @@ pub const OpCode = enum(u8) {
             .PushString2,
             .PushString3,
             .PushString4,
-            .PushVar,
-            .PushVar2,
-            .PushVar3,
-            .PushVar4,
             .PushEmptyString,
             .PushFail,
             .PushFalse,
@@ -516,6 +517,7 @@ pub const OpCode = enum(u8) {
             // Scratch copies retain into their destination; fresh projections
             // transfer their creator handle. Previous register handles are released.
             .MatchBind,
+            .MatchBindOrCmp,
             .MatchBound,
             .MatchCast,
             // Claim arrays and projected members own handles managed in dispatch.
@@ -531,6 +533,7 @@ pub const OpCode = enum(u8) {
             .MatchKey,
             .MatchMergeBool,
             .MatchMergeNum,
+            .MatchNullIfUnbound,
             .MatchObjectRest,
             .MatchRepeatInit,
             .MatchRepeatNext,
@@ -560,6 +563,7 @@ pub const OpCode = enum(u8) {
             .MatchRepeatValue,
             .MatchSpanVal,
             .MatchSubtractEval,
+            .MatchAddEval,
             // Release evaluated parts and transfer the residual into its register.
             .MatchMergeEval,
             .MatchDivideEval,
@@ -623,6 +627,7 @@ pub const OpCode = enum(u8) {
             .MatchType,
             .MatchCount,
             .MatchCmp,
+            .MatchBindOrCmp,
             .MatchCast,
             .MatchKey,
             .MatchMergeBool,
@@ -646,6 +651,7 @@ pub const OpCode = enum(u8) {
             .MatchRepeatValue,
             .MatchRepeatChunk,
             .MatchSubtractEval,
+            .MatchAddEval,
             .MatchMergeEval,
             .MatchDivideEval,
             .MatchRefail,
@@ -694,6 +700,7 @@ pub const OpCode = enum(u8) {
             .MatchClaimSeed,
             .MatchElem,
             .MatchFail,
+            .MatchNullIfUnbound,
             .MatchObjectRest,
             .MatchRepeatNext,
             .MatchScrutinee,
@@ -701,9 +708,10 @@ pub const OpCode = enum(u8) {
             .MatchSlice,
             .MatchSpanInit,
             .MatchSpanRest,
+            .MatchReserve,
             .MatchSubScrutinee,
             .MatchWindowEnter,
-            .MatchWindowExit,
+            .MatchRelease,
             .Merge,
             .MergeAsString,
             .NativeCode,
@@ -723,10 +731,6 @@ pub const OpCode = enum(u8) {
             .PushString2,
             .PushString3,
             .PushString4,
-            .PushVar,
-            .PushVar2,
-            .PushVar3,
-            .PushVar4,
             .PushEmptyArray,
             .PushEmptyObject,
             .PushEmptyString,
@@ -792,8 +796,8 @@ pub const OpCode = enum(u8) {
             .TakeLeft,
             .ValidateRepeatPattern,
             .MatchFail,
-            .MatchWindowExit,
             => self.simpleInstruction(writer, offset),
+            .MatchRelease => self.matchReleaseInstruction(chunk, writer, offset),
             .MatchRefail => self.matchRefailInstruction(chunk, writer, offset),
             .MatchScrutinee => self.registerInstruction(chunk, writer, offset),
             .MatchIterInit => self.registerInstruction(chunk, writer, offset),
@@ -806,7 +810,8 @@ pub const OpCode = enum(u8) {
             .MatchClaimRest => self.matchClaimRestInstruction(chunk, writer, offset),
             .MatchClaimDoneCount => self.matchClaimDoneCountInstruction(chunk, writer, offset),
             .MatchCountLoad => self.matchCountLoadInstruction(chunk, writer, offset),
-            .MatchBind => self.matchBindInstruction(chunk, writer, offset),
+            .MatchBind, .MatchBindOrCmp => self.matchBindInstruction(chunk, writer, offset),
+            .MatchNullIfUnbound => self.localInstruction(chunk, writer, offset),
             .MatchSubScrutinee => self.matchSubScrutineeInstruction(chunk, writer, offset),
             .MatchElem => self.matchElemInstruction(chunk, writer, offset),
             .MatchRepeatInit => self.matchRepeatInitInstruction(chunk, writer, offset),
@@ -823,9 +828,10 @@ pub const OpCode = enum(u8) {
             .MatchType => self.matchTypeInstruction(chunk, writer, offset),
             .MatchCount => self.matchCountInstruction(chunk, writer, offset),
             .MatchEval => self.matchEvalInstruction(chunk, writer, offset),
-            .MatchSubtractEval => self.matchSubtractEvalInstruction(chunk, writer, offset),
+            .MatchSubtractEval => self.matchArithmeticEvalInstruction(chunk, writer, offset, "-"),
+            .MatchAddEval => self.matchArithmeticEvalInstruction(chunk, writer, offset, "+"),
             .MatchMergeEval => self.matchMergeEvalInstruction(chunk, writer, offset),
-            .MatchDivideEval => self.matchDivideEvalInstruction(chunk, writer, offset),
+            .MatchDivideEval => self.matchArithmeticEvalInstruction(chunk, writer, offset, "/"),
             .MatchRepeatChunk,
             .MatchRepeatValue,
             => self.matchRepeatInstruction(chunk, writer, offset),
@@ -869,26 +875,19 @@ pub const OpCode = enum(u8) {
             .CreateClosure,
             .InsertAtIndex,
             .InsertKeyVal,
+            .MatchReserve,
             .MatchWindowEnter,
             => self.byteInstruction(chunk, writer, offset),
             .ParseChar,
             => self.charInstruction(chunk, writer, offset),
             .PushString,
             => self.stringInstruction(chunk, vm, writer, offset, 1),
-            .PushVar,
-            => self.varInstruction(chunk, vm, writer, offset, 1),
             .PushString2,
             => self.stringInstruction(chunk, vm, writer, offset, 2),
-            .PushVar2,
-            => self.varInstruction(chunk, vm, writer, offset, 2),
             .PushString3,
             => self.stringInstruction(chunk, vm, writer, offset, 3),
-            .PushVar3,
-            => self.varInstruction(chunk, vm, writer, offset, 3),
             .PushString4,
             => self.stringInstruction(chunk, vm, writer, offset, 4),
-            .PushVar4,
-            => self.varInstruction(chunk, vm, writer, offset, 4),
             .PushInteger,
             => self.pushNumberInstruction(chunk, writer, offset),
             .PushNegInteger,
@@ -986,11 +985,18 @@ pub const OpCode = enum(u8) {
         return offset + 2;
     }
 
+    fn matchReleaseInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
+        const start = chunk.read(offset + 1);
+        const count = chunk.read(offset + 2);
+        try writer.print("{s} r{} {}\n", .{ @tagName(self), start, count });
+        return offset + 3;
+    }
+
     fn matchBindInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
         const local = chunk.read(offset + 1);
         const src = chunk.read(offset + 2);
-        try writer.print("{s} l{} r{}\n", .{ @tagName(self), local, src });
-        return offset + 3;
+        try writer.print("{s} l{} r{}", .{ @tagName(self), local, src });
+        return self.endMatchInstruction(chunk, writer, offset + 3);
     }
 
     // Copies a register from the enclosing window (^r) into this window's
@@ -1157,17 +1163,10 @@ pub const OpCode = enum(u8) {
         return self.endMatchInstruction(chunk, writer, offset + 2);
     }
 
-    fn matchSubtractEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
+    fn matchArithmeticEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize, operator: []const u8) !usize {
         const dst = chunk.read(offset + 1);
         const src = chunk.read(offset + 2);
-        try writer.print("{s} r{} <- r{} - <pop>", .{ @tagName(self), dst, src });
-        return self.endMatchInstruction(chunk, writer, offset + 3);
-    }
-
-    fn matchDivideEvalInstruction(self: OpCode, chunk: *Chunk, writer: *Writer, offset: usize) !usize {
-        const dst = chunk.read(offset + 1);
-        const src = chunk.read(offset + 2);
-        try writer.print("{s} r{} <- r{} / <pop>", .{ @tagName(self), dst, src });
+        try writer.print("{s} r{} <- r{} {s} <pop>", .{ @tagName(self), dst, src, operator });
         return self.endMatchInstruction(chunk, writer, offset + 3);
     }
 
@@ -1408,16 +1407,6 @@ pub const OpCode = enum(u8) {
         }
         const str = vm.strings.get(@enumFromInt(sid));
         try writer.print("{s} \"{s}\"\n", .{ @tagName(self), str });
-        return offset + 1 + width;
-    }
-
-    fn varInstruction(self: OpCode, chunk: *Chunk, vm: VM, writer: *Writer, offset: usize, width: usize) !usize {
-        var sid: u32 = 0;
-        for (1..width + 1) |i| {
-            sid = (sid << 8) | chunk.read(offset + i);
-        }
-        const str = vm.strings.get(@enumFromInt(sid));
-        try writer.print("{s} {s}\n", .{ @tagName(self), str });
         return offset + 1 + width;
     }
 

@@ -152,13 +152,6 @@ fn numberFloatOf(elem: Elem, strings: StringTable) ?f64 {
     return null;
 }
 
-// A repeat count as a non-negative integer, or null when it is negative
-// or fractional.
-fn repeatCountOf(count: f64) ?usize {
-    if (count < 0 or @trunc(count) != count) return null;
-    return @intFromFloat(count);
-}
-
 // Print the source text of a region on one line for a report headline,
 // clipped at the first newline or excerpt_max_len bytes.
 fn printSourceExcerpt(source: []const u8, region: Region, writer: *Writer) !void {
@@ -194,10 +187,10 @@ pub const RcStats = struct {
     husks_reused: u64 = 0,
 };
 
-/// Execute bytecode with separate value and match-register stacks. Match windows
-/// save their parent base; frame unwind restores it. Failing match steps jump to
-/// the fail target in their last operand. Trace
-/// events pair root destructures by window base. Position queries use a memoized
+/// Execute bytecode on one value stack. Match registers are frame slots reserved
+/// above a function's locals; failing match steps jump to the fail target in
+/// their last operand. Trace events pair root destructures by the stack index of
+/// their first register. Position queries use a memoized
 /// line scan. A file-backed main seeds the loader's cache and import directory.
 pub const VM = struct {
     allocator: Allocator,
@@ -209,9 +202,6 @@ pub const VM = struct {
     compiler: ?*const Compiler,
     stack: ArrayList(Elem),
     frames: ArrayList(CallFrame),
-    match_regs: ArrayList(Elem),
-    window_bases: ArrayList(usize),
-    current_window_base: usize,
     cur_frame: *CallFrame,
     cur_code: []const u8,
     temp_dyns: ArrayList(*Elem.DynElem),
@@ -237,14 +227,10 @@ pub const VM = struct {
     singleton_three: Elem,
     pos_memo: Pos,
 
-    // A call frame saves match-stack depth and window state so return and error
-    // unwind preserve any open caller window.
     const CallFrame = struct {
         function: *Elem.DynElem.Function,
         ip: usize,
         elemsOffset: usize,
-        match_regs_base: usize,
-        saved_window_base: usize,
     };
 
     pub const Error = error{
@@ -273,9 +259,6 @@ pub const VM = struct {
             .compiler = undefined,
             .stack = undefined,
             .frames = undefined,
-            .match_regs = undefined,
-            .window_bases = undefined,
-            .current_window_base = undefined,
             .cur_frame = undefined,
             .cur_code = undefined,
             .temp_dyns = undefined,
@@ -316,9 +299,6 @@ pub const VM = struct {
         self.compiler = null;
         self.stack = ArrayList(Elem).empty;
         self.frames = ArrayList(CallFrame).empty;
-        self.match_regs = ArrayList(Elem).empty;
-        self.window_bases = ArrayList(usize).empty;
-        self.current_window_base = 0;
         self.cur_frame = undefined;
         self.cur_code = undefined;
         self.temp_dyns = ArrayList(*Elem.DynElem).empty;
@@ -335,7 +315,7 @@ pub const VM = struct {
         self.singleton_empty_array = null;
         self.singleton_empty_object = null;
         self.singleton_empty_string = Elem.string(try self.strings.insert(""));
-        self.singleton_underscore_var = Elem.valueVar(try self.strings.insert("_"), true);
+        self.singleton_underscore_var = Elem.valueVar(try self.strings.insert("_"));
         self.singleton_neg_one = try Elem.numberStringFromBytes("-1", self);
         self.singleton_zero = try Elem.numberStringFromBytes("0", self);
         self.singleton_one = try Elem.numberStringFromBytes("1", self);
@@ -355,8 +335,6 @@ pub const VM = struct {
         self.loader.deinit();
         self.stack.deinit(self.allocator);
         self.frames.deinit(self.allocator);
-        self.match_regs.deinit(self.allocator);
-        self.window_bases.deinit(self.allocator);
         self.temp_dyns.deinit(self.allocator);
         self.inputMarks.deinit(self.allocator);
         self.explain_events.deinit(self.allocator);
@@ -547,13 +525,13 @@ pub const VM = struct {
             },
             .CallFunctionLocal => {
                 const slot = self.readByte();
-                const local = try self.getBoundLocal(slot);
+                const local = self.getBoundLocal(slot);
                 try self.pushDerived(.CallFunctionLocal, local);
                 try self.callFunction(self.peek(0), 0, false);
             },
             .CallTailFunctionLocal => {
                 const slot = self.readByte();
-                const local = try self.getBoundLocal(slot);
+                const local = self.getBoundLocal(slot);
                 try self.pushDerived(.CallTailFunctionLocal, local);
                 try self.callFunction(self.peek(0), 0, true);
             },
@@ -625,12 +603,6 @@ pub const VM = struct {
 
                 try self.stack.resize(self.allocator, prevFrame.elemsOffset);
 
-                for (self.match_regs.items[prevFrame.match_regs_base..]) |reg| {
-                    self.reclaimElem(reg);
-                }
-                self.match_regs.shrinkRetainingCapacity(prevFrame.match_regs_base);
-                self.current_window_base = prevFrame.saved_window_base;
-
                 try self.pushTransferred(.End, result);
             },
             .PushFail => {
@@ -641,7 +613,7 @@ pub const VM = struct {
             },
             .GetLocal => {
                 const slot = self.readByte();
-                const local = try self.getBoundLocal(slot);
+                const local = self.getBoundLocal(slot);
                 try self.pushDerived(.GetLocal, local);
             },
             .SetLocal => {
@@ -666,7 +638,7 @@ pub const VM = struct {
             .GetLocalMove => {
                 // Transfer the last-read handle and null its slot to prevent double release.
                 const slot = self.readByte();
-                const local = try self.getBoundLocal(slot);
+                const local = self.getBoundLocal(slot);
                 self.setLocal(slot, self.singleton_underscore_var);
                 try self.pushTransferred(.GetLocalMove, local);
             },
@@ -806,17 +778,17 @@ pub const VM = struct {
                 const region = self.cur_frame.function.chunk.regions.items[self.cur_frame.ip];
                 const slot = self.readByte();
                 self.storeScratchDerived(slot, self.peek(0));
-                // Only root scrutinees begin trace events; remember their window base
-                // to pair the matching exit.
+                // Only root scrutinees begin trace events; remember the stack index
+                // of their first register to pair the matching release.
                 if (self.config.explain) {
                     try self.emitExplainDestructureBegin(region);
-                    try self.explain_open.append(self.allocator, self.current_window_base);
+                    try self.explain_open.append(self.allocator, self.scratchIndex(slot));
                 }
             },
             .MatchSubScrutinee => {
                 const dst = self.readByte();
                 const src = self.readByte();
-                self.storeScratchDerived(dst, self.match_regs.items[self.window_bases.getLast() + src]);
+                self.storeScratchDerived(dst, self.getScratch(src));
             },
             .MatchType => {
                 const slot = self.readByte();
@@ -1003,6 +975,10 @@ pub const VM = struct {
                     if (new_cursor == null) self.cur_frame.ip = fail_ip;
                     return;
                 }
+                if (evaluated.isFailure()) {
+                    self.cur_frame.ip = fail_ip;
+                    return;
+                }
                 const str_elem = try evaluated.toString(self);
                 var rooted = false;
                 if (str_elem.isType(.Dyn)) {
@@ -1095,7 +1071,7 @@ pub const VM = struct {
                 const value = self.getScratch(reg);
                 const other = switch (@as(MatchCmpKind, @enumFromInt(kind))) {
                     .constant => self.getConstant(arg),
-                    .slot => try self.getBoundLocal(arg),
+                    .slot => self.getBoundLocal(arg),
                     .reg => self.getScratch(@intCast(arg)),
                 };
                 if (!value.isEql(other, self.*)) self.cur_frame.ip = fail_ip;
@@ -1182,6 +1158,10 @@ pub const VM = struct {
                 const claim = self.readByte();
                 const fail_ip = self.readFailTarget();
                 const key = self.pop();
+                if (key.isFailure()) {
+                    self.cur_frame.ip = fail_ip;
+                    return;
+                }
                 var rooted = false;
                 if (key.isType(.Dyn)) {
                     try self.pushTempDyn(key.asDyn());
@@ -1272,13 +1252,12 @@ pub const VM = struct {
                 const claim = self.readByte();
                 const fail_ip = self.readFailTarget();
                 const count_elem = self.pop();
-                const count_float = numberFloatOf(count_elem, self.strings) orelse
-                    return self.runtimeError("Repeat count must be a number", .{});
+                const repeat_count = count_elem.repeatCount(self.strings);
                 self.reclaimElem(count_elem);
-                const count = repeatCountOf(count_float) orelse {
+                const count: usize = @intCast(repeat_count orelse {
                     self.cur_frame.ip = fail_ip;
                     return;
-                };
+                });
                 const base = self.getScratch(claim).asDyn().asArray().elems.items.len;
                 const target = base + count * pair_len;
                 self.storeScratchUsize(dst, target);
@@ -1315,25 +1294,8 @@ pub const VM = struct {
                 const residual = if (negate) sum - src_float else src_float - sum;
                 self.storeScratch(dst, Elem.numberFloat(residual));
             },
-            .MatchSubtractEval => {
-                const dst = self.readByte();
-                const src = self.readByte();
-                const fail_ip = self.readFailTarget();
-                const part = self.pop();
-                const src_value = self.getScratch(src);
-                if (numberFloatOf(src_value, self.strings)) |src_float| {
-                    if (numberFloatOf(part, self.strings)) |part_float| {
-                        self.storeScratch(dst, Elem.numberFloat(src_float - part_float));
-                        part.release();
-                    } else {
-                        part.release();
-                        self.cur_frame.ip = fail_ip;
-                    }
-                } else {
-                    part.release();
-                    self.cur_frame.ip = fail_ip;
-                }
-            },
+            .MatchSubtractEval => self.matchResidualArithmetic(.subtract),
+            .MatchAddEval => self.matchResidualArithmetic(.add),
             .MatchMergeEval => {
                 const dst = self.readByte();
                 const src = self.readByte();
@@ -1417,6 +1379,23 @@ pub const VM = struct {
                 self.setLocal(local, value);
                 previous.release();
             },
+            .MatchBindOrCmp => {
+                const local = self.readByte();
+                const src = self.readByte();
+                const fail_ip = self.readFailTarget();
+                const value = self.getScratch(src);
+                const previous = self.getLocal(local);
+                if (previous.isType(.ValueVar)) {
+                    value.retain();
+                    self.setLocal(local, value);
+                } else if (!value.isEql(previous, self.*)) {
+                    self.cur_frame.ip = fail_ip;
+                }
+            },
+            .MatchNullIfUnbound => {
+                const local = self.readByte();
+                if (self.getLocal(local).isType(.ValueVar)) self.setLocal(local, Elem.nullConst);
+            },
             .MatchBound => {
                 const reg = self.readByte();
                 const side: MatchBoundSide = @enumFromInt(self.readByte());
@@ -1425,7 +1404,7 @@ pub const VM = struct {
                 const fail_ip = self.readFailTarget();
                 const limit = switch (kind) {
                     .const_elem => self.getConstant(arg),
-                    .read => try self.getBoundLocal(arg),
+                    .read => self.getBoundLocal(arg),
                     else => @panic("Internal Error: unsupported MatchBound kind"),
                 };
                 const value = self.getScratch(reg);
@@ -1473,13 +1452,12 @@ pub const VM = struct {
                 const chunk_dst = self.readByte();
                 const fail_ip = self.readFailTarget();
                 const count_elem = self.pop();
-                const count_float = numberFloatOf(count_elem, self.strings) orelse
-                    return self.runtimeError("Repeat count must be a number", .{});
+                const repeat_count = count_elem.repeatCount(self.strings);
                 self.reclaimElem(count_elem);
-                const count = repeatCountOf(count_float) orelse {
+                const count: usize = @intCast(repeat_count orelse {
                     self.cur_frame.ip = fail_ip;
                     return;
-                };
+                });
                 const value = self.getScratch(src);
                 const chunk_elem: Elem = if (try value.stringBytes(self)) |bytes| blk: {
                     const chunk_len = if (count == 0) 0 else bytes.len / count;
@@ -1534,7 +1512,7 @@ pub const VM = struct {
                         self.cur_frame.ip = fail_ip;
                         return;
                     }
-                    break :blk Elem.numberFloat(value_float / count_float);
+                    break :blk Elem.numberFloat(value_float / @as(f64, @floatFromInt(count)));
                 } else {
                     self.cur_frame.ip = fail_ip;
                     return;
@@ -1617,25 +1595,26 @@ pub const VM = struct {
                 _ = self.popConsumed(.MatchFail);
                 try self.pushFailure();
             },
-            .MatchWindowEnter => {
-                const width = self.readByte();
-                try self.window_bases.append(self.allocator, self.current_window_base);
-                self.current_window_base = self.match_regs.items.len;
-                try self.match_regs.appendNTimes(self.allocator, self.singleton_underscore_var, width);
+            .MatchReserve => {
+                const count = self.readByte();
+                try self.stack.appendNTimes(self.allocator, self.singleton_underscore_var, count);
             },
-            .MatchWindowExit => {
+            // Window entry is an IR marker that writes no bytes.
+            .MatchWindowEnter => unreachable,
+            .MatchRelease => {
+                const start = self.readByte();
+                const count = self.readByte();
                 if (self.config.explain and
                     self.explain_open.items.len > 0 and
-                    self.explain_open.getLast() == self.current_window_base)
+                    self.explain_open.getLast() == self.scratchIndex(start))
                 {
                     _ = self.explain_open.pop();
                     try self.emitExplainDestructureEnd(self.peek(0).isFailure());
                 }
-                for (self.match_regs.items[self.current_window_base..]) |reg| {
-                    self.reclaimElem(reg);
+                for (start..@as(usize, start) + count) |slot| {
+                    self.reclaimElem(self.getScratch(slot));
+                    self.setScratch(slot, self.singleton_underscore_var);
                 }
-                self.match_regs.shrinkRetainingCapacity(self.current_window_base);
-                self.current_window_base = self.window_bases.pop().?;
             },
             .MatchRefail => {
                 self.cur_frame.ip = self.readFailTarget();
@@ -1671,20 +1650,8 @@ pub const VM = struct {
                 try self.push(b);
             },
             .ValidateRepeatPattern => {
-                const elem = self.peek(0);
-
-                var valid = false;
-                if (elem.isFloat()) {
-                    const f = elem.asFloat();
-                    valid = @trunc(f) == f and f >= 0 and f <= @as(f64, @floatFromInt(std.math.maxInt(i64)));
-                } else if (elem.isType(.NumberString)) {
-                    const floatVal = elem.asNumberString().toNumberFloat(self.strings);
-                    const f = floatVal.asFloat();
-                    valid = @trunc(f) == f and f >= 0 and f <= @as(f64, @floatFromInt(std.math.maxInt(i64)));
-                }
-
-                if (!valid) {
-                    return self.runtimeError("Invalid repeat pattern", .{});
+                if (self.peek(0).repeatCount(self.strings) == null) {
+                    return self.runtimeError("Invalid repeat count", .{});
                 }
             },
             .Merge => {
@@ -1899,13 +1866,15 @@ pub const VM = struct {
                 const lhs = self.peek(1);
                 const rhs = self.peek(0);
 
-                if (try Elem.repeat(lhs, rhs, self)) |result| {
-                    self.releaseConsumed(.RepeatValue, lhs, result);
-                    self.releaseConsumed(.RepeatValue, rhs, result);
-                    self.drop(2);
-                    try self.pushFreshOrTransferred(.RepeatValue, result);
-                } else {
-                    return self.runtimeError("Merge type mismatch", .{});
+                switch (try Elem.repeat(lhs, rhs, self)) {
+                    .value => |result| {
+                        self.releaseConsumed(.RepeatValue, lhs, result);
+                        self.releaseConsumed(.RepeatValue, rhs, result);
+                        self.drop(2);
+                        try self.pushFreshOrTransferred(.RepeatValue, result);
+                    },
+                    .invalid_count => return self.runtimeError("Invalid repeat count", .{}),
+                    .type_mismatch => return self.runtimeError("Merge type mismatch", .{}),
                 }
             },
             .ResetInput => {
@@ -1934,9 +1903,6 @@ pub const VM = struct {
             },
             .PushString, .PushString2, .PushString3, .PushString4 => {
                 try self.push(Elem.string(self.readSid(opCode)));
-            },
-            .PushVar, .PushVar2, .PushVar3, .PushVar4 => {
-                try self.push(Elem.valueVar(self.readSid(opCode), false));
             },
             .PushEmptyArray => {
                 if (self.singleton_empty_array) |empty_array| {
@@ -2051,7 +2017,6 @@ pub const VM = struct {
         try self.printInput();
         try self.printFrames();
         try self.printElems();
-        try self.printPattern();
 
         if (self.frames.items.len > 0) {
             const module = self.currentFunctionModule();
@@ -2304,8 +2269,6 @@ pub const VM = struct {
             .function = function,
             .ip = 0,
             .elemsOffset = self.stack.items.len - function.arity - 1,
-            .match_regs_base = self.match_regs.items.len,
-            .saved_window_base = self.current_window_base,
         });
         self.syncCurrentFrame();
     }
@@ -2377,30 +2340,29 @@ pub const VM = struct {
         return self.stack.items[self.cur_frame.elemsOffset + slot + 1];
     }
 
-    pub fn getBoundLocal(self: *VM, slot: usize) !Elem {
+    // Binding analysis rejects every read of an unbound local at compile time.
+    pub fn getBoundLocal(self: *VM, slot: usize) Elem {
         const local = self.getLocal(slot);
-        switch (local.getType()) {
-            .ValueVar => {
-                const varName = local.asValueVar().sid;
-                const nameStr = self.strings.get(varName);
-                return self.runtimeError("Undefined variable '{s}'.", .{nameStr});
-            },
-            else => return local,
-        }
+        std.debug.assert(!local.isType(.ValueVar));
+        return local;
     }
 
     pub fn setLocal(self: *VM, slot: usize, elem: Elem) void {
         self.stack.items[self.cur_frame.elemsOffset + slot + 1] = elem;
     }
 
-    /// Borrow a scratch value from the innermost match window. Frame-local bindings
-    /// use getLocal/setLocal instead.
+    /// Borrow a match register's value. Registers are frame slots above the
+    /// locals, addressed like getLocal/setLocal.
     pub fn getScratch(self: *VM, slot: usize) Elem {
-        return self.match_regs.items[self.current_window_base + slot];
+        return self.stack.items[self.scratchIndex(slot)];
     }
 
     pub fn setScratch(self: *VM, slot: usize, elem: Elem) void {
-        self.match_regs.items[self.current_window_base + slot] = elem;
+        self.stack.items[self.scratchIndex(slot)] = elem;
+    }
+
+    fn scratchIndex(self: *VM, slot: usize) usize {
+        return self.cur_frame.elemsOffset + slot + 1;
     }
 
     // Replace a scratch register, releasing its old handle and transferring ownership
@@ -2414,6 +2376,29 @@ pub const VM = struct {
     fn storeScratchDerived(self: *VM, slot: usize, elem: Elem) void {
         elem.retain();
         self.storeScratch(slot, elem);
+    }
+
+    // Add or subtract a popped value into a numeric residual. A non-number fails
+    // the match.
+    fn matchResidualArithmetic(self: *VM, operation: enum { add, subtract }) void {
+        const dst = self.readByte();
+        const src = self.readByte();
+        const fail_ip = self.readFailTarget();
+        const part = self.pop();
+        defer part.release();
+        const src_float = numberFloatOf(self.getScratch(src), self.strings) orelse {
+            self.cur_frame.ip = fail_ip;
+            return;
+        };
+        const part_float = numberFloatOf(part, self.strings) orelse {
+            self.cur_frame.ip = fail_ip;
+            return;
+        };
+        const residual = switch (operation) {
+            .add => src_float + part_float,
+            .subtract => src_float - part_float,
+        };
+        self.storeScratch(dst, Elem.numberFloat(residual));
     }
 
     // Cursors, counts, and claim targets are held as float numbers.
@@ -2516,7 +2501,7 @@ pub const VM = struct {
     fn repeatRangeCountBound(self: *VM, kind: RangeLimitKind, arg: u16) !?f64 {
         const limit: Elem = switch (kind) {
             .none => return null,
-            .read => try self.getBoundLocal(arg),
+            .read => self.getBoundLocal(arg),
             .const_elem => self.getConstant(arg),
         };
         return numberFloatOf(limit, self.strings) orelse
@@ -2528,7 +2513,7 @@ pub const VM = struct {
     fn repeatRangeCodepoint(self: *VM, kind: RangeLimitKind, arg: u16) !?u21 {
         const limit: Elem = switch (kind) {
             .none => return null,
-            .read => try self.getBoundLocal(arg),
+            .read => self.getBoundLocal(arg),
             .const_elem => self.getConstant(arg),
         };
         if (try limit.stringBytes(self)) |bytes| {
@@ -2662,7 +2647,8 @@ pub const VM = struct {
                 if (!value.isType(.Const)) return null;
                 const value_const = value.asConst();
                 if (value_const != .True and value_const != .False) return null;
-                return if (pattern_value.isEql(value, self.*)) 1 else null;
+                if (pattern_value.isEql(value, self.*)) return 1;
+                return if (value_const == .False) 0 else null;
             }
         }
         return null;
@@ -2711,10 +2697,10 @@ pub const VM = struct {
 
     fn readSid(self: *VM, opCode: OpCode) StringTable.Id {
         return @enumFromInt(switch (opCode) {
-            .PushString, .PushVar => @as(u32, self.readByte()),
-            .PushString2, .PushVar2 => @as(u32, self.readShort()),
-            .PushString3, .PushVar3 => @as(u32, self.readMedium()),
-            .PushString4, .PushVar4 => self.readLong(),
+            .PushString => @as(u32, self.readByte()),
+            .PushString2 => @as(u32, self.readShort()),
+            .PushString3 => @as(u32, self.readMedium()),
+            .PushString4 => self.readLong(),
             else => unreachable,
         });
     }
@@ -2972,15 +2958,6 @@ pub const VM = struct {
         for (self.stack.items, 0..) |e, idx| {
             e.print(self.*, self.writers.debug) catch {};
             if (idx < self.stack.items.len - 1) try self.writers.debug.print(", ", .{});
-        }
-        try self.writers.debug.print("\n", .{});
-    }
-
-    fn printPattern(self: *VM) !void {
-        try self.writers.debug.print("Pattern | ", .{});
-        for (self.match_regs.items, 0..) |e, idx| {
-            e.print(self.*, self.writers.debug) catch {};
-            if (idx < self.match_regs.items.len - 1) try self.writers.debug.print(", ", .{});
         }
         try self.writers.debug.print("\n", .{});
     }

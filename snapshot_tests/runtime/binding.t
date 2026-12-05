@@ -105,3 +105,167 @@ scrutinee of a pattern.
 
   $ possum -p 'K(X) = 5 ; "" $ (K([1] -> [B]) -> 5)' -i ''
   5
+
+Binds flow left to right through array elements, object keys and
+members, and the operands of `*`. Evaluation stops at the first failed
+operand, so a later operand never reads a variable its failed
+destructure left unbound.
+
+  $ possum -p '"" $ [([2] -> [B, C]), B]' -i ''
+  
+  Parse Failure: value [2] did not match pattern [B, C]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [B, C] (parser `@main`, program:1:14)
+    ([2] -> [B, C]) (parser `@main`, program:1:6)
+  [ParserFailure]
+  [1]
+
+  $ possum -p '"" $ [[([2] -> [B, C])], B]' -i ''
+  
+  Parse Failure: value [2] did not match pattern [B, C]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [B, C] (parser `@main`, program:1:15)
+    ([2] -> [B, C]) (parser `@main`, program:1:7)
+    [([2] -> [B, C])] (parser `@main`, program:1:6)
+  [ParserFailure]
+  [1]
+
+  $ possum -p '"" $ {"a": ([2] -> [B, C]), "b": B}' -i ''
+  
+  Parse Failure: value [2] did not match pattern [B, C]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [B, C] (parser `@main`, program:1:19)
+    "a" (parser `@main`, program:1:6)
+  [ParserFailure]
+  [1]
+
+  $ possum -p '"" $ {(["k"] -> [K, Z]): K}' -i ''
+  
+  Parse Failure: value ["k"] did not match pattern [K, Z]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [K, Z] (parser `@main`, program:1:16)
+    (["k"] -> [K, Z]) (parser `@main`, program:1:6)
+  [ParserFailure]
+  [1]
+
+  $ possum -p '"" $ (([1] -> [N, M]) * N)' -i ''
+  
+  Parse Failure: value [1] did not match pattern [N, M]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:14-20:
+  
+  1 \xe2\x96\x8f "" $ (([1] -> [N, M]) * N) (esc)
+    \xe2\x96\x8f               ^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p '"" $ [([2] -> [B]), B]' -i ''
+  [
+    [2],
+    2
+  ]
+
+  $ possum -p '"" $ {((["k"] -> [K]) $ K): K}' -i ''
+  {"k": "k"}
+
+  $ possum -p '"" $ (([1] -> [N]) * N)' -i ''
+  [1]
+
+  $ possum -p '"" $ (([2] -> [B]) + [B])' -i ''
+  [2, 2]
+
+  $ possum -p '"" $ "%([2] -> [B])%(B)"' -i ''
+  "[2]2"
+
+  $ possum -p '"" $ [([1] -> [B]) $ B, ([2] -> [B]) $ B]' -i ''
+  
+  Parse Failure: value [2] did not match pattern [B]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  expected one of:
+    [B] (parser `@main`, program:1:32)
+    ([2] -> [B]) $ B (parser `@main`, program:1:24)
+  [ParserFailure]
+  [1]
+
+  $ possum -p '"" $ [1, ...([2] -> [B, C]), B]' -i ''
+  
+  Parse Failure: value [2] did not match pattern [B, C]
+  
+  input:1:0:
+  
+  1 \xe2\x96\x8f (esc)
+    \xe2\x96\x8f^ (esc)
+  
+  while matching parser `@main`
+  
+  program:1:20-26:
+  
+  1 \xe2\x96\x8f "" $ [1, ...([2] -> [B, C]), B] (esc)
+    \xe2\x96\x8f                     ^^^^^^ (esc)
+  
+  [ParserFailure]
+  [1]
+
+  $ possum -p '("a" -> A) + ("b" $ A)' -i 'ab'
+  "aa"
+
+A call argument is a scope. A bind used inside its own argument works,
+and a later destructure of the same name binds again.
+
+  $ possum -p 'K(X) = X ; "" $ K((([2] -> [B]) $ B))' -i ''
+  2
+
+  $ possum -p 'K(X) = X ; "" $ (K([2] -> [B]) & ([3] -> [B]) $ B)' -i ''
+  3
+
+  $ possum -p '"" $ (([1, 2] -> [A, B]) $ [B, A])' -i ''
+  [2, 1]
+
+  $ possum -p '"" $ (([1] -> [A]) ? A : 0)' -i ''
+  1
+
+  $ possum -p '"" $ ((([1] -> [A]) -> [B]) $ [A, B])' -i ''
+  [1, 1]
+
+  $ possum -p '"" $ {...({"x": 1} -> {"x": X} ? {"y": X} : {})}' -i ''
+  {"y": 1}
+
+  $ possum -p '("a" -> A) | ("b" -> A) $ A' -i 'b'
+  "b"
