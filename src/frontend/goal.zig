@@ -748,13 +748,10 @@ fn convertValue(self: *Goal, rnode: *ParsedAst.RNode) Error!NodeId {
         .True => self.addGoal(.true, region),
         .Null => self.addGoal(.null, region),
         .NumberFloat => |f| self.addGoal(.{ .number_float = f }, region),
-        .NumberString => |ns| if (ns.toFloat()) |f|
-            self.addGoal(.{ .number_float = f }, region)
-        else |_|
-            self.addGoal(.{ .number_string = .{
-                .number = try self.alloc().dupe(u8, ns.number),
-                .negated = ns.negated,
-            } }, region),
+        .NumberString => |ns| self.addGoal(.{ .number_string = .{
+            .number = try self.alloc().dupe(u8, ns.number),
+            .negated = ns.negated,
+        } }, region),
         .String => |s| self.addGoal(.{ .string = try self.alloc().dupe(u8, s) }, region),
         .Identifier => |ident| switch (ident.kind) {
             .Value => self.parsedIdentGoal(ident, .value, region),
@@ -923,13 +920,10 @@ fn convertPattern(self: *Goal, rnode: *ParsedAst.RNode) Error!*Pattern.RNode {
         .True => .true,
         .Null => .null,
         .NumberFloat => |f| .{ .number_float = f },
-        .NumberString => |ns| if (ns.toFloat()) |f|
-            Pattern.Node{ .number_float = f }
-        else |_|
-            Pattern.Node{ .number_string = .{
-                .number = try self.alloc().dupe(u8, ns.number),
-                .negated = ns.negated,
-            } },
+        .NumberString => |ns| .{ .number_string = .{
+            .number = try self.alloc().dupe(u8, ns.number),
+            .negated = ns.negated,
+        } },
         .String => |s| .{ .string = try self.alloc().dupe(u8, s) },
         .Identifier => |ident| if (ident.kind == .Parser) {
             try self.printError(region, "Parser variable not allowed in pattern", .{});

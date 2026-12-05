@@ -224,7 +224,7 @@
   0010    | Or 10 -> 15
   0013    | ParseChar 'A'
   0015    | TakeRight 15 -> 20
-  0018    | PushInteger 10
+  0018    | GetConstant 17: 10
   0020    | Or 20 -> 104
   0023    | SetInputMark
   0024    | SetInputMark
@@ -232,7 +232,7 @@
   0027    | Or 27 -> 32
   0030    | ParseChar 'B'
   0032    | TakeRight 32 -> 37
-  0035    | PushInteger 11
+  0035    | GetConstant 18: 11
   0037    | Or 37 -> 104
   0040    | SetInputMark
   0041    | SetInputMark
@@ -240,7 +240,7 @@
   0044    | Or 44 -> 49
   0047    | ParseChar 'C'
   0049    | TakeRight 49 -> 54
-  0052    | PushInteger 12
+  0052    | GetConstant 19: 12
   0054    | Or 54 -> 104
   0057    | SetInputMark
   0058    | SetInputMark
@@ -248,7 +248,7 @@
   0061    | Or 61 -> 66
   0064    | ParseChar 'D'
   0066    | TakeRight 66 -> 71
-  0069    | PushInteger 13
+  0069    | GetConstant 20: 13
   0071    | Or 71 -> 104
   0074    | SetInputMark
   0075    | SetInputMark
@@ -256,14 +256,14 @@
   0078    | Or 78 -> 83
   0081    | ParseChar 'E'
   0083    | TakeRight 83 -> 88
-  0086    | PushInteger 14
+  0086    | GetConstant 21: 14
   0088    | Or 88 -> 104
   0091    | SetInputMark
   0092    | ParseChar 'f'
   0094    | Or 94 -> 99
   0097    | ParseChar 'F'
   0099    | TakeRight 99 -> 104
-  0102    | PushInteger 15
+  0102    | GetConstant 22: 15
   0104    | End
   ========================================
   
@@ -271,13 +271,13 @@
   binary_integer = array(binary_digit) -> Digits $ Num.FromBinaryDigits(Digits)
   ========================================
   0000    | PushUnderscoreVar
-  0001    | GetConstant 17: array
-  0003    | GetConstant 18: binary_digit
+  0001    | GetConstant 23: array
+  0003    | GetConstant 24: binary_digit
   0005    | CallFunction 1
   0007    | JumpIfFailure 7 -> 12
   0010    | BindLocal l0
   0012    | TakeRight 12 -> 21
-  0015    | GetConstant 19: Num.FromBinaryDigits
+  0015    | GetConstant 25: Num.FromBinaryDigits
   0017    | GetLocalMove l0
   0019    | CallTailFunction 1
   0021    | End
@@ -287,13 +287,13 @@
   octal_integer = array(octal_digit) -> Digits $ Num.FromOctalDigits(Digits)
   ========================================
   0000    | PushUnderscoreVar
-  0001    | GetConstant 17: array
-  0003    | GetConstant 20: octal_digit
+  0001    | GetConstant 23: array
+  0003    | GetConstant 26: octal_digit
   0005    | CallFunction 1
   0007    | JumpIfFailure 7 -> 12
   0010    | BindLocal l0
   0012    | TakeRight 12 -> 21
-  0015    | GetConstant 21: Num.FromOctalDigits
+  0015    | GetConstant 27: Num.FromOctalDigits
   0017    | GetLocalMove l0
   0019    | CallTailFunction 1
   0021    | End
@@ -303,13 +303,13 @@
   hex_integer = array(hex_digit) -> Digits $ Num.FromHexDigits(Digits)
   ========================================
   0000    | PushUnderscoreVar
-  0001    | GetConstant 17: array
-  0003    | GetConstant 22: hex_digit
+  0001    | GetConstant 23: array
+  0003    | GetConstant 28: hex_digit
   0005    | CallFunction 1
   0007    | JumpIfFailure 7 -> 12
   0010    | BindLocal l0
   0012    | TakeRight 12 -> 21
-  0015    | GetConstant 23: Num.FromHexDigits
+  0015    | GetConstant 29: Num.FromHexDigits
   0017    | GetLocalMove l0
   0019    | CallTailFunction 1
   0021    | End
@@ -487,29 +487,29 @@
   many(p) = p * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 22
-  0007    | Swap
-  0008    | CallFunctionLocal l0
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 36
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 22
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | SetInputMark
-  0024    | CallFunctionLocal l0
-  0026    | JumpIfFailure 26 -> 34
-  0029    | PopInputMark
-  0030    | Merge
-  0031    | JumpBack 31 -> 23
-  0034    | ResetInput
-  0035    | Drop
-  0036    | Swap
-  0037    | Drop
-  0038    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 21
+  0006    | Swap
+  0007    | CallFunctionLocal l0
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 35
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 21
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | SetInputMark
+  0023    | CallFunctionLocal l0
+  0025    | JumpIfFailure 25 -> 33
+  0028    | PopInputMark
+  0029    | Merge
+  0030    | JumpBack 30 -> 22
+  0033    | ResetInput
+  0034    | Drop
+  0035    | Swap
+  0036    | Drop
+  0037    | End
   ========================================
   
   ================3:maybe=================
@@ -561,33 +561,33 @@
   array(elem) = tuple1(elem) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 26
-  0007    | Swap
-  0008    | GetConstant 0: tuple1
-  0010    | GetLocal l0
-  0012    | CallFunction 1
-  0014    | Merge
-  0015    | JumpIfFailure 15 -> 44
-  0018    | Swap
-  0019    | Decrement
-  0020    | JumpIfZero 20 -> 26
-  0023    | JumpBack 23 -> 7
-  0026    | Swap
-  0027    | SetInputMark
-  0028    | GetConstant 0: tuple1
-  0030    | GetLocal l0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 42
-  0037    | PopInputMark
-  0038    | Merge
-  0039    | JumpBack 39 -> 27
-  0042    | ResetInput
-  0043    | Drop
-  0044    | Swap
-  0045    | Drop
-  0046    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 25
+  0006    | Swap
+  0007    | GetConstant 0: tuple1
+  0009    | GetLocal l0
+  0011    | CallFunction 1
+  0013    | Merge
+  0014    | JumpIfFailure 14 -> 43
+  0017    | Swap
+  0018    | Decrement
+  0019    | JumpIfZero 19 -> 25
+  0022    | JumpBack 22 -> 6
+  0025    | Swap
+  0026    | SetInputMark
+  0027    | GetConstant 0: tuple1
+  0029    | GetLocal l0
+  0031    | CallFunction 1
+  0033    | JumpIfFailure 33 -> 41
+  0036    | PopInputMark
+  0037    | Merge
+  0038    | JumpBack 38 -> 26
+  0041    | ResetInput
+  0042    | Drop
+  0043    | Swap
+  0044    | Drop
+  0045    | End
   ========================================
   
   ================7:tuple1================
@@ -648,16 +648,16 @@
   0005    | CallFunction 1
   0007    | JumpIfFailure 7 -> 12
   0010    | BindLocal l1
-  0012    | TakeRight 12 -> 31
+  0012    | TakeRight 12 -> 29
   0015    | GetConstant 1: _Num.FromBinaryDigits
   0017    | GetLocalMove l0
   0019    | GetLocalMove l1
-  0021    | JumpIfFailure 21 -> 27
-  0024    | PushNegInteger -1
-  0026    | Merge
-  0027    | PushInteger 0
-  0029    | CallTailFunction 3
-  0031    | End
+  0021    | JumpIfFailure 21 -> 26
+  0024    | PushNumberStringNegOne
+  0025    | Merge
+  0026    | PushNumberStringZero
+  0027    | CallTailFunction 3
+  0029    | End
   ========================================
   
   ========9:_Num.FromBinaryDigits=========
@@ -688,7 +688,7 @@
   0039    | Jump 39 -> 43
   0042    | MatchFail
   0043    | MatchRelease r5 3
-  0046    | ConditionalThen 46 -> 124
+  0046    | ConditionalThen 46 -> 122
   0049    | GetLocal l3
   0051    | JumpIfFailure 51 -> 84
   0054    | MatchScrutinee r5
@@ -698,27 +698,27 @@
   0077    | Jump 77 -> 81
   0080    | MatchFail
   0081    | MatchRelease r5 1
-  0084    | TakeRight 84 -> 121
+  0084    | TakeRight 84 -> 119
   0087    | GetConstant 1: _Num.FromBinaryDigits
   0089    | GetLocalMove l4
   0091    | GetLocal l1
-  0093    | JumpIfFailure 93 -> 99
-  0096    | PushNegInteger -1
-  0098    | Merge
-  0099    | GetLocalMove l2
-  0101    | JumpIfFailure 101 -> 119
-  0104    | GetConstant 4: @Multiply
-  0106    | GetLocalMove l3
-  0108    | GetConstant 5: @Power
-  0110    | PushInteger 2
-  0112    | GetLocalMove l1
+  0093    | JumpIfFailure 93 -> 98
+  0096    | PushNumberStringNegOne
+  0097    | Merge
+  0098    | GetLocalMove l2
+  0100    | JumpIfFailure 100 -> 117
+  0103    | GetConstant 4: @Multiply
+  0105    | GetLocalMove l3
+  0107    | GetConstant 5: @Power
+  0109    | PushNumberStringTwo
+  0110    | GetLocalMove l1
+  0112    | CallFunction 2
   0114    | CallFunction 2
-  0116    | CallFunction 2
-  0118    | Merge
-  0119    | CallTailFunction 3
-  0121    | Jump 121 -> 126
-  0124    | GetLocalMove l2
-  0126    | End
+  0116    | Merge
+  0117    | CallTailFunction 3
+  0119    | Jump 119 -> 124
+  0122    | GetLocalMove l2
+  0124    | End
   ========================================
   
   =========9:Num.FromOctalDigits==========
@@ -732,16 +732,16 @@
   0005    | CallFunction 1
   0007    | JumpIfFailure 7 -> 12
   0010    | BindLocal l1
-  0012    | TakeRight 12 -> 31
+  0012    | TakeRight 12 -> 29
   0015    | GetConstant 6: _Num.FromOctalDigits
   0017    | GetLocalMove l0
   0019    | GetLocalMove l1
-  0021    | JumpIfFailure 21 -> 27
-  0024    | PushNegInteger -1
-  0026    | Merge
-  0027    | PushInteger 0
-  0029    | CallTailFunction 3
-  0031    | End
+  0021    | JumpIfFailure 21 -> 26
+  0024    | PushNumberStringNegOne
+  0025    | Merge
+  0026    | PushNumberStringZero
+  0027    | CallTailFunction 3
+  0029    | End
   ========================================
   
   =========9:_Num.FromOctalDigits=========
@@ -772,7 +772,7 @@
   0039    | Jump 39 -> 43
   0042    | MatchFail
   0043    | MatchRelease r5 3
-  0046    | ConditionalThen 46 -> 124
+  0046    | ConditionalThen 46 -> 123
   0049    | GetLocal l3
   0051    | JumpIfFailure 51 -> 84
   0054    | MatchScrutinee r5
@@ -782,27 +782,27 @@
   0077    | Jump 77 -> 81
   0080    | MatchFail
   0081    | MatchRelease r5 1
-  0084    | TakeRight 84 -> 121
+  0084    | TakeRight 84 -> 120
   0087    | GetConstant 6: _Num.FromOctalDigits
   0089    | GetLocalMove l4
   0091    | GetLocal l1
-  0093    | JumpIfFailure 93 -> 99
-  0096    | PushNegInteger -1
-  0098    | Merge
-  0099    | GetLocalMove l2
-  0101    | JumpIfFailure 101 -> 119
-  0104    | GetConstant 4: @Multiply
-  0106    | GetLocalMove l3
-  0108    | GetConstant 5: @Power
-  0110    | PushInteger 8
-  0112    | GetLocalMove l1
-  0114    | CallFunction 2
-  0116    | CallFunction 2
-  0118    | Merge
-  0119    | CallTailFunction 3
-  0121    | Jump 121 -> 126
-  0124    | GetLocalMove l2
-  0126    | End
+  0093    | JumpIfFailure 93 -> 98
+  0096    | PushNumberStringNegOne
+  0097    | Merge
+  0098    | GetLocalMove l2
+  0100    | JumpIfFailure 100 -> 118
+  0103    | GetConstant 4: @Multiply
+  0105    | GetLocalMove l3
+  0107    | GetConstant 5: @Power
+  0109    | GetConstant 8: 8
+  0111    | GetLocalMove l1
+  0113    | CallFunction 2
+  0115    | CallFunction 2
+  0117    | Merge
+  0118    | CallTailFunction 3
+  0120    | Jump 120 -> 125
+  0123    | GetLocalMove l2
+  0125    | End
   ========================================
   
   ==========9:Num.FromHexDigits===========
@@ -816,16 +816,16 @@
   0005    | CallFunction 1
   0007    | JumpIfFailure 7 -> 12
   0010    | BindLocal l1
-  0012    | TakeRight 12 -> 31
-  0015    | GetConstant 8: _Num.FromHexDigits
+  0012    | TakeRight 12 -> 29
+  0015    | GetConstant 9: _Num.FromHexDigits
   0017    | GetLocalMove l0
   0019    | GetLocalMove l1
-  0021    | JumpIfFailure 21 -> 27
-  0024    | PushNegInteger -1
-  0026    | Merge
-  0027    | PushInteger 0
-  0029    | CallTailFunction 3
-  0031    | End
+  0021    | JumpIfFailure 21 -> 26
+  0024    | PushNumberStringNegOne
+  0025    | Merge
+  0026    | PushNumberStringZero
+  0027    | CallTailFunction 3
+  0029    | End
   ========================================
   
   ==========9:_Num.FromHexDigits==========
@@ -856,7 +856,7 @@
   0039    | Jump 39 -> 43
   0042    | MatchFail
   0043    | MatchRelease r5 3
-  0046    | ConditionalThen 46 -> 124
+  0046    | ConditionalThen 46 -> 123
   0049    | GetLocal l3
   0051    | JumpIfFailure 51 -> 84
   0054    | MatchScrutinee r5
@@ -866,25 +866,25 @@
   0077    | Jump 77 -> 81
   0080    | MatchFail
   0081    | MatchRelease r5 1
-  0084    | TakeRight 84 -> 121
-  0087    | GetConstant 8: _Num.FromHexDigits
+  0084    | TakeRight 84 -> 120
+  0087    | GetConstant 9: _Num.FromHexDigits
   0089    | GetLocalMove l4
   0091    | GetLocal l1
-  0093    | JumpIfFailure 93 -> 99
-  0096    | PushNegInteger -1
-  0098    | Merge
-  0099    | GetLocalMove l2
-  0101    | JumpIfFailure 101 -> 119
-  0104    | GetConstant 4: @Multiply
-  0106    | GetLocalMove l3
-  0108    | GetConstant 5: @Power
-  0110    | PushInteger 16
-  0112    | GetLocalMove l1
-  0114    | CallFunction 2
-  0116    | CallFunction 2
-  0118    | Merge
-  0119    | CallTailFunction 3
-  0121    | Jump 121 -> 126
-  0124    | GetLocalMove l2
-  0126    | End
+  0093    | JumpIfFailure 93 -> 98
+  0096    | PushNumberStringNegOne
+  0097    | Merge
+  0098    | GetLocalMove l2
+  0100    | JumpIfFailure 100 -> 118
+  0103    | GetConstant 4: @Multiply
+  0105    | GetLocalMove l3
+  0107    | GetConstant 5: @Power
+  0109    | GetConstant 11: 16
+  0111    | GetLocalMove l1
+  0113    | CallFunction 2
+  0115    | CallFunction 2
+  0117    | Merge
+  0118    | CallTailFunction 3
+  0120    | Jump 120 -> 125
+  0123    | GetLocalMove l2
+  0125    | End
   ========================================

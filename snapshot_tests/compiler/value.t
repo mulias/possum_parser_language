@@ -90,15 +90,15 @@
   Foo = 1 -> A & A + A
   ========================================
   0000    | PushUnderscoreVar
-  0001    | PushInteger 1
-  0003    | JumpIfFailure 3 -> 8
-  0006    | BindLocal l0
-  0008    | TakeRight 8 -> 19
-  0011    | GetLocal l0
-  0013    | JumpIfFailure 13 -> 19
-  0016    | GetLocalMove l0
-  0018    | Merge
-  0019    | End
+  0001    | PushNumberStringOne
+  0002    | JumpIfFailure 2 -> 7
+  0005    | BindLocal l0
+  0007    | TakeRight 7 -> 18
+  0010    | GetLocal l0
+  0012    | JumpIfFailure 12 -> 18
+  0015    | GetLocalMove l0
+  0017    | Merge
+  0018    | End
   ========================================
   
   ================2:@main=================
@@ -258,12 +258,12 @@
   "" $ (1 ? 2 : 3)
   ========================================
   0000    | SetInputMark
-  0001    | PushInteger 1
-  0003    | ConditionalThen 3 -> 11
-  0006    | PushInteger 2
-  0008    | Jump 8 -> 13
-  0011    | PushInteger 3
-  0013    | End
+  0001    | PushNumberStringOne
+  0002    | ConditionalThen 2 -> 9
+  0005    | PushNumberStringTwo
+  0006    | Jump 6 -> 10
+  0009    | PushNumberStringThree
+  0010    | End
   ========================================
 
   $ possum -p '"" $ [1 ? 2 : 3]' -i ''
@@ -273,13 +273,13 @@
   ========================================
   0000    | GetConstantMutable 0: [_]
   0002    | SetInputMark
-  0003    | PushInteger 1
-  0005    | ConditionalThen 5 -> 13
-  0008    | PushInteger 2
-  0010    | Jump 10 -> 15
-  0013    | PushInteger 3
-  0015    | InsertAtIndex 0
-  0017    | End
+  0003    | PushNumberStringOne
+  0004    | ConditionalThen 4 -> 11
+  0007    | PushNumberStringTwo
+  0008    | Jump 8 -> 12
+  0011    | PushNumberStringThree
+  0012    | InsertAtIndex 0
+  0014    | End
   ========================================
 
   $ possum -p 'X = 1 ; "" $ [1, -X, 3]' -i ''
@@ -297,10 +297,10 @@
   Inc(N) = N + 1
   ========================================
   0000    | GetLocalMove l0
-  0002    | JumpIfFailure 2 -> 8
-  0005    | PushInteger 1
-  0007    | Merge
-  0008    | End
+  0002    | JumpIfFailure 2 -> 7
+  0005    | PushNumberStringOne
+  0006    | Merge
+  0007    | End
   ========================================
   
   ================2:@main=================
@@ -308,11 +308,11 @@
   ========================================
   0000    | GetConstantMutable 0: [1, _, 3]
   0002    | GetConstant 1: Inc
-  0004    | PushInteger 1
-  0006    | CallFunction 1
-  0008    | NegateNumber
-  0009    | InsertAtIndex 1
-  0011    | End
+  0004    | PushNumberStringOne
+  0005    | CallFunction 1
+  0007    | NegateNumber
+  0008    | InsertAtIndex 1
+  0010    | End
   ========================================
 
   $ possum -p '"ab" * 3' -i 'ababab'
@@ -321,20 +321,20 @@
   "ab" * 3
   ========================================
   0000    | PushNull
-  0001    | PushInteger 3
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 23
-  0007    | Swap
-  0008    | CallFunctionConstant 0: "ab"
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 22
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 23
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | Drop
-  0024    | End
+  0001    | PushNumberStringThree
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 22
+  0006    | Swap
+  0007    | CallFunctionConstant 0: "ab"
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 21
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 22
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | Drop
+  0023    | End
   ========================================
 
   $ possum -p '2 * (2 * 2)' -i '2222'
@@ -364,8 +364,8 @@
   ================2:@main=================
   "" $ A
   ========================================
-  0000    | PushInteger 1
-  0002    | End
+  0000    | PushNumberStringOne
+  0001    | End
   ========================================
 
   $ possum -p 'A = 1 ; "" $ [A]' -i ''

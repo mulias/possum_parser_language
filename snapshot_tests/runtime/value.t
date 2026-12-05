@@ -249,3 +249,12 @@ A negative or fractional count is an error unless both operands are numbers.
 
   $ possum -p '"" $ [5 * -1, 5 * 1.5]' -i ''
   [-5, 7.5]
+
+A number literal keeps its written form, as a number read from the input
+does.
+
+  $ possum -p '"" $ "%(5.0)"' -i ''
+  "5.0"
+
+  $ possum -p '5.0 -> N $ "%(N)"' -i '5.0'
+  "5.0"

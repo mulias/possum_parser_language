@@ -27,35 +27,35 @@
   object(key, value) = pair(key, value) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 28
-  0007    | Swap
-  0008    | GetConstant 0: pair
-  0010    | GetLocal l0
-  0012    | GetLocal l1
-  0014    | CallFunction 2
-  0016    | Merge
-  0017    | JumpIfFailure 17 -> 48
-  0020    | Swap
-  0021    | Decrement
-  0022    | JumpIfZero 22 -> 28
-  0025    | JumpBack 25 -> 7
-  0028    | Swap
-  0029    | SetInputMark
-  0030    | GetConstant 0: pair
-  0032    | GetLocal l0
-  0034    | GetLocal l1
-  0036    | CallFunction 2
-  0038    | JumpIfFailure 38 -> 46
-  0041    | PopInputMark
-  0042    | Merge
-  0043    | JumpBack 43 -> 29
-  0046    | ResetInput
-  0047    | Drop
-  0048    | Swap
-  0049    | Drop
-  0050    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 27
+  0006    | Swap
+  0007    | GetConstant 0: pair
+  0009    | GetLocal l0
+  0011    | GetLocal l1
+  0013    | CallFunction 2
+  0015    | Merge
+  0016    | JumpIfFailure 16 -> 47
+  0019    | Swap
+  0020    | Decrement
+  0021    | JumpIfZero 21 -> 27
+  0024    | JumpBack 24 -> 6
+  0027    | Swap
+  0028    | SetInputMark
+  0029    | GetConstant 0: pair
+  0031    | GetLocal l0
+  0033    | GetLocal l1
+  0035    | CallFunction 2
+  0037    | JumpIfFailure 37 -> 45
+  0040    | PopInputMark
+  0041    | Merge
+  0042    | JumpBack 42 -> 28
+  0045    | ResetInput
+  0046    | Drop
+  0047    | Swap
+  0048    | Drop
+  0049    | End
   ========================================
   
   ==============1:object_sep==============
@@ -68,44 +68,44 @@
   0004    | GetLocal l1
   0006    | GetLocal l2
   0008    | CallFunction 3
-  0010    | JumpIfFailure 10 -> 78
+  0010    | JumpIfFailure 10 -> 77
   0013    | PushNull
-  0014    | PushInteger 0
-  0016    | ValidateRepeatPattern
-  0017    | JumpIfZero 17 -> 48
-  0020    | Swap
-  0021    | CallFunctionLocal l3
-  0023    | TakeRight 23 -> 36
-  0026    | GetConstant 2: pair_sep
-  0028    | GetLocal l0
-  0030    | GetLocal l1
-  0032    | GetLocal l2
-  0034    | CallFunction 3
-  0036    | Merge
-  0037    | JumpIfFailure 37 -> 75
-  0040    | Swap
-  0041    | Decrement
-  0042    | JumpIfZero 42 -> 48
-  0045    | JumpBack 45 -> 20
-  0048    | Swap
-  0049    | SetInputMark
-  0050    | CallFunctionLocal l3
-  0052    | TakeRight 52 -> 65
-  0055    | GetConstant 2: pair_sep
-  0057    | GetLocal l0
-  0059    | GetLocal l1
-  0061    | GetLocal l2
-  0063    | CallFunction 3
-  0065    | JumpIfFailure 65 -> 73
-  0068    | PopInputMark
-  0069    | Merge
-  0070    | JumpBack 70 -> 49
-  0073    | ResetInput
-  0074    | Drop
-  0075    | Swap
-  0076    | Drop
-  0077    | Merge
-  0078    | End
+  0014    | PushNumberStringZero
+  0015    | ValidateRepeatPattern
+  0016    | JumpIfZero 16 -> 47
+  0019    | Swap
+  0020    | CallFunctionLocal l3
+  0022    | TakeRight 22 -> 35
+  0025    | GetConstant 2: pair_sep
+  0027    | GetLocal l0
+  0029    | GetLocal l1
+  0031    | GetLocal l2
+  0033    | CallFunction 3
+  0035    | Merge
+  0036    | JumpIfFailure 36 -> 74
+  0039    | Swap
+  0040    | Decrement
+  0041    | JumpIfZero 41 -> 47
+  0044    | JumpBack 44 -> 19
+  0047    | Swap
+  0048    | SetInputMark
+  0049    | CallFunctionLocal l3
+  0051    | TakeRight 51 -> 64
+  0054    | GetConstant 2: pair_sep
+  0056    | GetLocal l0
+  0058    | GetLocal l1
+  0060    | GetLocal l2
+  0062    | CallFunction 3
+  0064    | JumpIfFailure 64 -> 72
+  0067    | PopInputMark
+  0068    | Merge
+  0069    | JumpBack 69 -> 48
+  0072    | ResetInput
+  0073    | Drop
+  0074    | Swap
+  0075    | Drop
+  0076    | Merge
+  0077    | End
   ========================================
   
   =============1:object_until=============
@@ -113,46 +113,46 @@
     unless(pair(key, value), stop) * 1.. < peek(stop)
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 34
-  0007    | Swap
-  0008    | GetConstant 4: unless
-  0010    | GetConstant 5: @fn0
-  0012    | CreateClosure 2
-  0014    | CaptureLocal l0
-  0016    | CaptureLocal l1
-  0018    | GetLocal l2
-  0020    | CallFunction 2
-  0022    | Merge
-  0023    | JumpIfFailure 23 -> 60
-  0026    | Swap
-  0027    | Decrement
-  0028    | JumpIfZero 28 -> 34
-  0031    | JumpBack 31 -> 7
-  0034    | Swap
-  0035    | SetInputMark
-  0036    | GetConstant 4: unless
-  0038    | GetConstant 5: @fn0
-  0040    | CreateClosure 2
-  0042    | CaptureLocal l0
-  0044    | CaptureLocal l1
-  0046    | GetLocal l2
-  0048    | CallFunction 2
-  0050    | JumpIfFailure 50 -> 58
-  0053    | PopInputMark
-  0054    | Merge
-  0055    | JumpBack 55 -> 35
-  0058    | ResetInput
-  0059    | Drop
-  0060    | Swap
-  0061    | Drop
-  0062    | JumpIfFailure 62 -> 72
-  0065    | GetConstant 6: peek
-  0067    | GetLocalMove l2
-  0069    | CallFunction 1
-  0071    | TakeLeft
-  0072    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 33
+  0006    | Swap
+  0007    | GetConstant 4: unless
+  0009    | GetConstant 5: @fn0
+  0011    | CreateClosure 2
+  0013    | CaptureLocal l0
+  0015    | CaptureLocal l1
+  0017    | GetLocal l2
+  0019    | CallFunction 2
+  0021    | Merge
+  0022    | JumpIfFailure 22 -> 59
+  0025    | Swap
+  0026    | Decrement
+  0027    | JumpIfZero 27 -> 33
+  0030    | JumpBack 30 -> 6
+  0033    | Swap
+  0034    | SetInputMark
+  0035    | GetConstant 4: unless
+  0037    | GetConstant 5: @fn0
+  0039    | CreateClosure 2
+  0041    | CaptureLocal l0
+  0043    | CaptureLocal l1
+  0045    | GetLocal l2
+  0047    | CallFunction 2
+  0049    | JumpIfFailure 49 -> 57
+  0052    | PopInputMark
+  0053    | Merge
+  0054    | JumpBack 54 -> 34
+  0057    | ResetInput
+  0058    | Drop
+  0059    | Swap
+  0060    | Drop
+  0061    | JumpIfFailure 61 -> 71
+  0064    | GetConstant 6: peek
+  0066    | GetLocalMove l2
+  0068    | CallFunction 1
+  0070    | TakeLeft
+  0071    | End
   ========================================
   
   =============1:maybe_object=============

@@ -95,7 +95,7 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, _, @Failure
-  0030    | Or 30 -> 61
+  0030    | Or 30 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
@@ -110,22 +110,22 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, _, Fib, 4
-  0037    | JumpIfFailure 37 -> 43
+  0037    | JumpIfFailure 37 -> 42
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, _, Fib, 4
-  0040    | PushNegInteger -1
+  0040    | PushNumberStringNegOne
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, _, Fib, 4, -1
-  0042    | Merge
+  0041    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, _, Fib, 3
-  0043    | CallFunction 1
+  0042    | CallFunction 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
@@ -175,7 +175,7 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, @Failure
-  0030    | Or 30 -> 61
+  0030    | Or 30 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
@@ -190,22 +190,22 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 3
-  0037    | JumpIfFailure 37 -> 43
+  0037    | JumpIfFailure 37 -> 42
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 3
-  0040    | PushNegInteger -1
+  0040    | PushNumberStringNegOne
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 3, -1
-  0042    | Merge
+  0041    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 2
-  0043    | CallFunction 1
+  0042    | CallFunction 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
@@ -255,7 +255,7 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 2, _, @Failure
-  0030    | Or 30 -> 61
+  0030    | Or 30 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
@@ -270,22 +270,22 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 2, _, Fib, 2
-  0037    | JumpIfFailure 37 -> 43
+  0037    | JumpIfFailure 37 -> 42
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 2, _, Fib, 2
-  0040    | PushNegInteger -1
+  0040    | PushNumberStringNegOne
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 2, _, Fib, 2, -1
-  0042    | Merge
+  0041    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 2, _, Fib, 1
-  0043    | CallFunction 1
+  0042    | CallFunction 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
@@ -335,47 +335,47 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 2, _, Fib, 1, _, 1
-  0030    | Or 30 -> 61
+  0030    | Or 30 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 2, _, Fib, 1, _, 1
-  0061    | End
+  0060    | End
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 2, _, 1
-  0045    | JumpIfFailure 45 -> 61
+  0044    | JumpIfFailure 44 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 2, _, 1
-  0048    | GetConstant 1: Fib
+  0047    | GetConstant 1: Fib
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, 2, _, 1, Fib
-  0050    | GetLocalMove l0
+  0049    | GetLocalMove l0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, _, _, 1, Fib, 2
-  0052    | JumpIfFailure 52 -> 58
+  0051    | JumpIfFailure 51 -> 57
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, _, _, 1, Fib, 2
-  0055    | PushNegInteger -2
+  0054    | GetConstant 2: -2
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, _, _, 1, Fib, 2, -2
-  0057    | Merge
+  0056    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, _, _, 1, Fib, 0
-  0058    | CallFunction 1
+  0057    | CallFunction 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
@@ -425,57 +425,57 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, _, _, 1, Fib, 0, _, 0
-  0030    | Or 30 -> 61
+  0030    | Or 30 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, _, _, 1, Fib, 0, _, 0
-  0061    | End
+  0060    | End
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, _, _, 1, 0
-  0060    | Merge
+  0059    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, Fib, _, _, 1
-  0061    | End
+  0060    | End
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, 1
-  0045    | JumpIfFailure 45 -> 61
+  0044    | JumpIfFailure 44 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, 1
-  0048    | GetConstant 1: Fib
+  0047    | GetConstant 1: Fib
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, 3, _, 1, Fib
-  0050    | GetLocalMove l0
+  0049    | GetLocalMove l0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, _, _, 1, Fib, 3
-  0052    | JumpIfFailure 52 -> 58
+  0051    | JumpIfFailure 51 -> 57
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, _, _, 1, Fib, 3
-  0055    | PushNegInteger -2
+  0054    | GetConstant 2: -2
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, _, _, 1, Fib, 3, -2
-  0057    | Merge
+  0056    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, _, _, 1, Fib, 1
-  0058    | CallFunction 1
+  0057    | CallFunction 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
@@ -525,57 +525,57 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, _, _, 1, Fib, 1, _, 1
-  0030    | Or 30 -> 61
+  0030    | Or 30 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, 4, _, Fib, _, _, 1, Fib, 1, _, 1
-  0061    | End
+  0060    | End
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, _, _, 1, 1
-  0060    | Merge
+  0059    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, 4, _, Fib, _, _, 2
-  0061    | End
+  0060    | End
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, _, 2
-  0045    | JumpIfFailure 45 -> 61
+  0044    | JumpIfFailure 44 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, _, 2
-  0048    | GetConstant 1: Fib
+  0047    | GetConstant 1: Fib
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, 4, _, 2, Fib
-  0050    | GetLocalMove l0
+  0049    | GetLocalMove l0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, _, _, 2, Fib, 4
-  0052    | JumpIfFailure 52 -> 58
+  0051    | JumpIfFailure 51 -> 57
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, _, _, 2, Fib, 4
-  0055    | PushNegInteger -2
+  0054    | GetConstant 2: -2
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, _, _, 2, Fib, 4, -2
-  0057    | Merge
+  0056    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, _, _, 2, Fib, 2
-  0058    | CallFunction 1
+  0057    | CallFunction 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
@@ -625,7 +625,7 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, 2, _, @Failure
-  0030    | Or 30 -> 61
+  0030    | Or 30 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
@@ -640,22 +640,22 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, 2, _, Fib, 2
-  0037    | JumpIfFailure 37 -> 43
+  0037    | JumpIfFailure 37 -> 42
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, 2, _, Fib, 2
-  0040    | PushNegInteger -1
+  0040    | PushNumberStringNegOne
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, 2, _, Fib, 2, -1
-  0042    | Merge
+  0041    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, 2, _, Fib, 1
-  0043    | CallFunction 1
+  0042    | CallFunction 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
@@ -705,47 +705,47 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, _, 2, Fib, 2, _, Fib, 1, _, 1
-  0030    | Or 30 -> 61
+  0030    | Or 30 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, _, 2, Fib, 2, _, Fib, 1, _, 1
-  0061    | End
+  0060    | End
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, 2, _, 1
-  0045    | JumpIfFailure 45 -> 61
+  0044    | JumpIfFailure 44 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, 2, _, 1
-  0048    | GetConstant 1: Fib
+  0047    | GetConstant 1: Fib
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, 2, _, 1, Fib
-  0050    | GetLocalMove l0
+  0049    | GetLocalMove l0
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, _, _, 1, Fib, 2
-  0052    | JumpIfFailure 52 -> 58
+  0051    | JumpIfFailure 51 -> 57
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, _, _, 1, Fib, 2
-  0055    | PushNegInteger -2
+  0054    | GetConstant 2: -2
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, _, _, 1, Fib, 2, -2
-  0057    | Merge
+  0056    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, _, _, 1, Fib, 0
-  0058    | CallFunction 1
+  0057    | CallFunction 1
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
@@ -795,32 +795,32 @@
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, _, 2, Fib, _, _, 1, Fib, 0, _, 0
-  0030    | Or 30 -> 61
+  0030    | Or 30 -> 60
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib, Fib
   Stack   | Fib, _, _, 2, Fib, _, _, 1, Fib, 0, _, 0
-  0061    | End
+  0060    | End
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, _, _, 1, 0
-  0060    | Merge
+  0059    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib, Fib
   Stack   | Fib, _, _, 2, Fib, _, _, 1
-  0061    | End
+  0060    | End
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, _, _, 2, 1
-  0060    | Merge
+  0059    | Merge
   
   input   | 4 @ Line 1 byte 1
   Frames  | Fib
   Stack   | Fib, _, _, 3
-  0061    | End
+  0060    | End
   
   input   | 4 @ Line 1 byte 1
   Frames  | 

@@ -61,7 +61,7 @@
   tagged = custom(tagged_value)
   ========================================
   0000    | GetConstant 0: custom
-  0002    | GetConstant 205: tagged_value
+  0002    | GetConstant 208: tagged_value
   0004    | CallTailFunction 1
   0006    | End
   ========================================
@@ -145,12 +145,12 @@
   ========================================
   0000    | PushUnderscoreVar
   0001    | SetInputMark
-  0002    | GetConstant 93: _table
+  0002    | GetConstant 95: _table
   0004    | GetLocal l0
   0006    | CallFunctionConstant 14: _Doc.Empty
   0008    | CallFunction 2
   0010    | Or 10 -> 21
-  0013    | GetConstant 94: _array_of_tables
+  0013    | GetConstant 96: _array_of_tables
   0015    | GetLocal l0
   0017    | CallFunctionConstant 14: _Doc.Empty
   0019    | CallFunction 2
@@ -176,12 +176,12 @@
   0002    | SetInputMark
   0003    | CallFunctionConstant 15: _ws
   0005    | TakeRight 5 -> 16
-  0008    | GetConstant 93: _table
+  0008    | GetConstant 95: _table
   0010    | GetLocal l0
   0012    | GetLocal l1
   0014    | CallFunction 2
   0016    | Or 16 -> 27
-  0019    | GetConstant 94: _array_of_tables
+  0019    | GetConstant 96: _array_of_tables
   0021    | GetLocal l0
   0023    | GetLocal l1
   0025    | CallFunction 2
@@ -207,7 +207,7 @@
     )
   ========================================
   0000    | PushUnderscoreVar
-  0001    | CallFunctionConstant 95: _table_header
+  0001    | CallFunctionConstant 97: _table_header
   0003    | JumpIfFailure 3 -> 8
   0006    | BindLocal l2
   0008    | TakeRight 8 -> 13
@@ -221,7 +221,7 @@
   0025    | CallFunction 3
   0027    | Or 27 -> 42
   0030    | GetConstant 17: const
-  0032    | GetConstant 96: _Doc.EnsureTableAtPath
+  0032    | GetConstant 98: _Doc.EnsureTableAtPath
   0034    | GetLocalMove l1
   0036    | GetLocalMove l2
   0038    | CallFunction 2
@@ -237,14 +237,14 @@
   ========================================
   0000    | PushUnderscoreVar
   0001    | PushUnderscoreVar
-  0002    | CallFunctionConstant 99: _array_of_tables_header
+  0002    | CallFunctionConstant 101: _array_of_tables_header
   0004    | JumpIfFailure 4 -> 9
   0007    | BindLocal l2
   0009    | TakeRight 9 -> 14
   0012    | CallFunctionConstant 20: _ws_newline
   0014    | TakeRight 14 -> 47
-  0017    | GetConstant 53: default
-  0019    | GetConstant 100: @fn2
+  0017    | GetConstant 55: default
+  0019    | GetConstant 102: @fn2
   0021    | CreateClosure 1
   0023    | CaptureLocal l0
   0025    | CallFunctionConstant 14: _Doc.Empty
@@ -252,7 +252,7 @@
   0029    | JumpIfFailure 29 -> 34
   0032    | BindLocal l3
   0034    | TakeRight 34 -> 47
-  0037    | GetConstant 101: _Doc.AppendAtPath
+  0037    | GetConstant 103: _Doc.AppendAtPath
   0039    | GetLocalMove l1
   0041    | GetLocalMove l2
   0043    | GetLocalMove l3
@@ -263,8 +263,8 @@
   =================1:_ws==================
   _ws = maybe_many(ws | _comment)
   ========================================
-  0000    | GetConstant 63: maybe_many
-  0002    | GetConstant 65: @fn3
+  0000    | GetConstant 65: maybe_many
+  0002    | GetConstant 67: @fn3
   0004    | CallTailFunction 1
   0006    | End
   ========================================
@@ -272,8 +272,8 @@
   ===============1:_ws_line===============
   _ws_line = maybe_many(spaces | _comment)
   ========================================
-  0000    | GetConstant 63: maybe_many
-  0002    | GetConstant 64: @fn4
+  0000    | GetConstant 65: maybe_many
+  0002    | GetConstant 66: @fn4
   0004    | CallTailFunction 1
   0006    | End
   ========================================
@@ -281,12 +281,12 @@
   =============1:_ws_newline==============
   _ws_newline = _ws_line + (nl | end) + _ws
   ========================================
-  0000    | CallFunctionConstant 60: _ws_line
+  0000    | CallFunctionConstant 62: _ws_line
   0002    | JumpIfFailure 2 -> 14
   0005    | SetInputMark
-  0006    | CallFunctionConstant 61: newline
+  0006    | CallFunctionConstant 63: newline
   0008    | Or 8 -> 13
-  0011    | CallFunctionConstant 62: end_of_input
+  0011    | CallFunctionConstant 64: end_of_input
   0013    | Merge
   0014    | JumpIfFailure 14 -> 20
   0017    | CallFunctionConstant 15: _ws
@@ -309,9 +309,9 @@
   ========================================
   0000    | ParseChar '['
   0002    | TakeRight 2 -> 13
-  0005    | GetConstant 56: surround
+  0005    | GetConstant 58: surround
   0007    | GetConstant 23: _path
-  0009    | GetConstant 97: @fn5
+  0009    | GetConstant 99: @fn5
   0011    | CallFunction 2
   0013    | JumpIfFailure 13 -> 19
   0016    | ParseChar ']'
@@ -323,14 +323,14 @@
   _array_of_tables_header =
     "[[" > surround(_path, maybe(ws)) < "]]"
   ========================================
-  0000    | CallFunctionConstant 102: "[["
+  0000    | CallFunctionConstant 104: "[["
   0002    | TakeRight 2 -> 13
-  0005    | GetConstant 56: surround
+  0005    | GetConstant 58: surround
   0007    | GetConstant 23: _path
-  0009    | GetConstant 103: @fn6
+  0009    | GetConstant 105: @fn6
   0011    | CallFunction 2
   0013    | JumpIfFailure 13 -> 19
-  0016    | CallFunctionConstant 104: "]]"
+  0016    | CallFunctionConstant 106: "]]"
   0018    | TakeLeft
   0019    | End
   ========================================
@@ -447,23 +447,23 @@
     inline_table(simple_value)
   ========================================
   0000    | SetInputMark
-  0001    | CallFunctionConstant 113: string
+  0001    | CallFunctionConstant 115: string
   0003    | Or 3 -> 40
   0006    | SetInputMark
-  0007    | CallFunctionConstant 114: datetime
+  0007    | CallFunctionConstant 116: datetime
   0009    | Or 9 -> 40
   0012    | SetInputMark
-  0013    | CallFunctionConstant 115: number
+  0013    | CallFunctionConstant 117: number
   0015    | Or 15 -> 40
   0018    | SetInputMark
-  0019    | CallFunctionConstant 116: boolean
+  0019    | CallFunctionConstant 118: boolean
   0021    | Or 21 -> 40
   0024    | SetInputMark
-  0025    | GetConstant 117: array
+  0025    | GetConstant 119: array
   0027    | GetConstant 1: simple_value
   0029    | CallFunction 1
   0031    | Or 31 -> 40
-  0034    | GetConstant 118: inline_table
+  0034    | GetConstant 120: inline_table
   0036    | GetConstant 1: simple_value
   0038    | CallTailFunction 1
   0040    | End
@@ -488,75 +488,75 @@
     inline_table(tagged_value)
   ========================================
   0000    | SetInputMark
-  0001    | CallFunctionConstant 113: string
+  0001    | CallFunctionConstant 115: string
   0003    | Or 3 -> 154
   0006    | SetInputMark
-  0007    | GetConstant 206: _tag
+  0007    | GetConstant 209: _tag
   0009    | PushString2 "datetime"
   0012    | PushString2 "offset"
-  0015    | GetConstant 129: datetime.offset
+  0015    | GetConstant 131: datetime.offset
   0017    | CallFunction 3
   0019    | Or 19 -> 154
   0022    | SetInputMark
-  0023    | GetConstant 206: _tag
+  0023    | GetConstant 209: _tag
   0025    | PushString2 "datetime"
   0028    | PushString2 "local"
-  0031    | GetConstant 130: datetime.local
+  0031    | GetConstant 132: datetime.local
   0033    | CallFunction 3
   0035    | Or 35 -> 154
   0038    | SetInputMark
-  0039    | GetConstant 206: _tag
+  0039    | GetConstant 209: _tag
   0041    | PushString2 "datetime"
   0044    | PushString2 "date-local"
-  0047    | GetConstant 131: datetime.local_date
+  0047    | GetConstant 133: datetime.local_date
   0049    | CallFunction 3
   0051    | Or 51 -> 154
   0054    | SetInputMark
-  0055    | GetConstant 206: _tag
+  0055    | GetConstant 209: _tag
   0057    | PushString2 "datetime"
   0060    | PushString2 "time-local"
-  0063    | GetConstant 132: datetime.local_time
+  0063    | GetConstant 134: datetime.local_time
   0065    | CallFunction 3
   0067    | Or 67 -> 154
   0070    | SetInputMark
-  0071    | CallFunctionConstant 145: number.binary_integer
+  0071    | CallFunctionConstant 148: number.binary_integer
   0073    | Or 73 -> 154
   0076    | SetInputMark
-  0077    | CallFunctionConstant 146: number.octal_integer
+  0077    | CallFunctionConstant 149: number.octal_integer
   0079    | Or 79 -> 154
   0082    | SetInputMark
-  0083    | CallFunctionConstant 147: number.hex_integer
+  0083    | CallFunctionConstant 150: number.hex_integer
   0085    | Or 85 -> 154
   0088    | SetInputMark
-  0089    | GetConstant 206: _tag
+  0089    | GetConstant 209: _tag
   0091    | PushString2 "float"
   0094    | PushString2 "infinity"
-  0097    | GetConstant 148: number.infinity
+  0097    | GetConstant 151: number.infinity
   0099    | CallFunction 3
   0101    | Or 101 -> 154
   0104    | SetInputMark
-  0105    | GetConstant 206: _tag
+  0105    | GetConstant 209: _tag
   0107    | PushString2 "float"
   0110    | PushString2 "not-a-number"
-  0113    | GetConstant 149: number.not_a_number
+  0113    | GetConstant 152: number.not_a_number
   0115    | CallFunction 3
   0117    | Or 117 -> 154
   0120    | SetInputMark
-  0121    | CallFunctionConstant 150: number.float
+  0121    | CallFunctionConstant 153: number.float
   0123    | Or 123 -> 154
   0126    | SetInputMark
-  0127    | CallFunctionConstant 151: number.integer
+  0127    | CallFunctionConstant 154: number.integer
   0129    | Or 129 -> 154
   0132    | SetInputMark
-  0133    | CallFunctionConstant 116: boolean
+  0133    | CallFunctionConstant 118: boolean
   0135    | Or 135 -> 154
   0138    | SetInputMark
-  0139    | GetConstant 117: array
-  0141    | GetConstant 205: tagged_value
+  0139    | GetConstant 119: array
+  0141    | GetConstant 208: tagged_value
   0143    | CallFunction 1
   0145    | Or 145 -> 154
-  0148    | GetConstant 118: inline_table
-  0150    | GetConstant 205: tagged_value
+  0148    | GetConstant 120: inline_table
+  0150    | GetConstant 208: tagged_value
   0152    | CallTailFunction 1
   0154    | End
   ========================================
@@ -570,7 +570,7 @@
   0003    | JumpIfFailure 3 -> 8
   0006    | BindLocal l3
   0008    | TakeRight 8 -> 34
-  0011    | GetConstantMutable 207: {_0_, _1_, _2_}
+  0011    | GetConstantMutable 210: {_0_, _1_, _2_}
   0013    | PushString2 "type"
   0016    | GetLocalMove l0
   0018    | InsertKeyVal 0
@@ -591,10 +591,10 @@
     string.literal
   ========================================
   0000    | SetInputMark
-  0001    | CallFunctionConstant 119: string.multi_line_basic
+  0001    | CallFunctionConstant 121: string.multi_line_basic
   0003    | Or 3 -> 20
   0006    | SetInputMark
-  0007    | CallFunctionConstant 120: string.multi_line_literal
+  0007    | CallFunctionConstant 122: string.multi_line_literal
   0009    | Or 9 -> 20
   0012    | SetInputMark
   0013    | CallFunctionConstant 30: string.basic
@@ -611,15 +611,15 @@
     datetime.local_time
   ========================================
   0000    | SetInputMark
-  0001    | CallFunctionConstant 129: datetime.offset
+  0001    | CallFunctionConstant 131: datetime.offset
   0003    | Or 3 -> 20
   0006    | SetInputMark
-  0007    | CallFunctionConstant 130: datetime.local
+  0007    | CallFunctionConstant 132: datetime.local
   0009    | Or 9 -> 20
   0012    | SetInputMark
-  0013    | CallFunctionConstant 131: datetime.local_date
+  0013    | CallFunctionConstant 133: datetime.local_date
   0015    | Or 15 -> 20
-  0018    | CallTailFunctionConstant 132: datetime.local_time
+  0018    | CallTailFunctionConstant 134: datetime.local_time
   0020    | End
   ========================================
   
@@ -634,31 +634,31 @@
     number.integer
   ========================================
   0000    | SetInputMark
-  0001    | CallFunctionConstant 145: number.binary_integer
+  0001    | CallFunctionConstant 148: number.binary_integer
   0003    | Or 3 -> 38
   0006    | SetInputMark
-  0007    | CallFunctionConstant 146: number.octal_integer
+  0007    | CallFunctionConstant 149: number.octal_integer
   0009    | Or 9 -> 38
   0012    | SetInputMark
-  0013    | CallFunctionConstant 147: number.hex_integer
+  0013    | CallFunctionConstant 150: number.hex_integer
   0015    | Or 15 -> 38
   0018    | SetInputMark
-  0019    | CallFunctionConstant 148: number.infinity
+  0019    | CallFunctionConstant 151: number.infinity
   0021    | Or 21 -> 38
   0024    | SetInputMark
-  0025    | CallFunctionConstant 149: number.not_a_number
+  0025    | CallFunctionConstant 152: number.not_a_number
   0027    | Or 27 -> 38
   0030    | SetInputMark
-  0031    | CallFunctionConstant 150: number.float
+  0031    | CallFunctionConstant 153: number.float
   0033    | Or 33 -> 38
-  0036    | CallTailFunctionConstant 151: number.integer
+  0036    | CallTailFunctionConstant 154: number.integer
   0038    | End
   ========================================
   
   ===============1:boolean================
   boolean = !stdlib.boolean("true", "false")
   ========================================
-  0000    | GetConstant 197: boolean
+  0000    | GetConstant 200: boolean
   0002    | PushString2 "true"
   0005    | PushString2 "false"
   0008    | CallTailFunction 2
@@ -676,8 +676,8 @@
   0002    | TakeRight 2 -> 7
   0005    | CallFunctionConstant 15: _ws
   0007    | TakeRight 7 -> 21
-  0010    | GetConstant 53: default
-  0012    | GetConstant 198: @fn12
+  0010    | GetConstant 55: default
+  0012    | GetConstant 201: @fn12
   0014    | CreateClosure 1
   0016    | CaptureLocal l0
   0018    | PushEmptyArray
@@ -698,9 +698,9 @@
   ========================================
   0000    | PushUnderscoreVar
   0001    | SetInputMark
-  0002    | CallFunctionConstant 201: _empty_inline_table
+  0002    | CallFunctionConstant 204: _empty_inline_table
   0004    | Or 4 -> 13
-  0007    | GetConstant 202: _nonempty_inline_table
+  0007    | GetConstant 205: _nonempty_inline_table
   0009    | GetLocalMove l0
   0011    | CallFunction 1
   0013    | JumpIfFailure 13 -> 18
@@ -718,7 +718,7 @@
   0000    | ParseChar '{'
   0002    | TakeRight 2 -> 11
   0005    | GetConstant 2: maybe
-  0007    | GetConstant 59: spaces
+  0007    | GetConstant 61: spaces
   0009    | CallFunction 1
   0011    | JumpIfFailure 11 -> 17
   0014    | ParseChar '}'
@@ -739,23 +739,23 @@
   0001    | ParseChar '{'
   0003    | TakeRight 3 -> 12
   0006    | GetConstant 2: maybe
-  0008    | GetConstant 59: spaces
+  0008    | GetConstant 61: spaces
   0010    | CallFunction 1
   0012    | TakeRight 12 -> 23
-  0015    | GetConstant 203: _inline_table_pair
+  0015    | GetConstant 206: _inline_table_pair
   0017    | GetLocal l0
   0019    | CallFunctionConstant 14: _Doc.Empty
   0021    | CallFunction 2
   0023    | JumpIfFailure 23 -> 28
   0026    | BindLocal l1
   0028    | TakeRight 28 -> 55
-  0031    | GetConstant 204: _inline_table_body
+  0031    | GetConstant 207: _inline_table_body
   0033    | GetLocalMove l0
   0035    | GetLocalMove l1
   0037    | CallFunction 2
   0039    | JumpIfFailure 39 -> 49
   0042    | GetConstant 2: maybe
-  0044    | GetConstant 59: spaces
+  0044    | GetConstant 61: spaces
   0046    | CallFunction 1
   0048    | TakeLeft
   0049    | JumpIfFailure 49 -> 55
@@ -774,14 +774,14 @@
   0001    | SetInputMark
   0002    | ParseChar ','
   0004    | TakeRight 4 -> 15
-  0007    | GetConstant 203: _inline_table_pair
+  0007    | GetConstant 206: _inline_table_pair
   0009    | GetLocal l0
   0011    | GetLocal l1
   0013    | CallFunction 2
   0015    | JumpIfFailure 15 -> 20
   0018    | BindLocal l2
   0020    | ConditionalThen 20 -> 34
-  0023    | GetConstant 204: _inline_table_body
+  0023    | GetConstant 207: _inline_table_body
   0025    | GetLocalMove l0
   0027    | GetLocalMove l2
   0029    | CallTailFunction 2
@@ -804,7 +804,7 @@
   0000    | PushUnderscoreVar
   0001    | PushUnderscoreVar
   0002    | GetConstant 2: maybe
-  0004    | GetConstant 59: spaces
+  0004    | GetConstant 61: spaces
   0006    | CallFunction 1
   0008    | TakeRight 8 -> 18
   0011    | CallFunctionConstant 23: _path
@@ -812,13 +812,13 @@
   0016    | BindLocal l2
   0018    | TakeRight 18 -> 27
   0021    | GetConstant 2: maybe
-  0023    | GetConstant 59: spaces
+  0023    | GetConstant 61: spaces
   0025    | CallFunction 1
   0027    | TakeRight 27 -> 32
   0030    | ParseChar '='
   0032    | TakeRight 32 -> 41
   0035    | GetConstant 2: maybe
-  0037    | GetConstant 59: spaces
+  0037    | GetConstant 61: spaces
   0039    | CallFunction 1
   0041    | TakeRight 41 -> 51
   0044    | CallFunctionLocal l0
@@ -826,10 +826,10 @@
   0049    | BindLocal l3
   0051    | TakeRight 51 -> 73
   0054    | GetConstant 2: maybe
-  0056    | GetConstant 59: spaces
+  0056    | GetConstant 61: spaces
   0058    | CallFunction 1
   0060    | TakeRight 60 -> 73
-  0063    | GetConstant 66: _Doc.InsertAtPath
+  0063    | GetConstant 68: _Doc.InsertAtPath
   0065    | GetLocalMove l1
   0067    | GetLocalMove l2
   0069    | GetLocalMove l3
@@ -850,61 +850,61 @@
     )
     + skip(`"""`) + (`"` * 0..2)
   ========================================
-  0000    | GetConstant 121: skip
+  0000    | GetConstant 123: skip
   0002    | PushString2 """""
   0005    | CallFunction 1
   0007    | JumpIfFailure 7 -> 17
-  0010    | GetConstant 121: skip
-  0012    | GetConstant 122: @fn15
+  0010    | GetConstant 123: skip
+  0012    | GetConstant 124: @fn15
   0014    | CallFunction 1
   0016    | Merge
   0017    | JumpIfFailure 17 -> 28
-  0020    | GetConstant 53: default
-  0022    | GetConstant 123: @fn16
+  0020    | GetConstant 55: default
+  0022    | GetConstant 125: @fn16
   0024    | PushEmptyString
   0025    | CallFunction 2
   0027    | Merge
   0028    | JumpIfFailure 28 -> 39
-  0031    | GetConstant 121: skip
+  0031    | GetConstant 123: skip
   0033    | PushString2 """""
   0036    | CallFunction 1
   0038    | Merge
-  0039    | JumpIfFailure 39 -> 97
+  0039    | JumpIfFailure 39 -> 94
   0042    | PushNull
-  0043    | PushInteger 0
-  0045    | ValidateRepeatPattern
-  0046    | JumpIfZero 46 -> 64
-  0049    | Swap
-  0050    | ParseChar '"'
-  0052    | Merge
-  0053    | JumpIfFailure 53 -> 94
-  0056    | Swap
-  0057    | Decrement
-  0058    | JumpIfZero 58 -> 64
-  0061    | JumpBack 61 -> 49
-  0064    | Drop
-  0065    | PushInteger 2
-  0067    | PushInteger 0
-  0069    | NegateNumber
-  0070    | Merge
-  0071    | ValidateRepeatPattern
-  0072    | JumpIfZero 72 -> 95
-  0075    | Swap
-  0076    | SetInputMark
-  0077    | ParseChar '"'
-  0079    | JumpIfFailure 79 -> 92
-  0082    | PopInputMark
-  0083    | Merge
-  0084    | Swap
-  0085    | Decrement
-  0086    | JumpIfZero 86 -> 95
-  0089    | JumpBack 89 -> 75
-  0092    | ResetInput
-  0093    | Drop
-  0094    | Swap
-  0095    | Drop
-  0096    | Merge
-  0097    | End
+  0043    | PushNumberStringZero
+  0044    | ValidateRepeatPattern
+  0045    | JumpIfZero 45 -> 63
+  0048    | Swap
+  0049    | ParseChar '"'
+  0051    | Merge
+  0052    | JumpIfFailure 52 -> 91
+  0055    | Swap
+  0056    | Decrement
+  0057    | JumpIfZero 57 -> 63
+  0060    | JumpBack 60 -> 48
+  0063    | Drop
+  0064    | PushNumberStringTwo
+  0065    | PushNumberStringZero
+  0066    | NegateNumber
+  0067    | Merge
+  0068    | ValidateRepeatPattern
+  0069    | JumpIfZero 69 -> 92
+  0072    | Swap
+  0073    | SetInputMark
+  0074    | ParseChar '"'
+  0076    | JumpIfFailure 76 -> 89
+  0079    | PopInputMark
+  0080    | Merge
+  0081    | Swap
+  0082    | Decrement
+  0083    | JumpIfZero 83 -> 92
+  0086    | JumpBack 86 -> 72
+  0089    | ResetInput
+  0090    | Drop
+  0091    | Swap
+  0092    | Drop
+  0093    | Merge
+  0094    | End
   ========================================
   
   ======1:string.multi_line_literal=======
@@ -913,61 +913,61 @@
     default(many_until(char, `'''`), $"")
     + skip(`'''`) + (`'` * 0..2)
   ========================================
-  0000    | GetConstant 121: skip
+  0000    | GetConstant 123: skip
   0002    | PushString2 "'''"
   0005    | CallFunction 1
   0007    | JumpIfFailure 7 -> 17
-  0010    | GetConstant 121: skip
-  0012    | GetConstant 127: @fn19
+  0010    | GetConstant 123: skip
+  0012    | GetConstant 129: @fn19
   0014    | CallFunction 1
   0016    | Merge
   0017    | JumpIfFailure 17 -> 28
-  0020    | GetConstant 53: default
-  0022    | GetConstant 128: @fn20
+  0020    | GetConstant 55: default
+  0022    | GetConstant 130: @fn20
   0024    | PushEmptyString
   0025    | CallFunction 2
   0027    | Merge
   0028    | JumpIfFailure 28 -> 39
-  0031    | GetConstant 121: skip
+  0031    | GetConstant 123: skip
   0033    | PushString2 "'''"
   0036    | CallFunction 1
   0038    | Merge
-  0039    | JumpIfFailure 39 -> 97
+  0039    | JumpIfFailure 39 -> 94
   0042    | PushNull
-  0043    | PushInteger 0
-  0045    | ValidateRepeatPattern
-  0046    | JumpIfZero 46 -> 64
-  0049    | Swap
-  0050    | ParseChar '''
-  0052    | Merge
-  0053    | JumpIfFailure 53 -> 94
-  0056    | Swap
-  0057    | Decrement
-  0058    | JumpIfZero 58 -> 64
-  0061    | JumpBack 61 -> 49
-  0064    | Drop
-  0065    | PushInteger 2
-  0067    | PushInteger 0
-  0069    | NegateNumber
-  0070    | Merge
-  0071    | ValidateRepeatPattern
-  0072    | JumpIfZero 72 -> 95
-  0075    | Swap
-  0076    | SetInputMark
-  0077    | ParseChar '''
-  0079    | JumpIfFailure 79 -> 92
-  0082    | PopInputMark
-  0083    | Merge
-  0084    | Swap
-  0085    | Decrement
-  0086    | JumpIfZero 86 -> 95
-  0089    | JumpBack 89 -> 75
-  0092    | ResetInput
-  0093    | Drop
-  0094    | Swap
-  0095    | Drop
-  0096    | Merge
-  0097    | End
+  0043    | PushNumberStringZero
+  0044    | ValidateRepeatPattern
+  0045    | JumpIfZero 45 -> 63
+  0048    | Swap
+  0049    | ParseChar '''
+  0051    | Merge
+  0052    | JumpIfFailure 52 -> 91
+  0055    | Swap
+  0056    | Decrement
+  0057    | JumpIfZero 57 -> 63
+  0060    | JumpBack 60 -> 48
+  0063    | Drop
+  0064    | PushNumberStringTwo
+  0065    | PushNumberStringZero
+  0066    | NegateNumber
+  0067    | Merge
+  0068    | ValidateRepeatPattern
+  0069    | JumpIfZero 69 -> 92
+  0072    | Swap
+  0073    | SetInputMark
+  0074    | ParseChar '''
+  0076    | JumpIfFailure 76 -> 89
+  0079    | PopInputMark
+  0080    | Merge
+  0081    | Swap
+  0082    | Decrement
+  0083    | JumpIfZero 83 -> 92
+  0086    | JumpBack 86 -> 72
+  0089    | ResetInput
+  0090    | Drop
+  0091    | Swap
+  0092    | Drop
+  0093    | Merge
+  0094    | End
   ========================================
   
   =============1:string.basic=============
@@ -1006,8 +1006,8 @@
   ========================================
   0000    | ParseChar '''
   0002    | TakeRight 2 -> 12
-  0005    | GetConstant 53: default
-  0007    | GetConstant 54: @fn23
+  0005    | GetConstant 55: default
+  0007    | GetConstant 56: @fn23
   0009    | PushEmptyString
   0010    | CallFunction 2
   0012    | JumpIfFailure 12 -> 18
@@ -1074,11 +1074,11 @@
   0002    | CallFunctionConstant 48: "\u"
   0004    | TakeRight 4 -> 31
   0007    | PushNull
-  0008    | PushInteger 4
+  0008    | GetConstant 49: 4
   0010    | ValidateRepeatPattern
   0011    | JumpIfZero 11 -> 30
   0014    | Swap
-  0015    | CallFunctionConstant 49: hex_numeral
+  0015    | CallFunctionConstant 50: hex_numeral
   0017    | Merge
   0018    | JumpIfFailure 18 -> 29
   0021    | Swap
@@ -1090,18 +1090,18 @@
   0031    | JumpIfFailure 31 -> 36
   0034    | BindLocal l0
   0036    | TakeRight 36 -> 45
-  0039    | GetConstant 50: @Codepoint
+  0039    | GetConstant 51: @Codepoint
   0041    | GetLocal l0
   0043    | CallFunction 1
   0045    | Or 45 -> 91
-  0048    | CallFunctionConstant 51: "\U"
+  0048    | CallFunctionConstant 52: "\U"
   0050    | TakeRight 50 -> 77
   0053    | PushNull
-  0054    | PushInteger 8
+  0054    | GetConstant 53: 8
   0056    | ValidateRepeatPattern
   0057    | JumpIfZero 57 -> 76
   0060    | Swap
-  0061    | CallFunctionConstant 49: hex_numeral
+  0061    | CallFunctionConstant 50: hex_numeral
   0063    | Merge
   0064    | JumpIfFailure 64 -> 75
   0067    | Swap
@@ -1113,7 +1113,7 @@
   0077    | JumpIfFailure 77 -> 82
   0080    | BindLocal l0
   0082    | TakeRight 82 -> 91
-  0085    | GetConstant 50: @Codepoint
+  0085    | GetConstant 51: @Codepoint
   0087    | GetLocalMove l0
   0089    | CallTailFunction 1
   0091    | End
@@ -1122,7 +1122,7 @@
   ===========1:datetime.offset============
   datetime.offset = datetime.local_date + ("T" | "t" | " ") + _datetime.time_offset
   ========================================
-  0000    | CallFunctionConstant 131: datetime.local_date
+  0000    | CallFunctionConstant 133: datetime.local_date
   0002    | JumpIfFailure 2 -> 20
   0005    | SetInputMark
   0006    | ParseChar 'T'
@@ -1133,7 +1133,7 @@
   0017    | ParseChar ' '
   0019    | Merge
   0020    | JumpIfFailure 20 -> 26
-  0023    | CallFunctionConstant 133: _datetime.time_offset
+  0023    | CallFunctionConstant 135: _datetime.time_offset
   0025    | Merge
   0026    | End
   ========================================
@@ -1141,7 +1141,7 @@
   ============1:datetime.local============
   datetime.local = datetime.local_date + ("T" | "t" | " ") + datetime.local_time
   ========================================
-  0000    | CallFunctionConstant 131: datetime.local_date
+  0000    | CallFunctionConstant 133: datetime.local_date
   0002    | JumpIfFailure 2 -> 20
   0005    | SetInputMark
   0006    | ParseChar 'T'
@@ -1152,7 +1152,7 @@
   0017    | ParseChar ' '
   0019    | Merge
   0020    | JumpIfFailure 20 -> 26
-  0023    | CallFunctionConstant 132: datetime.local_time
+  0023    | CallFunctionConstant 134: datetime.local_time
   0025    | Merge
   0026    | End
   ========================================
@@ -1161,18 +1161,18 @@
   datetime.local_date =
     _datetime.year + "-" + _datetime.month + "-" + _datetime.mday
   ========================================
-  0000    | CallFunctionConstant 134: _datetime.year
+  0000    | CallFunctionConstant 136: _datetime.year
   0002    | JumpIfFailure 2 -> 8
   0005    | ParseChar '-'
   0007    | Merge
   0008    | JumpIfFailure 8 -> 14
-  0011    | CallFunctionConstant 135: _datetime.month
+  0011    | CallFunctionConstant 137: _datetime.month
   0013    | Merge
   0014    | JumpIfFailure 14 -> 20
   0017    | ParseChar '-'
   0019    | Merge
   0020    | JumpIfFailure 20 -> 26
-  0023    | CallFunctionConstant 136: _datetime.mday
+  0023    | CallFunctionConstant 138: _datetime.mday
   0025    | Merge
   0026    | End
   ========================================
@@ -1181,7 +1181,7 @@
   _datetime.year = numeral * 4
   ========================================
   0000    | PushNull
-  0001    | PushInteger 4
+  0001    | GetConstant 49: 4
   0003    | ValidateRepeatPattern
   0004    | JumpIfZero 4 -> 23
   0007    | Swap
@@ -1229,9 +1229,9 @@
   0023    | Merge
   0024    | Or 24 -> 35
   0027    | SetInputMark
-  0028    | CallFunctionConstant 137: "30"
+  0028    | CallFunctionConstant 139: "30"
   0030    | Or 30 -> 35
-  0033    | CallTailFunctionConstant 138: "31"
+  0033    | CallTailFunctionConstant 140: "31"
   0035    | End
   ========================================
   
@@ -1242,22 +1242,22 @@
     _datetime.seconds +
     maybe("." + (numeral * 1..9))
   ========================================
-  0000    | CallFunctionConstant 140: _datetime.hours
+  0000    | CallFunctionConstant 142: _datetime.hours
   0002    | JumpIfFailure 2 -> 8
   0005    | ParseChar ':'
   0007    | Merge
   0008    | JumpIfFailure 8 -> 14
-  0011    | CallFunctionConstant 141: _datetime.minutes
+  0011    | CallFunctionConstant 143: _datetime.minutes
   0013    | Merge
   0014    | JumpIfFailure 14 -> 20
   0017    | ParseChar ':'
   0019    | Merge
   0020    | JumpIfFailure 20 -> 26
-  0023    | CallFunctionConstant 142: _datetime.seconds
+  0023    | CallFunctionConstant 144: _datetime.seconds
   0025    | Merge
   0026    | JumpIfFailure 26 -> 36
   0029    | GetConstant 2: maybe
-  0031    | GetConstant 143: @fn24
+  0031    | GetConstant 145: @fn24
   0033    | CallFunction 1
   0035    | Merge
   0036    | End
@@ -1266,7 +1266,7 @@
   ========1:_datetime.time_offset=========
   _datetime.time_offset = datetime.local_time + ("Z" | "z" | _datetime.time_numoffset)
   ========================================
-  0000    | CallFunctionConstant 132: datetime.local_time
+  0000    | CallFunctionConstant 134: datetime.local_time
   0002    | JumpIfFailure 2 -> 20
   0005    | SetInputMark
   0006    | ParseChar 'Z'
@@ -1274,7 +1274,7 @@
   0011    | SetInputMark
   0012    | ParseChar 'z'
   0014    | Or 14 -> 19
-  0017    | CallFunctionConstant 139: _datetime.time_numoffset
+  0017    | CallFunctionConstant 141: _datetime.time_numoffset
   0019    | Merge
   0020    | End
   ========================================
@@ -1287,13 +1287,13 @@
   0003    | Or 3 -> 8
   0006    | ParseChar '-'
   0008    | JumpIfFailure 8 -> 14
-  0011    | CallFunctionConstant 140: _datetime.hours
+  0011    | CallFunctionConstant 142: _datetime.hours
   0013    | Merge
   0014    | JumpIfFailure 14 -> 20
   0017    | ParseChar ':'
   0019    | Merge
   0020    | JumpIfFailure 20 -> 26
-  0023    | CallFunctionConstant 141: _datetime.minutes
+  0023    | CallFunctionConstant 143: _datetime.minutes
   0025    | Merge
   0026    | End
   ========================================
@@ -1333,7 +1333,7 @@
   0007    | ParseCodepointRange '0'..'9'
   0010    | Merge
   0011    | Or 11 -> 16
-  0014    | CallTailFunctionConstant 144: "60"
+  0014    | CallTailFunctionConstant 146: "60"
   0016    | End
   ========================================
   
@@ -1343,8 +1343,8 @@
     _number.integer_part
   )
   ========================================
-  0000    | GetConstant 184: as_number
-  0002    | GetConstant 196: @fn25
+  0000    | GetConstant 187: as_number
+  0002    | GetConstant 199: @fn25
   0004    | CallTailFunction 1
   0006    | End
   ========================================
@@ -1353,7 +1353,7 @@
   _number.sign = maybe("-" | skip("+"))
   ========================================
   0000    | GetConstant 2: maybe
-  0002    | GetConstant 190: @fn26
+  0002    | GetConstant 193: @fn26
   0004    | CallTailFunction 1
   0006    | End
   ========================================
@@ -1366,7 +1366,7 @@
   0001    | ParseCodepointRange '1'..'9'
   0004    | JumpIfFailure 4 -> 14
   0007    | GetConstant 28: many
-  0009    | GetConstant 191: @fn27
+  0009    | GetConstant 194: @fn27
   0011    | CallFunction 1
   0013    | Merge
   0014    | Or 14 -> 19
@@ -1383,8 +1383,8 @@
     )
   )
   ========================================
-  0000    | GetConstant 184: as_number
-  0002    | GetConstant 185: @fn28
+  0000    | GetConstant 187: as_number
+  0002    | GetConstant 188: @fn28
   0004    | CallTailFunction 1
   0006    | End
   ========================================
@@ -1395,8 +1395,8 @@
   0000    | ParseChar '.'
   0002    | JumpIfFailure 2 -> 14
   0005    | GetConstant 10: many_sep
-  0007    | GetConstant 192: numerals
-  0009    | GetConstant 193: @fn29
+  0007    | GetConstant 195: numerals
+  0009    | GetConstant 196: @fn29
   0011    | CallFunction 2
   0013    | Merge
   0014    | End
@@ -1412,13 +1412,13 @@
   0006    | ParseChar 'E'
   0008    | JumpIfFailure 8 -> 18
   0011    | GetConstant 2: maybe
-  0013    | GetConstant 194: @fn30
+  0013    | GetConstant 197: @fn30
   0015    | CallFunction 1
   0017    | Merge
   0018    | JumpIfFailure 18 -> 30
   0021    | GetConstant 10: many_sep
-  0023    | GetConstant 192: numerals
-  0025    | GetConstant 195: @fn31
+  0023    | GetConstant 195: numerals
+  0025    | GetConstant 198: @fn31
   0027    | CallFunction 2
   0029    | Merge
   0030    | End
@@ -1428,10 +1428,10 @@
   number.infinity = maybe("+" | "-") + "inf"
   ========================================
   0000    | GetConstant 2: maybe
-  0002    | GetConstant 180: @fn32
+  0002    | GetConstant 183: @fn32
   0004    | CallFunction 1
   0006    | JumpIfFailure 6 -> 12
-  0009    | CallFunctionConstant 181: "inf"
+  0009    | CallFunctionConstant 184: "inf"
   0011    | Merge
   0012    | End
   ========================================
@@ -1440,10 +1440,10 @@
   number.not_a_number = maybe("+" | "-") + "nan"
   ========================================
   0000    | GetConstant 2: maybe
-  0002    | GetConstant 182: @fn33
+  0002    | GetConstant 185: @fn33
   0004    | CallFunction 1
   0006    | JumpIfFailure 6 -> 12
-  0009    | CallFunctionConstant 183: "nan"
+  0009    | CallFunctionConstant 186: "nan"
   0011    | Merge
   0012    | End
   ========================================
@@ -1457,16 +1457,16 @@
     Num.FromBinaryDigits(Digits)
   ========================================
   0000    | PushUnderscoreVar
-  0001    | CallFunctionConstant 152: "0b"
+  0001    | CallFunctionConstant 155: "0b"
   0003    | TakeRight 3 -> 28
-  0006    | GetConstant 153: one_or_both
-  0008    | GetConstant 154: @fn34
-  0010    | GetConstant 155: @fn37
+  0006    | GetConstant 156: one_or_both
+  0008    | GetConstant 157: @fn34
+  0010    | GetConstant 158: @fn37
   0012    | CallFunction 2
   0014    | JumpIfFailure 14 -> 19
   0017    | BindLocal l0
   0019    | TakeRight 19 -> 28
-  0022    | GetConstant 156: Num.FromBinaryDigits
+  0022    | GetConstant 159: Num.FromBinaryDigits
   0024    | GetLocalMove l0
   0026    | CallTailFunction 1
   0028    | End
@@ -1481,16 +1481,16 @@
     Num.FromOctalDigits(Digits)
   ========================================
   0000    | PushUnderscoreVar
-  0001    | CallFunctionConstant 163: "0o"
+  0001    | CallFunctionConstant 166: "0o"
   0003    | TakeRight 3 -> 28
-  0006    | GetConstant 153: one_or_both
-  0008    | GetConstant 164: @fn39
-  0010    | GetConstant 165: @fn42
+  0006    | GetConstant 156: one_or_both
+  0008    | GetConstant 167: @fn39
+  0010    | GetConstant 168: @fn42
   0012    | CallFunction 2
   0014    | JumpIfFailure 14 -> 19
   0017    | BindLocal l0
   0019    | TakeRight 19 -> 28
-  0022    | GetConstant 166: Num.FromOctalDigits
+  0022    | GetConstant 169: Num.FromOctalDigits
   0024    | GetLocalMove l0
   0026    | CallTailFunction 1
   0028    | End
@@ -1505,16 +1505,16 @@
     Num.FromHexDigits(Digits)
   ========================================
   0000    | PushUnderscoreVar
-  0001    | CallFunctionConstant 172: "0x"
+  0001    | CallFunctionConstant 175: "0x"
   0003    | TakeRight 3 -> 28
-  0006    | GetConstant 153: one_or_both
-  0008    | GetConstant 173: @fn44
-  0010    | GetConstant 174: @fn47
+  0006    | GetConstant 156: one_or_both
+  0008    | GetConstant 176: @fn44
+  0010    | GetConstant 177: @fn47
   0012    | CallFunction 2
   0014    | JumpIfFailure 14 -> 19
   0017    | BindLocal l0
   0019    | TakeRight 19 -> 28
-  0022    | GetConstant 175: Num.FromHexDigits
+  0022    | GetConstant 178: Num.FromHexDigits
   0024    | GetLocalMove l0
   0026    | CallTailFunction 1
   0028    | End
@@ -1523,14 +1523,14 @@
   ==============1:_Doc.Empty==============
   _Doc.Empty = {"value": {}, "type": {}}
   ========================================
-  0000    | GetConstant 81: {"value": {}, "type": {}}
+  0000    | GetConstant 83: {"value": {}, "type": {}}
   0002    | End
   ========================================
   
   ==============1:_Doc.Value==============
   _Doc.Value(Doc) = Obj.Get(Doc, "value")
   ========================================
-  0000    | GetConstant 78: Obj.Get
+  0000    | GetConstant 80: Obj.Get
   0002    | GetLocalMove l0
   0004    | PushString2 "value"
   0007    | CallTailFunction 2
@@ -1540,7 +1540,7 @@
   ==============1:_Doc.Type===============
   _Doc.Type(Doc) = Obj.Get(Doc, "type")
   ========================================
-  0000    | GetConstant 78: Obj.Get
+  0000    | GetConstant 80: Obj.Get
   0002    | GetLocalMove l0
   0004    | PushString2 "type"
   0007    | CallTailFunction 2
@@ -1550,8 +1550,8 @@
   ===============1:_Doc.Has===============
   _Doc.Has(Doc, Key) = Obj.Has(_Doc.Type(Doc), Key)
   ========================================
-  0000    | GetConstant 77: Obj.Has
-  0002    | GetConstant 76: _Doc.Type
+  0000    | GetConstant 79: Obj.Has
+  0002    | GetConstant 78: _Doc.Type
   0004    | GetLocalMove l0
   0006    | CallFunction 1
   0008    | GetLocalMove l1
@@ -1565,9 +1565,9 @@
     "type": Obj.Get(_Doc.Type(Doc), Key),
   }
   ========================================
-  0000    | GetConstantMutable 80: {_0_, _1_}
+  0000    | GetConstantMutable 82: {_0_, _1_}
   0002    | PushString2 "value"
-  0005    | GetConstant 78: Obj.Get
+  0005    | GetConstant 80: Obj.Get
   0007    | GetConstant 7: _Doc.Value
   0009    | GetLocal l0
   0011    | CallFunction 1
@@ -1575,8 +1575,8 @@
   0015    | CallFunction 2
   0017    | InsertKeyVal 0
   0019    | PushString2 "type"
-  0022    | GetConstant 78: Obj.Get
-  0024    | GetConstant 76: _Doc.Type
+  0022    | GetConstant 80: Obj.Get
+  0024    | GetConstant 78: _Doc.Type
   0026    | GetLocalMove l0
   0028    | CallFunction 1
   0030    | GetLocalMove l1
@@ -1588,8 +1588,8 @@
   =============1:_Doc.IsTable=============
   _Doc.IsTable(Doc) = Is.Object(_Doc.Type(Doc))
   ========================================
-  0000    | GetConstant 79: Is.Object
-  0002    | GetConstant 76: _Doc.Type
+  0000    | GetConstant 81: Is.Object
+  0002    | GetConstant 78: _Doc.Type
   0004    | GetLocalMove l0
   0006    | CallFunction 1
   0008    | CallTailFunction 1
@@ -1604,13 +1604,13 @@
       "type": Obj.Put(_Doc.Type(Doc), Key, Type),
     }
   ========================================
-  0000    | GetConstant 73: _Doc.IsTable
+  0000    | GetConstant 75: _Doc.IsTable
   0002    | GetLocal l0
   0004    | CallFunction 1
   0006    | TakeRight 6 -> 49
-  0009    | GetConstantMutable 82: {_0_, _1_}
+  0009    | GetConstantMutable 84: {_0_, _1_}
   0011    | PushString2 "value"
-  0014    | GetConstant 83: Obj.Put
+  0014    | GetConstant 85: Obj.Put
   0016    | GetConstant 7: _Doc.Value
   0018    | GetLocal l0
   0020    | CallFunction 1
@@ -1619,8 +1619,8 @@
   0026    | CallFunction 3
   0028    | InsertKeyVal 0
   0030    | PushString2 "type"
-  0033    | GetConstant 83: Obj.Put
-  0035    | GetConstant 76: _Doc.Type
+  0033    | GetConstant 85: Obj.Put
+  0035    | GetConstant 78: _Doc.Type
   0037    | GetLocalMove l0
   0039    | CallFunction 1
   0041    | GetLocalMove l1
@@ -1643,7 +1643,7 @@
   0000    | PushUnderscoreVar
   0001    | PushUnderscoreVar
   0002    | MatchReserve 5
-  0004    | GetConstant 74: _Doc.Get
+  0004    | GetConstant 76: _Doc.Get
   0006    | GetLocal l0
   0008    | GetLocal l1
   0010    | CallFunction 2
@@ -1664,7 +1664,7 @@
   0079    | MatchFail
   0080    | MatchRelease r5 5
   0083    | TakeRight 83 -> 140
-  0086    | GetConstant 75: _Doc.Insert
+  0086    | GetConstant 77: _Doc.Insert
   0088    | GetLocalMove l0
   0090    | GetLocalMove l1
   0092    | PushEmptyArray
@@ -1672,20 +1672,20 @@
   0096    | GetLocalMove l3
   0098    | Merge
   0099    | JumpIfFailure 99 -> 113
-  0102    | GetConstantMutable 110: [_]
+  0102    | GetConstantMutable 112: [_]
   0104    | GetConstant 7: _Doc.Value
   0106    | GetLocal l2
   0108    | CallFunction 1
   0110    | InsertAtIndex 0
   0112    | Merge
-  0113    | GetConstantMutable 111: ["array_of_tables", _]
+  0113    | GetConstantMutable 113: ["array_of_tables", _]
   0115    | PushEmptyArray
   0116    | JumpIfFailure 116 -> 122
   0119    | GetLocalMove l4
   0121    | Merge
   0122    | JumpIfFailure 122 -> 136
-  0125    | GetConstantMutable 112: [_]
-  0127    | GetConstant 76: _Doc.Type
+  0125    | GetConstantMutable 114: [_]
+  0127    | GetConstant 78: _Doc.Type
   0129    | GetLocalMove l2
   0131    | CallFunction 1
   0133    | InsertAtIndex 0
@@ -1699,11 +1699,11 @@
   _Doc.InsertAtPath(Doc, Path, Val) =
     _Doc.UpdateAtPath(Doc, Path, Val, _Doc.ValueUpdater)
   ========================================
-  0000    | GetConstant 70: _Doc.UpdateAtPath
+  0000    | GetConstant 72: _Doc.UpdateAtPath
   0002    | GetLocalMove l0
   0004    | GetLocalMove l1
   0006    | GetLocalMove l2
-  0008    | GetConstant 71: _Doc.ValueUpdater
+  0008    | GetConstant 73: _Doc.ValueUpdater
   0010    | CallTailFunction 4
   0012    | End
   ========================================
@@ -1712,11 +1712,11 @@
   _Doc.EnsureTableAtPath(Doc, Path) =
     _Doc.UpdateAtHeaderPath(Doc, Path, {}, _Doc.MissingTableUpdater)
   ========================================
-  0000    | GetConstant 67: _Doc.UpdateAtHeaderPath
+  0000    | GetConstant 69: _Doc.UpdateAtHeaderPath
   0002    | GetLocalMove l0
   0004    | GetLocalMove l1
   0006    | PushEmptyObject
-  0007    | GetConstant 98: _Doc.MissingTableUpdater
+  0007    | GetConstant 100: _Doc.MissingTableUpdater
   0009    | CallTailFunction 4
   0011    | End
   ========================================
@@ -1725,11 +1725,11 @@
   _Doc.AppendAtPath(Doc, Path, ElementDoc) =
     _Doc.UpdateAtHeaderPath(Doc, Path, ElementDoc, _Doc.AppendUpdater)
   ========================================
-  0000    | GetConstant 67: _Doc.UpdateAtHeaderPath
+  0000    | GetConstant 69: _Doc.UpdateAtHeaderPath
   0002    | GetLocalMove l0
   0004    | GetLocalMove l1
   0006    | GetLocalMove l2
-  0008    | GetConstant 105: _Doc.AppendUpdater
+  0008    | GetConstant 107: _Doc.AppendUpdater
   0010    | CallTailFunction 4
   0012    | End
   ========================================
@@ -1786,20 +1786,20 @@
   0094    | MatchRelease r7 3
   0097    | ConditionalThen 97 -> 191
   0100    | SetInputMark
-  0101    | GetConstant 72: _Doc.Has
+  0101    | GetConstant 74: _Doc.Has
   0103    | GetLocal l0
   0105    | GetLocal l4
   0107    | CallFunction 2
   0109    | ConditionalThen 109 -> 148
-  0112    | GetConstant 73: _Doc.IsTable
-  0114    | GetConstant 74: _Doc.Get
+  0112    | GetConstant 75: _Doc.IsTable
+  0114    | GetConstant 76: _Doc.Get
   0116    | GetLocal l0
   0118    | GetLocal l4
   0120    | CallFunction 2
   0122    | CallFunction 1
   0124    | TakeRight 124 -> 145
-  0127    | GetConstant 70: _Doc.UpdateAtPath
-  0129    | GetConstant 74: _Doc.Get
+  0127    | GetConstant 72: _Doc.UpdateAtPath
+  0129    | GetConstant 76: _Doc.Get
   0131    | GetLocal l0
   0133    | GetLocal l4
   0135    | CallFunction 2
@@ -1808,7 +1808,7 @@
   0141    | GetLocalMove l3
   0143    | CallFunction 4
   0145    | Jump 145 -> 160
-  0148    | GetConstant 70: _Doc.UpdateAtPath
+  0148    | GetConstant 72: _Doc.UpdateAtPath
   0150    | CallFunctionConstant 14: _Doc.Empty
   0152    | GetLocalMove l5
   0154    | GetLocalMove l2
@@ -1817,13 +1817,13 @@
   0160    | JumpIfFailure 160 -> 165
   0163    | BindLocal l6
   0165    | TakeRight 165 -> 188
-  0168    | GetConstant 75: _Doc.Insert
+  0168    | GetConstant 77: _Doc.Insert
   0170    | GetLocalMove l0
   0172    | GetLocalMove l4
   0174    | GetConstant 7: _Doc.Value
   0176    | GetLocal l6
   0178    | CallFunction 1
-  0180    | GetConstant 76: _Doc.Type
+  0180    | GetConstant 78: _Doc.Type
   0182    | GetLocalMove l6
   0184    | CallFunction 1
   0186    | CallTailFunction 4
@@ -1837,14 +1837,14 @@
     _Doc.Has(Doc, Key) ? @Fail : _Doc.Insert(Doc, Key, Val, "value")
   ========================================
   0000    | SetInputMark
-  0001    | GetConstant 72: _Doc.Has
+  0001    | GetConstant 74: _Doc.Has
   0003    | GetLocal l0
   0005    | GetLocal l1
   0007    | CallFunction 2
   0009    | ConditionalThen 9 -> 17
-  0012    | CallTailFunctionConstant 84: @Fail
+  0012    | CallTailFunctionConstant 86: @Fail
   0014    | Jump 14 -> 30
-  0017    | GetConstant 75: _Doc.Insert
+  0017    | GetConstant 77: _Doc.Insert
   0019    | GetLocalMove l0
   0021    | GetLocalMove l1
   0023    | GetLocalMove l2
@@ -1860,13 +1860,13 @@
     _Doc.Insert(Doc, Key, {}, {})
   ========================================
   0000    | SetInputMark
-  0001    | GetConstant 72: _Doc.Has
+  0001    | GetConstant 74: _Doc.Has
   0003    | GetLocal l0
   0005    | GetLocal l1
   0007    | CallFunction 2
   0009    | ConditionalThen 9 -> 32
-  0012    | GetConstant 73: _Doc.IsTable
-  0014    | GetConstant 74: _Doc.Get
+  0012    | GetConstant 75: _Doc.IsTable
+  0014    | GetConstant 76: _Doc.Get
   0016    | GetLocal l0
   0018    | GetLocalMove l1
   0020    | CallFunction 2
@@ -1874,7 +1874,7 @@
   0024    | TakeRight 24 -> 29
   0027    | GetLocalMove l0
   0029    | Jump 29 -> 42
-  0032    | GetConstant 75: _Doc.Insert
+  0032    | GetConstant 77: _Doc.Insert
   0034    | GetLocalMove l0
   0036    | GetLocalMove l1
   0038    | PushEmptyObject
@@ -1893,23 +1893,23 @@
   ========================================
   0000    | PushUnderscoreVar
   0001    | SetInputMark
-  0002    | GetConstant 72: _Doc.Has
+  0002    | GetConstant 74: _Doc.Has
   0004    | GetLocal l0
   0006    | GetLocal l1
   0008    | CallFunction 2
   0010    | ConditionalThen 10 -> 18
   0013    | GetLocalMove l0
   0015    | Jump 15 -> 29
-  0018    | GetConstant 75: _Doc.Insert
+  0018    | GetConstant 77: _Doc.Insert
   0020    | GetLocalMove l0
   0022    | GetLocal l1
   0024    | PushEmptyArray
-  0025    | GetConstant 106: ["array_of_tables", []]
+  0025    | GetConstant 108: ["array_of_tables", []]
   0027    | CallFunction 4
   0029    | JumpIfFailure 29 -> 34
   0032    | BindLocal l3
   0034    | TakeRight 34 -> 47
-  0037    | GetConstant 107: _Doc.AppendToArrayOfTables
+  0037    | GetConstant 109: _Doc.AppendToArrayOfTables
   0039    | GetLocalMove l3
   0041    | GetLocalMove l1
   0043    | GetLocalMove l2
@@ -1933,21 +1933,21 @@
   0024    | MatchFail
   0025    | MatchRelease r4 1
   0028    | ConditionalThen 28 -> 44
-  0031    | GetConstant 66: _Doc.InsertAtPath
+  0031    | GetConstant 68: _Doc.InsertAtPath
   0033    | GetLocalMove l0
   0035    | GetLocalMove l2
   0037    | GetLocalMove l3
   0039    | CallTailFunction 3
   0041    | Jump 41 -> 64
-  0044    | GetConstant 67: _Doc.UpdateAtHeaderPath
+  0044    | GetConstant 69: _Doc.UpdateAtHeaderPath
   0046    | GetLocalMove l0
   0048    | GetLocalMove l1
-  0050    | GetConstantMutable 68: [_, _]
+  0050    | GetConstantMutable 70: [_, _]
   0052    | GetLocalMove l2
   0054    | InsertAtIndex 0
   0056    | GetLocalMove l3
   0058    | InsertAtIndex 1
-  0060    | GetConstant 69: _Doc.PairUpdater
+  0060    | GetConstant 71: _Doc.PairUpdater
   0062    | CallTailFunction 4
   0064    | End
   ========================================
@@ -1979,12 +1979,12 @@
   0044    | MatchRelease r7 3
   0047    | TakeRight 47 -> 80
   0050    | SetInputMark
-  0051    | GetConstant 72: _Doc.Has
+  0051    | GetConstant 74: _Doc.Has
   0053    | GetLocal l0
   0055    | GetLocal l1
   0057    | CallFunction 2
   0059    | ConditionalThen 59 -> 73
-  0062    | GetConstant 74: _Doc.Get
+  0062    | GetConstant 76: _Doc.Get
   0064    | GetLocal l0
   0066    | GetLocal l1
   0068    | CallFunction 2
@@ -1993,11 +1993,11 @@
   0075    | JumpIfFailure 75 -> 80
   0078    | BindLocal l5
   0080    | TakeRight 80 -> 89
-  0083    | GetConstant 73: _Doc.IsTable
+  0083    | GetConstant 75: _Doc.IsTable
   0085    | GetLocal l5
   0087    | CallFunction 1
   0089    | TakeRight 89 -> 107
-  0092    | GetConstant 66: _Doc.InsertAtPath
+  0092    | GetConstant 68: _Doc.InsertAtPath
   0094    | GetLocalMove l5
   0096    | GetLocalMove l3
   0098    | GetLocalMove l4
@@ -2005,13 +2005,13 @@
   0102    | JumpIfFailure 102 -> 107
   0105    | BindLocal l6
   0107    | TakeRight 107 -> 130
-  0110    | GetConstant 75: _Doc.Insert
+  0110    | GetConstant 77: _Doc.Insert
   0112    | GetLocalMove l0
   0114    | GetLocalMove l1
   0116    | GetConstant 7: _Doc.Value
   0118    | GetLocal l6
   0120    | CallFunction 1
-  0122    | GetConstant 76: _Doc.Type
+  0122    | GetConstant 78: _Doc.Type
   0124    | GetLocalMove l6
   0126    | CallFunction 1
   0128    | CallTailFunction 4
@@ -2060,7 +2060,7 @@
   0092    | MatchFail
   0093    | MatchRelease r6 3
   0096    | ConditionalThen 96 -> 116
-  0099    | GetConstant 85: _Doc.DescendHeaderKey
+  0099    | GetConstant 87: _Doc.DescendHeaderKey
   0101    | GetLocalMove l0
   0103    | GetLocalMove l4
   0105    | GetLocalMove l5
@@ -2093,12 +2093,12 @@
   0002    | PushUnderscoreVar
   0003    | MatchReserve 2
   0005    | SetInputMark
-  0006    | GetConstant 72: _Doc.Has
+  0006    | GetConstant 74: _Doc.Has
   0008    | GetLocal l0
   0010    | GetLocal l1
   0012    | CallFunction 2
   0014    | ConditionalThen 14 -> 145
-  0017    | GetConstant 74: _Doc.Get
+  0017    | GetConstant 76: _Doc.Get
   0019    | GetLocal l0
   0021    | GetLocal l1
   0023    | CallFunction 2
@@ -2106,7 +2106,7 @@
   0028    | BindLocal l5
   0030    | TakeRight 30 -> 119
   0033    | SetInputMark
-  0034    | GetConstant 76: _Doc.Type
+  0034    | GetConstant 78: _Doc.Type
   0036    | GetLocal l5
   0038    | CallFunction 1
   0040    | JumpIfFailure 40 -> 75
@@ -2119,18 +2119,18 @@
   0071    | MatchFail
   0072    | MatchRelease r8 2
   0075    | ConditionalThen 75 -> 93
-  0078    | GetConstant 87: _Doc.UpdateAtLastAoTElement
+  0078    | GetConstant 89: _Doc.UpdateAtLastAoTElement
   0080    | GetLocalMove l5
   0082    | GetLocalMove l2
   0084    | GetLocalMove l3
   0086    | GetLocalMove l4
   0088    | CallFunction 4
   0090    | Jump 90 -> 114
-  0093    | GetConstant 73: _Doc.IsTable
+  0093    | GetConstant 75: _Doc.IsTable
   0095    | GetLocal l5
   0097    | CallFunction 1
   0099    | TakeRight 99 -> 114
-  0102    | GetConstant 67: _Doc.UpdateAtHeaderPath
+  0102    | GetConstant 69: _Doc.UpdateAtHeaderPath
   0104    | GetLocalMove l5
   0106    | GetLocalMove l2
   0108    | GetLocalMove l3
@@ -2139,18 +2139,18 @@
   0114    | JumpIfFailure 114 -> 119
   0117    | BindLocal l6
   0119    | TakeRight 119 -> 142
-  0122    | GetConstant 75: _Doc.Insert
+  0122    | GetConstant 77: _Doc.Insert
   0124    | GetLocalMove l0
   0126    | GetLocalMove l1
   0128    | GetConstant 7: _Doc.Value
   0130    | GetLocal l6
   0132    | CallFunction 1
-  0134    | GetConstant 76: _Doc.Type
+  0134    | GetConstant 78: _Doc.Type
   0136    | GetLocalMove l6
   0138    | CallFunction 1
   0140    | CallTailFunction 4
   0142    | Jump 142 -> 185
-  0145    | GetConstant 67: _Doc.UpdateAtHeaderPath
+  0145    | GetConstant 69: _Doc.UpdateAtHeaderPath
   0147    | CallFunctionConstant 14: _Doc.Empty
   0149    | GetLocalMove l2
   0151    | GetLocalMove l3
@@ -2159,13 +2159,13 @@
   0157    | JumpIfFailure 157 -> 162
   0160    | BindLocal l7
   0162    | TakeRight 162 -> 185
-  0165    | GetConstant 75: _Doc.Insert
+  0165    | GetConstant 77: _Doc.Insert
   0167    | GetLocalMove l0
   0169    | GetLocalMove l1
   0171    | GetConstant 7: _Doc.Value
   0173    | GetLocal l7
   0175    | CallFunction 1
-  0177    | GetConstant 76: _Doc.Type
+  0177    | GetConstant 78: _Doc.Type
   0179    | GetLocalMove l7
   0181    | CallFunction 1
   0183    | CallTailFunction 4
@@ -2205,7 +2205,7 @@
   0048    | MatchFail
   0049    | MatchRelease r9 3
   0052    | TakeRight 52 -> 128
-  0055    | GetConstant 76: _Doc.Type
+  0055    | GetConstant 78: _Doc.Type
   0057    | GetLocalMove l0
   0059    | CallFunction 1
   0061    | JumpIfFailure 61 -> 128
@@ -2225,8 +2225,8 @@
   0124    | MatchFail
   0125    | MatchRelease r9 5
   0128    | TakeRight 128 -> 162
-  0131    | GetConstant 67: _Doc.UpdateAtHeaderPath
-  0133    | GetConstantMutable 88: {_0_, _1_}
+  0131    | GetConstant 69: _Doc.UpdateAtHeaderPath
+  0133    | GetConstantMutable 90: {_0_, _1_}
   0135    | PushString2 "value"
   0138    | GetLocalMove l5
   0140    | InsertKeyVal 0
@@ -2240,14 +2240,14 @@
   0157    | JumpIfFailure 157 -> 162
   0160    | BindLocal l8
   0162    | TakeRight 162 -> 223
-  0165    | GetConstantMutable 89: {_0_, _1_}
+  0165    | GetConstantMutable 91: {_0_, _1_}
   0167    | PushString2 "value"
   0170    | PushEmptyArray
   0171    | JumpIfFailure 171 -> 177
   0174    | GetLocalMove l4
   0176    | Merge
   0177    | JumpIfFailure 177 -> 191
-  0180    | GetConstantMutable 90: [_]
+  0180    | GetConstantMutable 92: [_]
   0182    | GetConstant 7: _Doc.Value
   0184    | GetLocal l8
   0186    | CallFunction 1
@@ -2255,14 +2255,14 @@
   0190    | Merge
   0191    | InsertKeyVal 0
   0193    | PushString2 "type"
-  0196    | GetConstantMutable 91: ["array_of_tables", _]
+  0196    | GetConstantMutable 93: ["array_of_tables", _]
   0198    | PushEmptyArray
   0199    | JumpIfFailure 199 -> 205
   0202    | GetLocalMove l6
   0204    | Merge
   0205    | JumpIfFailure 205 -> 219
-  0208    | GetConstantMutable 92: [_]
-  0210    | GetConstant 76: _Doc.Type
+  0208    | GetConstantMutable 94: [_]
+  0210    | GetConstant 78: _Doc.Type
   0212    | GetLocalMove l8
   0214    | CallFunction 1
   0216    | InsertAtIndex 0
@@ -2275,7 +2275,7 @@
   ================1:@main=================
   simple
   ========================================
-  0000    | CallTailFunctionConstant 208: simple
+  0000    | CallTailFunctionConstant 211: simple
   0002    | End
   ========================================
   
@@ -2330,7 +2330,7 @@
   spaces | _comment
   ========================================
   0000    | SetInputMark
-  0001    | CallFunctionConstant 59: spaces
+  0001    | CallFunctionConstant 61: spaces
   0003    | Or 3 -> 8
   0006    | CallTailFunctionConstant 11: _comment
   0008    | End
@@ -2358,7 +2358,7 @@
   maybe(spaces)
   ========================================
   0000    | GetConstant 2: maybe
-  0002    | GetConstant 59: spaces
+  0002    | GetConstant 61: spaces
   0004    | CallTailFunction 1
   0006    | End
   ========================================
@@ -2366,9 +2366,9 @@
   =================1:@fn7=================
   surround("=", maybe(spaces))
   ========================================
-  0000    | GetConstant 56: surround
+  0000    | GetConstant 58: surround
   0002    | PushString2 "="
-  0005    | GetConstant 58: @fn8
+  0005    | GetConstant 60: @fn8
   0007    | CallTailFunction 2
   0009    | End
   ========================================
@@ -2385,9 +2385,9 @@
   =================1:@fn9=================
   surround(".", maybe(ws))
   ========================================
-  0000    | GetConstant 56: surround
+  0000    | GetConstant 58: surround
   0002    | PushString2 "."
-  0005    | GetConstant 57: @fn10
+  0005    | GetConstant 59: @fn10
   0007    | CallTailFunction 2
   0009    | End
   ========================================
@@ -2413,7 +2413,7 @@
   ========================================
   0000    | PushUnderscoreVar
   0001    | SetClosureCaptures
-  0002    | GetConstant 56: surround
+  0002    | GetConstant 58: surround
   0004    | GetLocalMove l0
   0006    | GetConstant 15: _ws
   0008    | CallTailFunction 2
@@ -2423,7 +2423,7 @@
   ================1:@fn14=================
   surround(",", _ws)
   ========================================
-  0000    | GetConstant 56: surround
+  0000    | GetConstant 58: surround
   0002    | PushString2 ","
   0005    | GetConstant 15: _ws
   0007    | CallTailFunction 2
@@ -2436,14 +2436,14 @@
   0000    | PushUnderscoreVar
   0001    | SetClosureCaptures
   0002    | GetConstant 25: array_sep
-  0004    | GetConstant 199: @fn13
+  0004    | GetConstant 202: @fn13
   0006    | CreateClosure 1
   0008    | CaptureLocal l0
   0010    | PushString2 ","
   0013    | CallFunction 2
   0015    | JumpIfFailure 15 -> 25
   0018    | GetConstant 2: maybe
-  0020    | GetConstant 200: @fn14
+  0020    | GetConstant 203: @fn14
   0022    | CallFunction 1
   0024    | TakeLeft
   0025    | End
@@ -2453,7 +2453,7 @@
   maybe(nl)
   ========================================
   0000    | GetConstant 2: maybe
-  0002    | GetConstant 61: newline
+  0002    | GetConstant 63: newline
   0004    | CallTailFunction 1
   0006    | End
   ========================================
@@ -2462,7 +2462,7 @@
   ctrl_char | `\`
   ========================================
   0000    | SetInputMark
-  0001    | CallFunctionConstant 52: ctrl_char
+  0001    | CallFunctionConstant 54: ctrl_char
   0003    | Or 3 -> 8
   0006    | ParseChar '\'
   0008    | End
@@ -2491,7 +2491,7 @@
   0031    | Or 31 -> 42
   0034    | GetConstant 38: unless
   0036    | GetConstant 39: char
-  0038    | GetConstant 126: @fn18
+  0038    | GetConstant 128: @fn18
   0040    | CallTailFunction 2
   0042    | End
   ========================================
@@ -2503,8 +2503,8 @@
         `"""`
       )
   ========================================
-  0000    | GetConstant 124: many_until
-  0002    | GetConstant 125: @fn17
+  0000    | GetConstant 126: many_until
+  0002    | GetConstant 127: @fn17
   0004    | PushString2 """""
   0007    | CallTailFunction 2
   0009    | End
@@ -2514,7 +2514,7 @@
   maybe(nl)
   ========================================
   0000    | GetConstant 2: maybe
-  0002    | GetConstant 61: newline
+  0002    | GetConstant 63: newline
   0004    | CallTailFunction 1
   0006    | End
   ========================================
@@ -2522,7 +2522,7 @@
   ================1:@fn20=================
   many_until(char, `'''`)
   ========================================
-  0000    | GetConstant 124: many_until
+  0000    | GetConstant 126: many_until
   0002    | GetConstant 39: char
   0004    | PushString2 "'''"
   0007    | CallTailFunction 2
@@ -2533,7 +2533,7 @@
   ctrl_char | `\` | '"'
   ========================================
   0000    | SetInputMark
-  0001    | CallFunctionConstant 52: ctrl_char
+  0001    | CallFunctionConstant 54: ctrl_char
   0003    | Or 3 -> 14
   0006    | SetInputMark
   0007    | ParseChar '\'
@@ -2563,7 +2563,7 @@
   ================1:@fn23=================
   chars_until("'")
   ========================================
-  0000    | GetConstant 55: chars_until
+  0000    | GetConstant 57: chars_until
   0002    | PushString2 "'"
   0005    | CallTailFunction 1
   0007    | End
@@ -2573,51 +2573,51 @@
   "." + (numeral * 1..9)
   ========================================
   0000    | ParseChar '.'
-  0002    | JumpIfFailure 2 -> 60
+  0002    | JumpIfFailure 2 -> 58
   0005    | PushNull
-  0006    | PushInteger 1
-  0008    | ValidateRepeatPattern
-  0009    | JumpIfZero 9 -> 27
-  0012    | Swap
-  0013    | CallFunctionConstant 33: numeral
-  0015    | Merge
-  0016    | JumpIfFailure 16 -> 57
-  0019    | Swap
-  0020    | Decrement
-  0021    | JumpIfZero 21 -> 27
-  0024    | JumpBack 24 -> 12
-  0027    | Drop
-  0028    | PushInteger 9
-  0030    | PushInteger 1
-  0032    | NegateNumber
-  0033    | Merge
-  0034    | ValidateRepeatPattern
-  0035    | JumpIfZero 35 -> 58
-  0038    | Swap
-  0039    | SetInputMark
-  0040    | CallFunctionConstant 33: numeral
-  0042    | JumpIfFailure 42 -> 55
-  0045    | PopInputMark
-  0046    | Merge
-  0047    | Swap
-  0048    | Decrement
-  0049    | JumpIfZero 49 -> 58
-  0052    | JumpBack 52 -> 38
-  0055    | ResetInput
+  0006    | PushNumberStringOne
+  0007    | ValidateRepeatPattern
+  0008    | JumpIfZero 8 -> 26
+  0011    | Swap
+  0012    | CallFunctionConstant 33: numeral
+  0014    | Merge
+  0015    | JumpIfFailure 15 -> 55
+  0018    | Swap
+  0019    | Decrement
+  0020    | JumpIfZero 20 -> 26
+  0023    | JumpBack 23 -> 11
+  0026    | Drop
+  0027    | GetConstant 147: 9
+  0029    | PushNumberStringOne
+  0030    | NegateNumber
+  0031    | Merge
+  0032    | ValidateRepeatPattern
+  0033    | JumpIfZero 33 -> 56
+  0036    | Swap
+  0037    | SetInputMark
+  0038    | CallFunctionConstant 33: numeral
+  0040    | JumpIfFailure 40 -> 53
+  0043    | PopInputMark
+  0044    | Merge
+  0045    | Swap
+  0046    | Decrement
+  0047    | JumpIfZero 47 -> 56
+  0050    | JumpBack 50 -> 36
+  0053    | ResetInput
+  0054    | Drop
+  0055    | Swap
   0056    | Drop
-  0057    | Swap
-  0058    | Drop
-  0059    | Merge
-  0060    | End
+  0057    | Merge
+  0058    | End
   ========================================
   
   ================1:@fn25=================
   _number.sign +
     _number.integer_part
   ========================================
-  0000    | CallFunctionConstant 186: _number.sign
+  0000    | CallFunctionConstant 189: _number.sign
   0002    | JumpIfFailure 2 -> 8
-  0005    | CallFunctionConstant 187: _number.integer_part
+  0005    | CallFunctionConstant 190: _number.integer_part
   0007    | Merge
   0008    | End
   ========================================
@@ -2628,7 +2628,7 @@
   0000    | SetInputMark
   0001    | ParseChar '-'
   0003    | Or 3 -> 13
-  0006    | GetConstant 121: skip
+  0006    | GetConstant 123: skip
   0008    | PushString2 "+"
   0011    | CallTailFunction 1
   0013    | End
@@ -2652,20 +2652,20 @@
       _number.exponent_part
     )
   ========================================
-  0000    | CallFunctionConstant 186: _number.sign
+  0000    | CallFunctionConstant 189: _number.sign
   0002    | JumpIfFailure 2 -> 8
-  0005    | CallFunctionConstant 187: _number.integer_part
+  0005    | CallFunctionConstant 190: _number.integer_part
   0007    | Merge
   0008    | JumpIfFailure 8 -> 30
   0011    | SetInputMark
-  0012    | CallFunctionConstant 188: _number.fraction_part
+  0012    | CallFunctionConstant 191: _number.fraction_part
   0014    | JumpIfFailure 14 -> 24
   0017    | GetConstant 2: maybe
-  0019    | GetConstant 189: _number.exponent_part
+  0019    | GetConstant 192: _number.exponent_part
   0021    | CallFunction 1
   0023    | Merge
   0024    | Or 24 -> 29
-  0027    | CallFunctionConstant 189: _number.exponent_part
+  0027    | CallFunctionConstant 192: _number.exponent_part
   0029    | Merge
   0030    | End
   ========================================
@@ -2730,12 +2730,12 @@
   ================1:@fn36=================
   skip("_") < peek(binary_numeral)
   ========================================
-  0000    | GetConstant 121: skip
+  0000    | GetConstant 123: skip
   0002    | PushString "_"
   0004    | CallFunction 1
   0006    | JumpIfFailure 6 -> 16
-  0009    | GetConstant 159: peek
-  0011    | GetConstant 160: binary_numeral
+  0009    | GetConstant 162: peek
+  0011    | GetConstant 163: binary_numeral
   0013    | CallFunction 1
   0015    | TakeLeft
   0016    | End
@@ -2746,11 +2746,11 @@
   ========================================
   0000    | GetConstant 25: array_sep
   0002    | PushNumberStringZero
-  0003    | GetConstant 157: @fn35
+  0003    | GetConstant 160: @fn35
   0005    | CallFunction 2
   0007    | JumpIfFailure 7 -> 17
   0010    | GetConstant 2: maybe
-  0012    | GetConstant 158: @fn36
+  0012    | GetConstant 161: @fn36
   0014    | CallFunction 1
   0016    | Merge
   0017    | End
@@ -2769,8 +2769,8 @@
   array_sep(binary_digit, maybe("_"))
   ========================================
   0000    | GetConstant 25: array_sep
-  0002    | GetConstant 161: binary_digit
-  0004    | GetConstant 162: @fn38
+  0002    | GetConstant 164: binary_digit
+  0004    | GetConstant 165: @fn38
   0006    | CallTailFunction 2
   0008    | End
   ========================================
@@ -2787,12 +2787,12 @@
   ================1:@fn41=================
   skip("_") < peek(octal_numeral)
   ========================================
-  0000    | GetConstant 121: skip
+  0000    | GetConstant 123: skip
   0002    | PushString "_"
   0004    | CallFunction 1
   0006    | JumpIfFailure 6 -> 16
-  0009    | GetConstant 159: peek
-  0011    | GetConstant 169: octal_numeral
+  0009    | GetConstant 162: peek
+  0011    | GetConstant 172: octal_numeral
   0013    | CallFunction 1
   0015    | TakeLeft
   0016    | End
@@ -2803,11 +2803,11 @@
   ========================================
   0000    | GetConstant 25: array_sep
   0002    | PushNumberStringZero
-  0003    | GetConstant 167: @fn40
+  0003    | GetConstant 170: @fn40
   0005    | CallFunction 2
   0007    | JumpIfFailure 7 -> 17
   0010    | GetConstant 2: maybe
-  0012    | GetConstant 168: @fn41
+  0012    | GetConstant 171: @fn41
   0014    | CallFunction 1
   0016    | Merge
   0017    | End
@@ -2826,8 +2826,8 @@
   array_sep(octal_digit, maybe("_"))
   ========================================
   0000    | GetConstant 25: array_sep
-  0002    | GetConstant 170: octal_digit
-  0004    | GetConstant 171: @fn43
+  0002    | GetConstant 173: octal_digit
+  0004    | GetConstant 174: @fn43
   0006    | CallTailFunction 2
   0008    | End
   ========================================
@@ -2844,12 +2844,12 @@
   ================1:@fn46=================
   skip("_") < peek(hex_numeral)
   ========================================
-  0000    | GetConstant 121: skip
+  0000    | GetConstant 123: skip
   0002    | PushString "_"
   0004    | CallFunction 1
   0006    | JumpIfFailure 6 -> 16
-  0009    | GetConstant 159: peek
-  0011    | GetConstant 49: hex_numeral
+  0009    | GetConstant 162: peek
+  0011    | GetConstant 50: hex_numeral
   0013    | CallFunction 1
   0015    | TakeLeft
   0016    | End
@@ -2860,11 +2860,11 @@
   ========================================
   0000    | GetConstant 25: array_sep
   0002    | PushNumberStringZero
-  0003    | GetConstant 176: @fn45
+  0003    | GetConstant 179: @fn45
   0005    | CallFunction 2
   0007    | JumpIfFailure 7 -> 17
   0010    | GetConstant 2: maybe
-  0012    | GetConstant 177: @fn46
+  0012    | GetConstant 180: @fn46
   0014    | CallFunction 1
   0016    | Merge
   0017    | End
@@ -2883,8 +2883,8 @@
   array_sep(hex_digit, maybe("_"))
   ========================================
   0000    | GetConstant 25: array_sep
-  0002    | GetConstant 178: hex_digit
-  0004    | GetConstant 179: @fn48
+  0002    | GetConstant 181: hex_digit
+  0004    | GetConstant 182: @fn48
   0006    | CallTailFunction 2
   0008    | End
   ========================================
@@ -3101,134 +3101,134 @@
   many(p) = p * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 22
-  0007    | Swap
-  0008    | CallFunctionLocal l0
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 36
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 22
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | SetInputMark
-  0024    | CallFunctionLocal l0
-  0026    | JumpIfFailure 26 -> 34
-  0029    | PopInputMark
-  0030    | Merge
-  0031    | JumpBack 31 -> 23
-  0034    | ResetInput
-  0035    | Drop
-  0036    | Swap
-  0037    | Drop
-  0038    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 21
+  0006    | Swap
+  0007    | CallFunctionLocal l0
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 35
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 21
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | SetInputMark
+  0023    | CallFunctionLocal l0
+  0025    | JumpIfFailure 25 -> 33
+  0028    | PopInputMark
+  0029    | Merge
+  0030    | JumpBack 30 -> 22
+  0033    | ResetInput
+  0034    | Drop
+  0035    | Swap
+  0036    | Drop
+  0037    | End
   ========================================
   
   ===============3:many_sep===============
   many_sep(p, sep) = p + ((sep > p) * 0..)
   ========================================
   0000    | CallFunctionLocal l0
-  0002    | JumpIfFailure 2 -> 54
+  0002    | JumpIfFailure 2 -> 53
   0005    | PushNull
-  0006    | PushInteger 0
-  0008    | ValidateRepeatPattern
-  0009    | JumpIfZero 9 -> 32
-  0012    | Swap
-  0013    | CallFunctionLocal l1
-  0015    | TakeRight 15 -> 20
-  0018    | CallFunctionLocal l0
-  0020    | Merge
-  0021    | JumpIfFailure 21 -> 51
-  0024    | Swap
-  0025    | Decrement
-  0026    | JumpIfZero 26 -> 32
-  0029    | JumpBack 29 -> 12
-  0032    | Swap
-  0033    | SetInputMark
-  0034    | CallFunctionLocal l1
-  0036    | TakeRight 36 -> 41
-  0039    | CallFunctionLocal l0
-  0041    | JumpIfFailure 41 -> 49
-  0044    | PopInputMark
-  0045    | Merge
-  0046    | JumpBack 46 -> 33
-  0049    | ResetInput
-  0050    | Drop
-  0051    | Swap
-  0052    | Drop
-  0053    | Merge
-  0054    | End
+  0006    | PushNumberStringZero
+  0007    | ValidateRepeatPattern
+  0008    | JumpIfZero 8 -> 31
+  0011    | Swap
+  0012    | CallFunctionLocal l1
+  0014    | TakeRight 14 -> 19
+  0017    | CallFunctionLocal l0
+  0019    | Merge
+  0020    | JumpIfFailure 20 -> 50
+  0023    | Swap
+  0024    | Decrement
+  0025    | JumpIfZero 25 -> 31
+  0028    | JumpBack 28 -> 11
+  0031    | Swap
+  0032    | SetInputMark
+  0033    | CallFunctionLocal l1
+  0035    | TakeRight 35 -> 40
+  0038    | CallFunctionLocal l0
+  0040    | JumpIfFailure 40 -> 48
+  0043    | PopInputMark
+  0044    | Merge
+  0045    | JumpBack 45 -> 32
+  0048    | ResetInput
+  0049    | Drop
+  0050    | Swap
+  0051    | Drop
+  0052    | Merge
+  0053    | End
   ========================================
   
   ==============3:many_until==============
   many_until(p, stop) = unless(p, stop) * 1.. < peek(stop)
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 28
-  0007    | Swap
-  0008    | GetConstant 2: unless
-  0010    | GetLocal l0
-  0012    | GetLocal l1
-  0014    | CallFunction 2
-  0016    | Merge
-  0017    | JumpIfFailure 17 -> 48
-  0020    | Swap
-  0021    | Decrement
-  0022    | JumpIfZero 22 -> 28
-  0025    | JumpBack 25 -> 7
-  0028    | Swap
-  0029    | SetInputMark
-  0030    | GetConstant 2: unless
-  0032    | GetLocal l0
-  0034    | GetLocal l1
-  0036    | CallFunction 2
-  0038    | JumpIfFailure 38 -> 46
-  0041    | PopInputMark
-  0042    | Merge
-  0043    | JumpBack 43 -> 29
-  0046    | ResetInput
-  0047    | Drop
-  0048    | Swap
-  0049    | Drop
-  0050    | JumpIfFailure 50 -> 60
-  0053    | GetConstant 3: peek
-  0055    | GetLocalMove l1
-  0057    | CallFunction 1
-  0059    | TakeLeft
-  0060    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 27
+  0006    | Swap
+  0007    | GetConstant 2: unless
+  0009    | GetLocal l0
+  0011    | GetLocal l1
+  0013    | CallFunction 2
+  0015    | Merge
+  0016    | JumpIfFailure 16 -> 47
+  0019    | Swap
+  0020    | Decrement
+  0021    | JumpIfZero 21 -> 27
+  0024    | JumpBack 24 -> 6
+  0027    | Swap
+  0028    | SetInputMark
+  0029    | GetConstant 2: unless
+  0031    | GetLocal l0
+  0033    | GetLocal l1
+  0035    | CallFunction 2
+  0037    | JumpIfFailure 37 -> 45
+  0040    | PopInputMark
+  0041    | Merge
+  0042    | JumpBack 42 -> 28
+  0045    | ResetInput
+  0046    | Drop
+  0047    | Swap
+  0048    | Drop
+  0049    | JumpIfFailure 49 -> 59
+  0052    | GetConstant 3: peek
+  0054    | GetLocalMove l1
+  0056    | CallFunction 1
+  0058    | TakeLeft
+  0059    | End
   ========================================
   
   ==============3:maybe_many==============
   maybe_many(p) = p * 0..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 0
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 22
-  0007    | Swap
-  0008    | CallFunctionLocal l0
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 36
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 22
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | SetInputMark
-  0024    | CallFunctionLocal l0
-  0026    | JumpIfFailure 26 -> 34
-  0029    | PopInputMark
-  0030    | Merge
-  0031    | JumpBack 31 -> 23
-  0034    | ResetInput
-  0035    | Drop
-  0036    | Swap
-  0037    | Drop
-  0038    | End
+  0001    | PushNumberStringZero
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 21
+  0006    | Swap
+  0007    | CallFunctionLocal l0
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 35
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 21
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | SetInputMark
+  0023    | CallFunctionLocal l0
+  0025    | JumpIfFailure 25 -> 33
+  0028    | PopInputMark
+  0029    | Merge
+  0030    | JumpBack 30 -> 22
+  0033    | ResetInput
+  0034    | Drop
+  0035    | Swap
+  0036    | Drop
+  0037    | End
   ========================================
   
   =================3:peek=================
@@ -3461,7 +3461,7 @@
   0010    | Or 10 -> 15
   0013    | ParseChar 'A'
   0015    | TakeRight 15 -> 20
-  0018    | PushInteger 10
+  0018    | GetConstant 1: 10
   0020    | Or 20 -> 104
   0023    | SetInputMark
   0024    | SetInputMark
@@ -3469,7 +3469,7 @@
   0027    | Or 27 -> 32
   0030    | ParseChar 'B'
   0032    | TakeRight 32 -> 37
-  0035    | PushInteger 11
+  0035    | GetConstant 2: 11
   0037    | Or 37 -> 104
   0040    | SetInputMark
   0041    | SetInputMark
@@ -3477,7 +3477,7 @@
   0044    | Or 44 -> 49
   0047    | ParseChar 'C'
   0049    | TakeRight 49 -> 54
-  0052    | PushInteger 12
+  0052    | GetConstant 3: 12
   0054    | Or 54 -> 104
   0057    | SetInputMark
   0058    | SetInputMark
@@ -3485,7 +3485,7 @@
   0061    | Or 61 -> 66
   0064    | ParseChar 'D'
   0066    | TakeRight 66 -> 71
-  0069    | PushInteger 13
+  0069    | GetConstant 4: 13
   0071    | Or 71 -> 104
   0074    | SetInputMark
   0075    | SetInputMark
@@ -3493,14 +3493,14 @@
   0078    | Or 78 -> 83
   0081    | ParseChar 'E'
   0083    | TakeRight 83 -> 88
-  0086    | PushInteger 14
+  0086    | GetConstant 5: 14
   0088    | Or 88 -> 104
   0091    | SetInputMark
   0092    | ParseChar 'f'
   0094    | Or 94 -> 99
   0097    | ParseChar 'F'
   0099    | TakeRight 99 -> 104
-  0102    | PushInteger 15
+  0102    | GetConstant 6: 15
   0104    | End
   ========================================
   
@@ -3510,42 +3510,42 @@
   0000    | GetConstant 1: tuple1
   0002    | GetLocal l0
   0004    | CallFunction 1
-  0006    | JumpIfFailure 6 -> 68
+  0006    | JumpIfFailure 6 -> 67
   0009    | PushNull
-  0010    | PushInteger 0
-  0012    | ValidateRepeatPattern
-  0013    | JumpIfZero 13 -> 41
-  0016    | Swap
-  0017    | GetConstant 1: tuple1
-  0019    | GetConstant 2: @fn0
-  0021    | CreateClosure 2
-  0023    | CaptureLocal l1
-  0025    | CaptureLocal l0
-  0027    | CallFunction 1
-  0029    | Merge
-  0030    | JumpIfFailure 30 -> 65
-  0033    | Swap
-  0034    | Decrement
-  0035    | JumpIfZero 35 -> 41
-  0038    | JumpBack 38 -> 16
-  0041    | Swap
-  0042    | SetInputMark
-  0043    | GetConstant 1: tuple1
-  0045    | GetConstant 2: @fn0
-  0047    | CreateClosure 2
-  0049    | CaptureLocal l1
-  0051    | CaptureLocal l0
-  0053    | CallFunction 1
-  0055    | JumpIfFailure 55 -> 63
-  0058    | PopInputMark
-  0059    | Merge
-  0060    | JumpBack 60 -> 42
-  0063    | ResetInput
-  0064    | Drop
-  0065    | Swap
-  0066    | Drop
-  0067    | Merge
-  0068    | End
+  0010    | PushNumberStringZero
+  0011    | ValidateRepeatPattern
+  0012    | JumpIfZero 12 -> 40
+  0015    | Swap
+  0016    | GetConstant 1: tuple1
+  0018    | GetConstant 2: @fn0
+  0020    | CreateClosure 2
+  0022    | CaptureLocal l1
+  0024    | CaptureLocal l0
+  0026    | CallFunction 1
+  0028    | Merge
+  0029    | JumpIfFailure 29 -> 64
+  0032    | Swap
+  0033    | Decrement
+  0034    | JumpIfZero 34 -> 40
+  0037    | JumpBack 37 -> 15
+  0040    | Swap
+  0041    | SetInputMark
+  0042    | GetConstant 1: tuple1
+  0044    | GetConstant 2: @fn0
+  0046    | CreateClosure 2
+  0048    | CaptureLocal l1
+  0050    | CaptureLocal l0
+  0052    | CallFunction 1
+  0054    | JumpIfFailure 54 -> 62
+  0057    | PopInputMark
+  0058    | Merge
+  0059    | JumpBack 59 -> 41
+  0062    | ResetInput
+  0063    | Drop
+  0064    | Swap
+  0065    | Drop
+  0066    | Merge
+  0067    | End
   ========================================
   
   ================7:tuple1================
@@ -3641,16 +3641,16 @@
   0005    | CallFunction 1
   0007    | JumpIfFailure 7 -> 12
   0010    | BindLocal l1
-  0012    | TakeRight 12 -> 31
+  0012    | TakeRight 12 -> 29
   0015    | GetConstant 1: _Num.FromBinaryDigits
   0017    | GetLocalMove l0
   0019    | GetLocalMove l1
-  0021    | JumpIfFailure 21 -> 27
-  0024    | PushNegInteger -1
-  0026    | Merge
-  0027    | PushInteger 0
-  0029    | CallTailFunction 3
-  0031    | End
+  0021    | JumpIfFailure 21 -> 26
+  0024    | PushNumberStringNegOne
+  0025    | Merge
+  0026    | PushNumberStringZero
+  0027    | CallTailFunction 3
+  0029    | End
   ========================================
   
   ========9:_Num.FromBinaryDigits=========
@@ -3681,7 +3681,7 @@
   0039    | Jump 39 -> 43
   0042    | MatchFail
   0043    | MatchRelease r5 3
-  0046    | ConditionalThen 46 -> 124
+  0046    | ConditionalThen 46 -> 122
   0049    | GetLocal l3
   0051    | JumpIfFailure 51 -> 84
   0054    | MatchScrutinee r5
@@ -3691,27 +3691,27 @@
   0077    | Jump 77 -> 81
   0080    | MatchFail
   0081    | MatchRelease r5 1
-  0084    | TakeRight 84 -> 121
+  0084    | TakeRight 84 -> 119
   0087    | GetConstant 1: _Num.FromBinaryDigits
   0089    | GetLocalMove l4
   0091    | GetLocal l1
-  0093    | JumpIfFailure 93 -> 99
-  0096    | PushNegInteger -1
-  0098    | Merge
-  0099    | GetLocalMove l2
-  0101    | JumpIfFailure 101 -> 119
-  0104    | GetConstant 4: @Multiply
-  0106    | GetLocalMove l3
-  0108    | GetConstant 5: @Power
-  0110    | PushInteger 2
-  0112    | GetLocalMove l1
+  0093    | JumpIfFailure 93 -> 98
+  0096    | PushNumberStringNegOne
+  0097    | Merge
+  0098    | GetLocalMove l2
+  0100    | JumpIfFailure 100 -> 117
+  0103    | GetConstant 4: @Multiply
+  0105    | GetLocalMove l3
+  0107    | GetConstant 5: @Power
+  0109    | PushNumberStringTwo
+  0110    | GetLocalMove l1
+  0112    | CallFunction 2
   0114    | CallFunction 2
-  0116    | CallFunction 2
-  0118    | Merge
-  0119    | CallTailFunction 3
-  0121    | Jump 121 -> 126
-  0124    | GetLocalMove l2
-  0126    | End
+  0116    | Merge
+  0117    | CallTailFunction 3
+  0119    | Jump 119 -> 124
+  0122    | GetLocalMove l2
+  0124    | End
   ========================================
   
   =========9:Num.FromOctalDigits==========
@@ -3725,16 +3725,16 @@
   0005    | CallFunction 1
   0007    | JumpIfFailure 7 -> 12
   0010    | BindLocal l1
-  0012    | TakeRight 12 -> 31
+  0012    | TakeRight 12 -> 29
   0015    | GetConstant 6: _Num.FromOctalDigits
   0017    | GetLocalMove l0
   0019    | GetLocalMove l1
-  0021    | JumpIfFailure 21 -> 27
-  0024    | PushNegInteger -1
-  0026    | Merge
-  0027    | PushInteger 0
-  0029    | CallTailFunction 3
-  0031    | End
+  0021    | JumpIfFailure 21 -> 26
+  0024    | PushNumberStringNegOne
+  0025    | Merge
+  0026    | PushNumberStringZero
+  0027    | CallTailFunction 3
+  0029    | End
   ========================================
   
   =========9:_Num.FromOctalDigits=========
@@ -3765,7 +3765,7 @@
   0039    | Jump 39 -> 43
   0042    | MatchFail
   0043    | MatchRelease r5 3
-  0046    | ConditionalThen 46 -> 124
+  0046    | ConditionalThen 46 -> 123
   0049    | GetLocal l3
   0051    | JumpIfFailure 51 -> 84
   0054    | MatchScrutinee r5
@@ -3775,27 +3775,27 @@
   0077    | Jump 77 -> 81
   0080    | MatchFail
   0081    | MatchRelease r5 1
-  0084    | TakeRight 84 -> 121
+  0084    | TakeRight 84 -> 120
   0087    | GetConstant 6: _Num.FromOctalDigits
   0089    | GetLocalMove l4
   0091    | GetLocal l1
-  0093    | JumpIfFailure 93 -> 99
-  0096    | PushNegInteger -1
-  0098    | Merge
-  0099    | GetLocalMove l2
-  0101    | JumpIfFailure 101 -> 119
-  0104    | GetConstant 4: @Multiply
-  0106    | GetLocalMove l3
-  0108    | GetConstant 5: @Power
-  0110    | PushInteger 8
-  0112    | GetLocalMove l1
-  0114    | CallFunction 2
-  0116    | CallFunction 2
-  0118    | Merge
-  0119    | CallTailFunction 3
-  0121    | Jump 121 -> 126
-  0124    | GetLocalMove l2
-  0126    | End
+  0093    | JumpIfFailure 93 -> 98
+  0096    | PushNumberStringNegOne
+  0097    | Merge
+  0098    | GetLocalMove l2
+  0100    | JumpIfFailure 100 -> 118
+  0103    | GetConstant 4: @Multiply
+  0105    | GetLocalMove l3
+  0107    | GetConstant 5: @Power
+  0109    | GetConstant 8: 8
+  0111    | GetLocalMove l1
+  0113    | CallFunction 2
+  0115    | CallFunction 2
+  0117    | Merge
+  0118    | CallTailFunction 3
+  0120    | Jump 120 -> 125
+  0123    | GetLocalMove l2
+  0125    | End
   ========================================
   
   ==========9:Num.FromHexDigits===========
@@ -3809,16 +3809,16 @@
   0005    | CallFunction 1
   0007    | JumpIfFailure 7 -> 12
   0010    | BindLocal l1
-  0012    | TakeRight 12 -> 31
-  0015    | GetConstant 8: _Num.FromHexDigits
+  0012    | TakeRight 12 -> 29
+  0015    | GetConstant 9: _Num.FromHexDigits
   0017    | GetLocalMove l0
   0019    | GetLocalMove l1
-  0021    | JumpIfFailure 21 -> 27
-  0024    | PushNegInteger -1
-  0026    | Merge
-  0027    | PushInteger 0
-  0029    | CallTailFunction 3
-  0031    | End
+  0021    | JumpIfFailure 21 -> 26
+  0024    | PushNumberStringNegOne
+  0025    | Merge
+  0026    | PushNumberStringZero
+  0027    | CallTailFunction 3
+  0029    | End
   ========================================
   
   ==========9:_Num.FromHexDigits==========
@@ -3849,7 +3849,7 @@
   0039    | Jump 39 -> 43
   0042    | MatchFail
   0043    | MatchRelease r5 3
-  0046    | ConditionalThen 46 -> 124
+  0046    | ConditionalThen 46 -> 123
   0049    | GetLocal l3
   0051    | JumpIfFailure 51 -> 84
   0054    | MatchScrutinee r5
@@ -3859,27 +3859,27 @@
   0077    | Jump 77 -> 81
   0080    | MatchFail
   0081    | MatchRelease r5 1
-  0084    | TakeRight 84 -> 121
-  0087    | GetConstant 8: _Num.FromHexDigits
+  0084    | TakeRight 84 -> 120
+  0087    | GetConstant 9: _Num.FromHexDigits
   0089    | GetLocalMove l4
   0091    | GetLocal l1
-  0093    | JumpIfFailure 93 -> 99
-  0096    | PushNegInteger -1
-  0098    | Merge
-  0099    | GetLocalMove l2
-  0101    | JumpIfFailure 101 -> 119
-  0104    | GetConstant 4: @Multiply
-  0106    | GetLocalMove l3
-  0108    | GetConstant 5: @Power
-  0110    | PushInteger 16
-  0112    | GetLocalMove l1
-  0114    | CallFunction 2
-  0116    | CallFunction 2
-  0118    | Merge
-  0119    | CallTailFunction 3
-  0121    | Jump 121 -> 126
-  0124    | GetLocalMove l2
-  0126    | End
+  0093    | JumpIfFailure 93 -> 98
+  0096    | PushNumberStringNegOne
+  0097    | Merge
+  0098    | GetLocalMove l2
+  0100    | JumpIfFailure 100 -> 118
+  0103    | GetConstant 4: @Multiply
+  0105    | GetLocalMove l3
+  0107    | GetConstant 5: @Power
+  0109    | GetConstant 11: 16
+  0111    | GetLocalMove l1
+  0113    | CallFunction 2
+  0115    | CallFunction 2
+  0117    | Merge
+  0118    | CallTailFunction 3
+  0120    | Jump 120 -> 125
+  0123    | GetLocalMove l2
+  0125    | End
   ========================================
   
   ===============13:Obj.Has===============

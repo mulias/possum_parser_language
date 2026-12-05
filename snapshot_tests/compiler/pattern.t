@@ -255,29 +255,29 @@
   0003    | GetConstant 0: const
   0005    | GetConstantMutable 1: [1, _, 3]
   0007    | GetConstant 2: @Add
-  0009    | PushInteger 1
-  0011    | PushInteger 2
-  0013    | CallFunction 2
-  0015    | InsertAtIndex 1
-  0017    | CallFunction 1
-  0019    | JumpIfFailure 19 -> 79
-  0022    | MatchScrutinee r1
-  0024    | MatchType r1 array fail->75
-  0029    | MatchCount r1 ==3 fail->75
-  0035    | MatchElem r2 r1[0]
-  0040    | MatchBind l0 r2
-  0043    | MatchElem r3 r1[1]
-  0048    | GetConstant 2: @Add
-  0050    | PushInteger 1
-  0052    | PushInteger 1
-  0054    | CallFunction 2
-  0056    | MatchEval r3 fail->75
-  0060    | MatchElem r4 r1[2]
-  0065    | MatchCmp r4 == 3 fail->75
-  0072    | Jump 72 -> 76
-  0075    | MatchFail
-  0076    | MatchRelease r1 4
-  0079    | End
+  0009    | PushNumberStringOne
+  0010    | PushNumberStringTwo
+  0011    | CallFunction 2
+  0013    | InsertAtIndex 1
+  0015    | CallFunction 1
+  0017    | JumpIfFailure 17 -> 75
+  0020    | MatchScrutinee r1
+  0022    | MatchType r1 array fail->71
+  0027    | MatchCount r1 ==3 fail->71
+  0033    | MatchElem r2 r1[0]
+  0038    | MatchBind l0 r2
+  0041    | MatchElem r3 r1[1]
+  0046    | GetConstant 2: @Add
+  0048    | PushNumberStringOne
+  0049    | PushNumberStringOne
+  0050    | CallFunction 2
+  0052    | MatchEval r3 fail->71
+  0056    | MatchElem r4 r1[2]
+  0061    | MatchCmp r4 == 3 fail->71
+  0068    | Jump 68 -> 72
+  0071    | MatchFail
+  0072    | MatchRelease r1 4
+  0075    | End
   ========================================
 
   $ possum -p 'const([1,2]) -> ([1] + [2])' -i ''
@@ -1171,20 +1171,20 @@ trailing leftover to bind.
   ========================================
   0000    | PushUnderscoreVar
   0001    | MatchReserve 2
-  0003    | PushInteger 14
-  0005    | JumpIfFailure 5 -> 32
+  0003    | GetConstant 0: 14
+  0005    | JumpIfFailure 5 -> 31
   0008    | MatchScrutinee r1
-  0010    | GetConstant 0: I
-  0012    | PushInteger 2
-  0014    | CallFunction 1
-  0016    | MatchMergeEval r2 <- r1 - <pop> fail->28
-  0022    | MatchBind l0 r2
-  0025    | Jump 25 -> 29
-  0028    | MatchFail
-  0029    | MatchRelease r1 2
-  0032    | TakeRight 32 -> 37
-  0035    | GetLocalMove l0
-  0037    | End
+  0010    | GetConstant 1: I
+  0012    | PushNumberStringTwo
+  0013    | CallFunction 1
+  0015    | MatchMergeEval r2 <- r1 - <pop> fail->27
+  0021    | MatchBind l0 r2
+  0024    | Jump 24 -> 28
+  0027    | MatchFail
+  0028    | MatchRelease r1 2
+  0031    | TakeRight 31 -> 36
+  0034    | GetLocalMove l0
+  0036    | End
   ========================================
 
 An untyped merge with no solvable part is an equality test: every part
@@ -1199,25 +1199,25 @@ compares against the scrutinee.
   0000    | PushUnderscoreVar
   0001    | PushUnderscoreVar
   0002    | MatchReserve 1
-  0004    | PushInteger 3
-  0006    | JumpIfFailure 6 -> 11
-  0009    | BindLocal l0
-  0011    | TakeRight 11 -> 21
-  0014    | PushInteger 4
-  0016    | JumpIfFailure 16 -> 21
-  0019    | BindLocal l1
-  0021    | TakeRight 21 -> 47
-  0024    | PushInteger 7
-  0026    | JumpIfFailure 26 -> 47
-  0029    | MatchScrutinee r2
-  0031    | GetLocalMove l0
-  0033    | GetLocalMove l1
-  0035    | Merge
-  0036    | MatchEval r2 fail->43
-  0040    | Jump 40 -> 44
-  0043    | MatchFail
-  0044    | MatchRelease r2 1
-  0047    | End
+  0004    | PushNumberStringThree
+  0005    | JumpIfFailure 5 -> 10
+  0008    | BindLocal l0
+  0010    | TakeRight 10 -> 20
+  0013    | GetConstant 0: 4
+  0015    | JumpIfFailure 15 -> 20
+  0018    | BindLocal l1
+  0020    | TakeRight 20 -> 46
+  0023    | GetConstant 1: 7
+  0025    | JumpIfFailure 25 -> 46
+  0028    | MatchScrutinee r2
+  0030    | GetLocalMove l0
+  0032    | GetLocalMove l1
+  0034    | Merge
+  0035    | MatchEval r2 fail->42
+  0039    | Jump 39 -> 43
+  0042    | MatchFail
+  0043    | MatchRelease r2 1
+  0046    | End
   ========================================
 
 An untyped merge with an interior solvable splits the known parts around
@@ -1396,20 +1396,20 @@ residual strips as an untyped one.
   "ab" * 3
   ========================================
   0000    | PushNull
-  0001    | PushInteger 3
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 23
-  0007    | Swap
-  0008    | CallFunctionConstant 0: "ab"
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 22
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 23
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | Drop
-  0024    | End
+  0001    | PushNumberStringThree
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 22
+  0006    | Swap
+  0007    | CallFunctionConstant 0: "ab"
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 21
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 22
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | Drop
+  0023    | End
   ========================================
 
   $ possum -p '2 * (2 * 2)' -i '2222'
@@ -1497,29 +1497,29 @@ residual strips as an untyped one.
   many(p) = p * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 22
-  0007    | Swap
-  0008    | CallFunctionLocal l0
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 36
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 22
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | SetInputMark
-  0024    | CallFunctionLocal l0
-  0026    | JumpIfFailure 26 -> 34
-  0029    | PopInputMark
-  0030    | Merge
-  0031    | JumpBack 31 -> 23
-  0034    | ResetInput
-  0035    | Drop
-  0036    | Swap
-  0037    | Drop
-  0038    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 21
+  0006    | Swap
+  0007    | CallFunctionLocal l0
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 35
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 21
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | SetInputMark
+  0023    | CallFunctionLocal l0
+  0025    | JumpIfFailure 25 -> 33
+  0028    | PopInputMark
+  0029    | Merge
+  0030    | JumpBack 30 -> 22
+  0033    | ResetInput
+  0034    | Drop
+  0035    | Swap
+  0036    | Drop
+  0037    | End
   ========================================
   
   ================2:@main=================
@@ -1551,29 +1551,29 @@ residual strips as an untyped one.
   many(p) = p * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 22
-  0007    | Swap
-  0008    | CallFunctionLocal l0
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 36
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 22
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | SetInputMark
-  0024    | CallFunctionLocal l0
-  0026    | JumpIfFailure 26 -> 34
-  0029    | PopInputMark
-  0030    | Merge
-  0031    | JumpBack 31 -> 23
-  0034    | ResetInput
-  0035    | Drop
-  0036    | Swap
-  0037    | Drop
-  0038    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 21
+  0006    | Swap
+  0007    | CallFunctionLocal l0
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 35
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 21
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | SetInputMark
+  0023    | CallFunctionLocal l0
+  0025    | JumpIfFailure 25 -> 33
+  0028    | PopInputMark
+  0029    | Merge
+  0030    | JumpBack 30 -> 22
+  0033    | ResetInput
+  0034    | Drop
+  0035    | Swap
+  0036    | Drop
+  0037    | End
   ========================================
   
   ================2:@main=================
@@ -1619,29 +1619,29 @@ residual strips as an untyped one.
   many(p) = p * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 22
-  0007    | Swap
-  0008    | CallFunctionLocal l0
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 36
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 22
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | SetInputMark
-  0024    | CallFunctionLocal l0
-  0026    | JumpIfFailure 26 -> 34
-  0029    | PopInputMark
-  0030    | Merge
-  0031    | JumpBack 31 -> 23
-  0034    | ResetInput
-  0035    | Drop
-  0036    | Swap
-  0037    | Drop
-  0038    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 21
+  0006    | Swap
+  0007    | CallFunctionLocal l0
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 35
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 21
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | SetInputMark
+  0023    | CallFunctionLocal l0
+  0025    | JumpIfFailure 25 -> 33
+  0028    | PopInputMark
+  0029    | Merge
+  0030    | JumpBack 30 -> 22
+  0033    | ResetInput
+  0034    | Drop
+  0035    | Swap
+  0036    | Drop
+  0037    | End
   ========================================
   
   ================2:@main=================
@@ -1673,29 +1673,29 @@ residual strips as an untyped one.
   many(p) = p * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 22
-  0007    | Swap
-  0008    | CallFunctionLocal l0
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 36
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 22
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | SetInputMark
-  0024    | CallFunctionLocal l0
-  0026    | JumpIfFailure 26 -> 34
-  0029    | PopInputMark
-  0030    | Merge
-  0031    | JumpBack 31 -> 23
-  0034    | ResetInput
-  0035    | Drop
-  0036    | Swap
-  0037    | Drop
-  0038    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 21
+  0006    | Swap
+  0007    | CallFunctionLocal l0
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 35
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 21
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | SetInputMark
+  0023    | CallFunctionLocal l0
+  0025    | JumpIfFailure 25 -> 33
+  0028    | PopInputMark
+  0029    | Merge
+  0030    | JumpBack 30 -> 22
+  0033    | ResetInput
+  0034    | Drop
+  0035    | Swap
+  0036    | Drop
+  0037    | End
   ========================================
   
   ================2:@main=================
@@ -1923,29 +1923,29 @@ list (MatchClaimSeed, empty here), claims exactly count-many groups
   0003    | GetConstant 0: const
   0005    | GetConstant 1: {"a": 1, "b": 2, "c": 3, "d": 4}
   0007    | CallFunction 1
-  0009    | JumpIfFailure 9 -> 84
+  0009    | JumpIfFailure 9 -> 83
   0012    | MatchScrutinee r1
-  0014    | MatchType r1 object fail->80
+  0014    | MatchType r1 object fail->79
   0019    | MatchClaimSeed r3 <- []
-  0023    | PushInteger 3
-  0025    | MatchCountLoad r7 <- len(r3) + <pop> * 1 fail->80
-  0031    | MatchClaimDoneCount claims=r3 count=r7 done->70
-  0036    | MatchIterInit r6
-  0038    | MatchClaimScan key=r4 val=r5 src=r1 cursor=r6 claims=r3 fail->80
-  0046    | MatchClaimAdd r3 r4
-  0049    | MatchClaimDoneCount claims=r3 count=r7 done->70
-  0054    | MatchIterInit r6
-  0056    | MatchClaimScan key=r4 val=r5 src=r1 cursor=r6 claims=r3 fail->80
-  0064    | MatchClaimAdd r3 r4
-  0067    | JumpBack 67 -> 49
-  0070    | MatchClaimRest r2 <- r1 \ claims=r3
-  0074    | MatchBind l0 r2
-  0077    | Jump 77 -> 81
-  0080    | MatchFail
-  0081    | MatchRelease r1 7
-  0084    | TakeRight 84 -> 89
-  0087    | GetLocalMove l0
-  0089    | End
+  0023    | PushNumberStringThree
+  0024    | MatchCountLoad r7 <- len(r3) + <pop> * 1 fail->79
+  0030    | MatchClaimDoneCount claims=r3 count=r7 done->69
+  0035    | MatchIterInit r6
+  0037    | MatchClaimScan key=r4 val=r5 src=r1 cursor=r6 claims=r3 fail->79
+  0045    | MatchClaimAdd r3 r4
+  0048    | MatchClaimDoneCount claims=r3 count=r7 done->69
+  0053    | MatchIterInit r6
+  0055    | MatchClaimScan key=r4 val=r5 src=r1 cursor=r6 claims=r3 fail->79
+  0063    | MatchClaimAdd r3 r4
+  0066    | JumpBack 66 -> 48
+  0069    | MatchClaimRest r2 <- r1 \ claims=r3
+  0073    | MatchBind l0 r2
+  0076    | Jump 76 -> 80
+  0079    | MatchFail
+  0080    | MatchRelease r1 7
+  0083    | TakeRight 83 -> 88
+  0086    | GetLocalMove l0
+  0088    | End
   ========================================
 
 The exact (no-rest) shape derives the count from the object's member surplus
@@ -2162,29 +2162,29 @@ past the MatchRefail on full coverage.
   many(p) = p * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 22
-  0007    | Swap
-  0008    | CallFunctionLocal l0
-  0010    | Merge
-  0011    | JumpIfFailure 11 -> 36
-  0014    | Swap
-  0015    | Decrement
-  0016    | JumpIfZero 16 -> 22
-  0019    | JumpBack 19 -> 7
-  0022    | Swap
-  0023    | SetInputMark
-  0024    | CallFunctionLocal l0
-  0026    | JumpIfFailure 26 -> 34
-  0029    | PopInputMark
-  0030    | Merge
-  0031    | JumpBack 31 -> 23
-  0034    | ResetInput
-  0035    | Drop
-  0036    | Swap
-  0037    | Drop
-  0038    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 21
+  0006    | Swap
+  0007    | CallFunctionLocal l0
+  0009    | Merge
+  0010    | JumpIfFailure 10 -> 35
+  0013    | Swap
+  0014    | Decrement
+  0015    | JumpIfZero 15 -> 21
+  0018    | JumpBack 18 -> 6
+  0021    | Swap
+  0022    | SetInputMark
+  0023    | CallFunctionLocal l0
+  0025    | JumpIfFailure 25 -> 33
+  0028    | PopInputMark
+  0029    | Merge
+  0030    | JumpBack 30 -> 22
+  0033    | ResetInput
+  0034    | Drop
+  0035    | Swap
+  0036    | Drop
+  0037    | End
   ========================================
   
   ================4:maybe=================
@@ -2356,33 +2356,33 @@ past the MatchRefail on full coverage.
   array(elem) = tuple1(elem) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 26
-  0007    | Swap
-  0008    | GetConstant 0: tuple1
-  0010    | GetLocal l0
-  0012    | CallFunction 1
-  0014    | Merge
-  0015    | JumpIfFailure 15 -> 44
-  0018    | Swap
-  0019    | Decrement
-  0020    | JumpIfZero 20 -> 26
-  0023    | JumpBack 23 -> 7
-  0026    | Swap
-  0027    | SetInputMark
-  0028    | GetConstant 0: tuple1
-  0030    | GetLocal l0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 42
-  0037    | PopInputMark
-  0038    | Merge
-  0039    | JumpBack 39 -> 27
-  0042    | ResetInput
-  0043    | Drop
-  0044    | Swap
-  0045    | Drop
-  0046    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 25
+  0006    | Swap
+  0007    | GetConstant 0: tuple1
+  0009    | GetLocal l0
+  0011    | CallFunction 1
+  0013    | Merge
+  0014    | JumpIfFailure 14 -> 43
+  0017    | Swap
+  0018    | Decrement
+  0019    | JumpIfZero 19 -> 25
+  0022    | JumpBack 22 -> 6
+  0025    | Swap
+  0026    | SetInputMark
+  0027    | GetConstant 0: tuple1
+  0029    | GetLocal l0
+  0031    | CallFunction 1
+  0033    | JumpIfFailure 33 -> 41
+  0036    | PopInputMark
+  0037    | Merge
+  0038    | JumpBack 38 -> 26
+  0041    | ResetInput
+  0042    | Drop
+  0043    | Swap
+  0044    | Drop
+  0045    | End
   ========================================
   
   ================7:tuple1================
@@ -2435,33 +2435,33 @@ past the MatchRefail on full coverage.
   array(elem) = tuple1(elem) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 26
-  0007    | Swap
-  0008    | GetConstant 0: tuple1
-  0010    | GetLocal l0
-  0012    | CallFunction 1
-  0014    | Merge
-  0015    | JumpIfFailure 15 -> 44
-  0018    | Swap
-  0019    | Decrement
-  0020    | JumpIfZero 20 -> 26
-  0023    | JumpBack 23 -> 7
-  0026    | Swap
-  0027    | SetInputMark
-  0028    | GetConstant 0: tuple1
-  0030    | GetLocal l0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 42
-  0037    | PopInputMark
-  0038    | Merge
-  0039    | JumpBack 39 -> 27
-  0042    | ResetInput
-  0043    | Drop
-  0044    | Swap
-  0045    | Drop
-  0046    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 25
+  0006    | Swap
+  0007    | GetConstant 0: tuple1
+  0009    | GetLocal l0
+  0011    | CallFunction 1
+  0013    | Merge
+  0014    | JumpIfFailure 14 -> 43
+  0017    | Swap
+  0018    | Decrement
+  0019    | JumpIfZero 19 -> 25
+  0022    | JumpBack 22 -> 6
+  0025    | Swap
+  0026    | SetInputMark
+  0027    | GetConstant 0: tuple1
+  0029    | GetLocal l0
+  0031    | CallFunction 1
+  0033    | JumpIfFailure 33 -> 41
+  0036    | PopInputMark
+  0037    | Merge
+  0038    | JumpBack 38 -> 26
+  0041    | ResetInput
+  0042    | Drop
+  0043    | Swap
+  0044    | Drop
+  0045    | End
   ========================================
   
   ================7:tuple1================
@@ -2511,33 +2511,33 @@ past the MatchRefail on full coverage.
   array(elem) = tuple1(elem) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 26
-  0007    | Swap
-  0008    | GetConstant 0: tuple1
-  0010    | GetLocal l0
-  0012    | CallFunction 1
-  0014    | Merge
-  0015    | JumpIfFailure 15 -> 44
-  0018    | Swap
-  0019    | Decrement
-  0020    | JumpIfZero 20 -> 26
-  0023    | JumpBack 23 -> 7
-  0026    | Swap
-  0027    | SetInputMark
-  0028    | GetConstant 0: tuple1
-  0030    | GetLocal l0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 42
-  0037    | PopInputMark
-  0038    | Merge
-  0039    | JumpBack 39 -> 27
-  0042    | ResetInput
-  0043    | Drop
-  0044    | Swap
-  0045    | Drop
-  0046    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 25
+  0006    | Swap
+  0007    | GetConstant 0: tuple1
+  0009    | GetLocal l0
+  0011    | CallFunction 1
+  0013    | Merge
+  0014    | JumpIfFailure 14 -> 43
+  0017    | Swap
+  0018    | Decrement
+  0019    | JumpIfZero 19 -> 25
+  0022    | JumpBack 22 -> 6
+  0025    | Swap
+  0026    | SetInputMark
+  0027    | GetConstant 0: tuple1
+  0029    | GetLocal l0
+  0031    | CallFunction 1
+  0033    | JumpIfFailure 33 -> 41
+  0036    | PopInputMark
+  0037    | Merge
+  0038    | JumpBack 38 -> 26
+  0041    | ResetInput
+  0042    | Drop
+  0043    | Swap
+  0044    | Drop
+  0045    | End
   ========================================
   
   ================7:tuple1================
@@ -2606,33 +2606,33 @@ past the MatchRefail on full coverage.
   array(elem) = tuple1(elem) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 26
-  0007    | Swap
-  0008    | GetConstant 0: tuple1
-  0010    | GetLocal l0
-  0012    | CallFunction 1
-  0014    | Merge
-  0015    | JumpIfFailure 15 -> 44
-  0018    | Swap
-  0019    | Decrement
-  0020    | JumpIfZero 20 -> 26
-  0023    | JumpBack 23 -> 7
-  0026    | Swap
-  0027    | SetInputMark
-  0028    | GetConstant 0: tuple1
-  0030    | GetLocal l0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 42
-  0037    | PopInputMark
-  0038    | Merge
-  0039    | JumpBack 39 -> 27
-  0042    | ResetInput
-  0043    | Drop
-  0044    | Swap
-  0045    | Drop
-  0046    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 25
+  0006    | Swap
+  0007    | GetConstant 0: tuple1
+  0009    | GetLocal l0
+  0011    | CallFunction 1
+  0013    | Merge
+  0014    | JumpIfFailure 14 -> 43
+  0017    | Swap
+  0018    | Decrement
+  0019    | JumpIfZero 19 -> 25
+  0022    | JumpBack 22 -> 6
+  0025    | Swap
+  0026    | SetInputMark
+  0027    | GetConstant 0: tuple1
+  0029    | GetLocal l0
+  0031    | CallFunction 1
+  0033    | JumpIfFailure 33 -> 41
+  0036    | PopInputMark
+  0037    | Merge
+  0038    | JumpBack 38 -> 26
+  0041    | ResetInput
+  0042    | Drop
+  0043    | Swap
+  0044    | Drop
+  0045    | End
   ========================================
   
   ================7:tuple1================
@@ -2705,33 +2705,33 @@ past the MatchRefail on full coverage.
   array(elem) = tuple1(elem) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 26
-  0007    | Swap
-  0008    | GetConstant 0: tuple1
-  0010    | GetLocal l0
-  0012    | CallFunction 1
-  0014    | Merge
-  0015    | JumpIfFailure 15 -> 44
-  0018    | Swap
-  0019    | Decrement
-  0020    | JumpIfZero 20 -> 26
-  0023    | JumpBack 23 -> 7
-  0026    | Swap
-  0027    | SetInputMark
-  0028    | GetConstant 0: tuple1
-  0030    | GetLocal l0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 42
-  0037    | PopInputMark
-  0038    | Merge
-  0039    | JumpBack 39 -> 27
-  0042    | ResetInput
-  0043    | Drop
-  0044    | Swap
-  0045    | Drop
-  0046    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 25
+  0006    | Swap
+  0007    | GetConstant 0: tuple1
+  0009    | GetLocal l0
+  0011    | CallFunction 1
+  0013    | Merge
+  0014    | JumpIfFailure 14 -> 43
+  0017    | Swap
+  0018    | Decrement
+  0019    | JumpIfZero 19 -> 25
+  0022    | JumpBack 22 -> 6
+  0025    | Swap
+  0026    | SetInputMark
+  0027    | GetConstant 0: tuple1
+  0029    | GetLocal l0
+  0031    | CallFunction 1
+  0033    | JumpIfFailure 33 -> 41
+  0036    | PopInputMark
+  0037    | Merge
+  0038    | JumpBack 38 -> 26
+  0041    | ResetInput
+  0042    | Drop
+  0043    | Swap
+  0044    | Drop
+  0045    | End
   ========================================
   
   ================7:tuple1================
@@ -2803,33 +2803,33 @@ past the MatchRefail on full coverage.
   array(elem) = tuple1(elem) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 26
-  0007    | Swap
-  0008    | GetConstant 0: tuple1
-  0010    | GetLocal l0
-  0012    | CallFunction 1
-  0014    | Merge
-  0015    | JumpIfFailure 15 -> 44
-  0018    | Swap
-  0019    | Decrement
-  0020    | JumpIfZero 20 -> 26
-  0023    | JumpBack 23 -> 7
-  0026    | Swap
-  0027    | SetInputMark
-  0028    | GetConstant 0: tuple1
-  0030    | GetLocal l0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 42
-  0037    | PopInputMark
-  0038    | Merge
-  0039    | JumpBack 39 -> 27
-  0042    | ResetInput
-  0043    | Drop
-  0044    | Swap
-  0045    | Drop
-  0046    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 25
+  0006    | Swap
+  0007    | GetConstant 0: tuple1
+  0009    | GetLocal l0
+  0011    | CallFunction 1
+  0013    | Merge
+  0014    | JumpIfFailure 14 -> 43
+  0017    | Swap
+  0018    | Decrement
+  0019    | JumpIfZero 19 -> 25
+  0022    | JumpBack 22 -> 6
+  0025    | Swap
+  0026    | SetInputMark
+  0027    | GetConstant 0: tuple1
+  0029    | GetLocal l0
+  0031    | CallFunction 1
+  0033    | JumpIfFailure 33 -> 41
+  0036    | PopInputMark
+  0037    | Merge
+  0038    | JumpBack 38 -> 26
+  0041    | ResetInput
+  0042    | Drop
+  0043    | Swap
+  0044    | Drop
+  0045    | End
   ========================================
   
   ================7:tuple1================
@@ -2882,33 +2882,33 @@ past the MatchRefail on full coverage.
   array(elem) = tuple1(elem) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 26
-  0007    | Swap
-  0008    | GetConstant 0: tuple1
-  0010    | GetLocal l0
-  0012    | CallFunction 1
-  0014    | Merge
-  0015    | JumpIfFailure 15 -> 44
-  0018    | Swap
-  0019    | Decrement
-  0020    | JumpIfZero 20 -> 26
-  0023    | JumpBack 23 -> 7
-  0026    | Swap
-  0027    | SetInputMark
-  0028    | GetConstant 0: tuple1
-  0030    | GetLocal l0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 42
-  0037    | PopInputMark
-  0038    | Merge
-  0039    | JumpBack 39 -> 27
-  0042    | ResetInput
-  0043    | Drop
-  0044    | Swap
-  0045    | Drop
-  0046    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 25
+  0006    | Swap
+  0007    | GetConstant 0: tuple1
+  0009    | GetLocal l0
+  0011    | CallFunction 1
+  0013    | Merge
+  0014    | JumpIfFailure 14 -> 43
+  0017    | Swap
+  0018    | Decrement
+  0019    | JumpIfZero 19 -> 25
+  0022    | JumpBack 22 -> 6
+  0025    | Swap
+  0026    | SetInputMark
+  0027    | GetConstant 0: tuple1
+  0029    | GetLocal l0
+  0031    | CallFunction 1
+  0033    | JumpIfFailure 33 -> 41
+  0036    | PopInputMark
+  0037    | Merge
+  0038    | JumpBack 38 -> 26
+  0041    | ResetInput
+  0042    | Drop
+  0043    | Swap
+  0044    | Drop
+  0045    | End
   ========================================
   
   ================7:tuple1================
@@ -2970,35 +2970,35 @@ past the MatchRefail on full coverage.
   object(key, value) = pair(key, value) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 28
-  0007    | Swap
-  0008    | GetConstant 0: pair
-  0010    | GetLocal l0
-  0012    | GetLocal l1
-  0014    | CallFunction 2
-  0016    | Merge
-  0017    | JumpIfFailure 17 -> 48
-  0020    | Swap
-  0021    | Decrement
-  0022    | JumpIfZero 22 -> 28
-  0025    | JumpBack 25 -> 7
-  0028    | Swap
-  0029    | SetInputMark
-  0030    | GetConstant 0: pair
-  0032    | GetLocal l0
-  0034    | GetLocal l1
-  0036    | CallFunction 2
-  0038    | JumpIfFailure 38 -> 46
-  0041    | PopInputMark
-  0042    | Merge
-  0043    | JumpBack 43 -> 29
-  0046    | ResetInput
-  0047    | Drop
-  0048    | Swap
-  0049    | Drop
-  0050    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 27
+  0006    | Swap
+  0007    | GetConstant 0: pair
+  0009    | GetLocal l0
+  0011    | GetLocal l1
+  0013    | CallFunction 2
+  0015    | Merge
+  0016    | JumpIfFailure 16 -> 47
+  0019    | Swap
+  0020    | Decrement
+  0021    | JumpIfZero 21 -> 27
+  0024    | JumpBack 24 -> 6
+  0027    | Swap
+  0028    | SetInputMark
+  0029    | GetConstant 0: pair
+  0031    | GetLocal l0
+  0033    | GetLocal l1
+  0035    | CallFunction 2
+  0037    | JumpIfFailure 37 -> 45
+  0040    | PopInputMark
+  0041    | Merge
+  0042    | JumpBack 42 -> 28
+  0045    | ResetInput
+  0046    | Drop
+  0047    | Swap
+  0048    | Drop
+  0049    | End
   ========================================
   
   ================10:pair=================
@@ -3066,35 +3066,35 @@ past the MatchRefail on full coverage.
   object(key, value) = pair(key, value) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 28
-  0007    | Swap
-  0008    | GetConstant 0: pair
-  0010    | GetLocal l0
-  0012    | GetLocal l1
-  0014    | CallFunction 2
-  0016    | Merge
-  0017    | JumpIfFailure 17 -> 48
-  0020    | Swap
-  0021    | Decrement
-  0022    | JumpIfZero 22 -> 28
-  0025    | JumpBack 25 -> 7
-  0028    | Swap
-  0029    | SetInputMark
-  0030    | GetConstant 0: pair
-  0032    | GetLocal l0
-  0034    | GetLocal l1
-  0036    | CallFunction 2
-  0038    | JumpIfFailure 38 -> 46
-  0041    | PopInputMark
-  0042    | Merge
-  0043    | JumpBack 43 -> 29
-  0046    | ResetInput
-  0047    | Drop
-  0048    | Swap
-  0049    | Drop
-  0050    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 27
+  0006    | Swap
+  0007    | GetConstant 0: pair
+  0009    | GetLocal l0
+  0011    | GetLocal l1
+  0013    | CallFunction 2
+  0015    | Merge
+  0016    | JumpIfFailure 16 -> 47
+  0019    | Swap
+  0020    | Decrement
+  0021    | JumpIfZero 21 -> 27
+  0024    | JumpBack 24 -> 6
+  0027    | Swap
+  0028    | SetInputMark
+  0029    | GetConstant 0: pair
+  0031    | GetLocal l0
+  0033    | GetLocal l1
+  0035    | CallFunction 2
+  0037    | JumpIfFailure 37 -> 45
+  0040    | PopInputMark
+  0041    | Merge
+  0042    | JumpBack 42 -> 28
+  0045    | ResetInput
+  0046    | Drop
+  0047    | Swap
+  0048    | Drop
+  0049    | End
   ========================================
   
   ================10:pair=================
@@ -3160,35 +3160,35 @@ past the MatchRefail on full coverage.
   object(key, value) = pair(key, value) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 28
-  0007    | Swap
-  0008    | GetConstant 0: pair
-  0010    | GetLocal l0
-  0012    | GetLocal l1
-  0014    | CallFunction 2
-  0016    | Merge
-  0017    | JumpIfFailure 17 -> 48
-  0020    | Swap
-  0021    | Decrement
-  0022    | JumpIfZero 22 -> 28
-  0025    | JumpBack 25 -> 7
-  0028    | Swap
-  0029    | SetInputMark
-  0030    | GetConstant 0: pair
-  0032    | GetLocal l0
-  0034    | GetLocal l1
-  0036    | CallFunction 2
-  0038    | JumpIfFailure 38 -> 46
-  0041    | PopInputMark
-  0042    | Merge
-  0043    | JumpBack 43 -> 29
-  0046    | ResetInput
-  0047    | Drop
-  0048    | Swap
-  0049    | Drop
-  0050    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 27
+  0006    | Swap
+  0007    | GetConstant 0: pair
+  0009    | GetLocal l0
+  0011    | GetLocal l1
+  0013    | CallFunction 2
+  0015    | Merge
+  0016    | JumpIfFailure 16 -> 47
+  0019    | Swap
+  0020    | Decrement
+  0021    | JumpIfZero 21 -> 27
+  0024    | JumpBack 24 -> 6
+  0027    | Swap
+  0028    | SetInputMark
+  0029    | GetConstant 0: pair
+  0031    | GetLocal l0
+  0033    | GetLocal l1
+  0035    | CallFunction 2
+  0037    | JumpIfFailure 37 -> 45
+  0040    | PopInputMark
+  0041    | Merge
+  0042    | JumpBack 42 -> 28
+  0045    | ResetInput
+  0046    | Drop
+  0047    | Swap
+  0048    | Drop
+  0049    | End
   ========================================
   
   ================10:pair=================
@@ -3262,35 +3262,35 @@ past the MatchRefail on full coverage.
   object(key, value) = pair(key, value) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 28
-  0007    | Swap
-  0008    | GetConstant 0: pair
-  0010    | GetLocal l0
-  0012    | GetLocal l1
-  0014    | CallFunction 2
-  0016    | Merge
-  0017    | JumpIfFailure 17 -> 48
-  0020    | Swap
-  0021    | Decrement
-  0022    | JumpIfZero 22 -> 28
-  0025    | JumpBack 25 -> 7
-  0028    | Swap
-  0029    | SetInputMark
-  0030    | GetConstant 0: pair
-  0032    | GetLocal l0
-  0034    | GetLocal l1
-  0036    | CallFunction 2
-  0038    | JumpIfFailure 38 -> 46
-  0041    | PopInputMark
-  0042    | Merge
-  0043    | JumpBack 43 -> 29
-  0046    | ResetInput
-  0047    | Drop
-  0048    | Swap
-  0049    | Drop
-  0050    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 27
+  0006    | Swap
+  0007    | GetConstant 0: pair
+  0009    | GetLocal l0
+  0011    | GetLocal l1
+  0013    | CallFunction 2
+  0015    | Merge
+  0016    | JumpIfFailure 16 -> 47
+  0019    | Swap
+  0020    | Decrement
+  0021    | JumpIfZero 21 -> 27
+  0024    | JumpBack 24 -> 6
+  0027    | Swap
+  0028    | SetInputMark
+  0029    | GetConstant 0: pair
+  0031    | GetLocal l0
+  0033    | GetLocal l1
+  0035    | CallFunction 2
+  0037    | JumpIfFailure 37 -> 45
+  0040    | PopInputMark
+  0041    | Merge
+  0042    | JumpBack 42 -> 28
+  0045    | ResetInput
+  0046    | Drop
+  0047    | Swap
+  0048    | Drop
+  0049    | End
   ========================================
   
   ================10:pair=================
@@ -3357,35 +3357,35 @@ past the MatchRefail on full coverage.
   object(key, value) = pair(key, value) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 28
-  0007    | Swap
-  0008    | GetConstant 0: pair
-  0010    | GetLocal l0
-  0012    | GetLocal l1
-  0014    | CallFunction 2
-  0016    | Merge
-  0017    | JumpIfFailure 17 -> 48
-  0020    | Swap
-  0021    | Decrement
-  0022    | JumpIfZero 22 -> 28
-  0025    | JumpBack 25 -> 7
-  0028    | Swap
-  0029    | SetInputMark
-  0030    | GetConstant 0: pair
-  0032    | GetLocal l0
-  0034    | GetLocal l1
-  0036    | CallFunction 2
-  0038    | JumpIfFailure 38 -> 46
-  0041    | PopInputMark
-  0042    | Merge
-  0043    | JumpBack 43 -> 29
-  0046    | ResetInput
-  0047    | Drop
-  0048    | Swap
-  0049    | Drop
-  0050    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 27
+  0006    | Swap
+  0007    | GetConstant 0: pair
+  0009    | GetLocal l0
+  0011    | GetLocal l1
+  0013    | CallFunction 2
+  0015    | Merge
+  0016    | JumpIfFailure 16 -> 47
+  0019    | Swap
+  0020    | Decrement
+  0021    | JumpIfZero 21 -> 27
+  0024    | JumpBack 24 -> 6
+  0027    | Swap
+  0028    | SetInputMark
+  0029    | GetConstant 0: pair
+  0031    | GetLocal l0
+  0033    | GetLocal l1
+  0035    | CallFunction 2
+  0037    | JumpIfFailure 37 -> 45
+  0040    | PopInputMark
+  0041    | Merge
+  0042    | JumpBack 42 -> 28
+  0045    | ResetInput
+  0046    | Drop
+  0047    | Swap
+  0048    | Drop
+  0049    | End
   ========================================
   
   ================10:pair=================
@@ -3452,35 +3452,35 @@ past the MatchRefail on full coverage.
   object(key, value) = pair(key, value) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 28
-  0007    | Swap
-  0008    | GetConstant 0: pair
-  0010    | GetLocal l0
-  0012    | GetLocal l1
-  0014    | CallFunction 2
-  0016    | Merge
-  0017    | JumpIfFailure 17 -> 48
-  0020    | Swap
-  0021    | Decrement
-  0022    | JumpIfZero 22 -> 28
-  0025    | JumpBack 25 -> 7
-  0028    | Swap
-  0029    | SetInputMark
-  0030    | GetConstant 0: pair
-  0032    | GetLocal l0
-  0034    | GetLocal l1
-  0036    | CallFunction 2
-  0038    | JumpIfFailure 38 -> 46
-  0041    | PopInputMark
-  0042    | Merge
-  0043    | JumpBack 43 -> 29
-  0046    | ResetInput
-  0047    | Drop
-  0048    | Swap
-  0049    | Drop
-  0050    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 27
+  0006    | Swap
+  0007    | GetConstant 0: pair
+  0009    | GetLocal l0
+  0011    | GetLocal l1
+  0013    | CallFunction 2
+  0015    | Merge
+  0016    | JumpIfFailure 16 -> 47
+  0019    | Swap
+  0020    | Decrement
+  0021    | JumpIfZero 21 -> 27
+  0024    | JumpBack 24 -> 6
+  0027    | Swap
+  0028    | SetInputMark
+  0029    | GetConstant 0: pair
+  0031    | GetLocal l0
+  0033    | GetLocal l1
+  0035    | CallFunction 2
+  0037    | JumpIfFailure 37 -> 45
+  0040    | PopInputMark
+  0041    | Merge
+  0042    | JumpBack 42 -> 28
+  0045    | ResetInput
+  0046    | Drop
+  0047    | Swap
+  0048    | Drop
+  0049    | End
   ========================================
   
   ================10:pair=================
@@ -3538,33 +3538,33 @@ past the MatchRefail on full coverage.
   array(elem) = tuple1(elem) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 26
-  0007    | Swap
-  0008    | GetConstant 0: tuple1
-  0010    | GetLocal l0
-  0012    | CallFunction 1
-  0014    | Merge
-  0015    | JumpIfFailure 15 -> 44
-  0018    | Swap
-  0019    | Decrement
-  0020    | JumpIfZero 20 -> 26
-  0023    | JumpBack 23 -> 7
-  0026    | Swap
-  0027    | SetInputMark
-  0028    | GetConstant 0: tuple1
-  0030    | GetLocal l0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 42
-  0037    | PopInputMark
-  0038    | Merge
-  0039    | JumpBack 39 -> 27
-  0042    | ResetInput
-  0043    | Drop
-  0044    | Swap
-  0045    | Drop
-  0046    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 25
+  0006    | Swap
+  0007    | GetConstant 0: tuple1
+  0009    | GetLocal l0
+  0011    | CallFunction 1
+  0013    | Merge
+  0014    | JumpIfFailure 14 -> 43
+  0017    | Swap
+  0018    | Decrement
+  0019    | JumpIfZero 19 -> 25
+  0022    | JumpBack 22 -> 6
+  0025    | Swap
+  0026    | SetInputMark
+  0027    | GetConstant 0: tuple1
+  0029    | GetLocal l0
+  0031    | CallFunction 1
+  0033    | JumpIfFailure 33 -> 41
+  0036    | PopInputMark
+  0037    | Merge
+  0038    | JumpBack 38 -> 26
+  0041    | ResetInput
+  0042    | Drop
+  0043    | Swap
+  0044    | Drop
+  0045    | End
   ========================================
   
   ================7:tuple1================
@@ -3624,35 +3624,35 @@ past the MatchRefail on full coverage.
   object(key, value) = pair(key, value) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 28
-  0007    | Swap
-  0008    | GetConstant 0: pair
-  0010    | GetLocal l0
-  0012    | GetLocal l1
-  0014    | CallFunction 2
-  0016    | Merge
-  0017    | JumpIfFailure 17 -> 48
-  0020    | Swap
-  0021    | Decrement
-  0022    | JumpIfZero 22 -> 28
-  0025    | JumpBack 25 -> 7
-  0028    | Swap
-  0029    | SetInputMark
-  0030    | GetConstant 0: pair
-  0032    | GetLocal l0
-  0034    | GetLocal l1
-  0036    | CallFunction 2
-  0038    | JumpIfFailure 38 -> 46
-  0041    | PopInputMark
-  0042    | Merge
-  0043    | JumpBack 43 -> 29
-  0046    | ResetInput
-  0047    | Drop
-  0048    | Swap
-  0049    | Drop
-  0050    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 27
+  0006    | Swap
+  0007    | GetConstant 0: pair
+  0009    | GetLocal l0
+  0011    | GetLocal l1
+  0013    | CallFunction 2
+  0015    | Merge
+  0016    | JumpIfFailure 16 -> 47
+  0019    | Swap
+  0020    | Decrement
+  0021    | JumpIfZero 21 -> 27
+  0024    | JumpBack 24 -> 6
+  0027    | Swap
+  0028    | SetInputMark
+  0029    | GetConstant 0: pair
+  0031    | GetLocal l0
+  0033    | GetLocal l1
+  0035    | CallFunction 2
+  0037    | JumpIfFailure 37 -> 45
+  0040    | PopInputMark
+  0041    | Merge
+  0042    | JumpBack 42 -> 28
+  0045    | ResetInput
+  0046    | Drop
+  0047    | Swap
+  0048    | Drop
+  0049    | End
   ========================================
   
   ================10:pair=================
@@ -3984,16 +3984,16 @@ matches it in a child window.
   ========================================
   0000    | PushUnderscoreVar
   0001    | MatchReserve 2
-  0003    | PushInteger 0
-  0005    | JumpIfFailure 5 -> 27
-  0008    | MatchScrutinee r1
-  0010    | PushInteger 0
-  0012    | MatchRepeatValue r1 r2 fail->23
-  0017    | MatchBind l0 r2
-  0020    | Jump 20 -> 24
-  0023    | MatchFail
-  0024    | MatchRelease r1 2
-  0027    | End
+  0003    | PushNumberStringZero
+  0004    | JumpIfFailure 4 -> 25
+  0007    | MatchScrutinee r1
+  0009    | PushNumberStringZero
+  0010    | MatchRepeatValue r1 r2 fail->21
+  0015    | MatchBind l0 r2
+  0018    | Jump 18 -> 22
+  0021    | MatchFail
+  0022    | MatchRelease r1 2
+  0025    | End
   ========================================
 
   $ possum -p 'const($true) -> (true * N)' -i ''
@@ -4087,10 +4087,10 @@ matches it in a child window.
   _Inc(N) = N + 1
   ========================================
   0000    | GetLocalMove l0
-  0002    | JumpIfFailure 2 -> 8
-  0005    | PushInteger 1
-  0007    | Merge
-  0008    | End
+  0002    | JumpIfFailure 2 -> 7
+  0005    | PushNumberStringOne
+  0006    | Merge
+  0007    | End
   ========================================
   
   ================2:@main=================
@@ -4101,7 +4101,7 @@ matches it in a child window.
   0004    | JumpIfFailure 4 -> 26
   0007    | MatchScrutinee r0
   0009    | GetConstant 0: _Inc
-  0011    | PushInteger 5
+  0011    | GetConstant 1: 5
   0013    | CallFunction 1
   0015    | MatchEval r0 fail->22
   0019    | Jump 19 -> 23
@@ -4130,28 +4130,28 @@ matches it in a child window.
   Inc(N) = N + 1
   ========================================
   0000    | GetLocalMove l0
-  0002    | JumpIfFailure 2 -> 8
-  0005    | PushInteger 1
-  0007    | Merge
-  0008    | End
+  0002    | JumpIfFailure 2 -> 7
+  0005    | PushNumberStringOne
+  0006    | Merge
+  0007    | End
   ========================================
   
   ================2:@main=================
   ("" $ 4) -> Double(Inc, 1)
   ========================================
   0000    | MatchReserve 1
-  0002    | PushInteger 4
-  0004    | JumpIfFailure 4 -> 28
+  0002    | GetConstant 0: 4
+  0004    | JumpIfFailure 4 -> 27
   0007    | MatchScrutinee r0
-  0009    | GetConstant 0: Double
-  0011    | GetConstant 1: Inc
-  0013    | PushInteger 1
-  0015    | CallFunction 2
-  0017    | MatchEval r0 fail->24
-  0021    | Jump 21 -> 25
-  0024    | MatchFail
-  0025    | MatchRelease r0 1
-  0028    | End
+  0009    | GetConstant 1: Double
+  0011    | GetConstant 2: Inc
+  0013    | PushNumberStringOne
+  0014    | CallFunction 2
+  0016    | MatchEval r0 fail->23
+  0020    | Jump 20 -> 24
+  0023    | MatchFail
+  0024    | MatchRelease r0 1
+  0027    | End
   ========================================
 
   $ possum -p '"-3" -> "%(-(1..5))"' -i '-3'
@@ -4204,17 +4204,17 @@ matches it in a child window.
   ========================================
   0000    | MatchReserve 2
   0002    | CallFunctionConstant 0: -4
-  0004    | JumpIfFailure 4 -> 44
+  0004    | JumpIfFailure 4 -> 43
   0007    | MatchScrutinee r0
-  0009    | PushInteger 2
-  0011    | MatchRepeatValue r0 r1 fail->40
-  0016    | MatchType r1 num_or_codepoint fail->40
-  0021    | MatchBound r1 lo -5 fail->40
-  0029    | MatchBound r1 hi -1 fail->40
-  0037    | Jump 37 -> 41
-  0040    | MatchFail
-  0041    | MatchRelease r0 2
-  0044    | End
+  0009    | PushNumberStringTwo
+  0010    | MatchRepeatValue r0 r1 fail->39
+  0015    | MatchType r1 num_or_codepoint fail->39
+  0020    | MatchBound r1 lo -5 fail->39
+  0028    | MatchBound r1 hi -1 fail->39
+  0036    | Jump 36 -> 40
+  0039    | MatchFail
+  0040    | MatchRelease r0 2
+  0043    | End
   ========================================
 
   $ possum -p '"aa" -> ("a" * -(1..2))' -i 'aa'
@@ -4243,10 +4243,10 @@ matches it in a child window.
   Inc(A) = A + 1
   ========================================
   0000    | GetLocalMove l0
-  0002    | JumpIfFailure 2 -> 8
-  0005    | PushInteger 1
-  0007    | Merge
-  0008    | End
+  0002    | JumpIfFailure 2 -> 7
+  0005    | PushNumberStringOne
+  0006    | Merge
+  0007    | End
   ========================================
   
   ================2:@main=================
@@ -4278,10 +4278,10 @@ matches it in a child window.
   Inc(A) = A + 1
   ========================================
   0000    | GetLocalMove l0
-  0002    | JumpIfFailure 2 -> 8
-  0005    | PushInteger 1
-  0007    | Merge
-  0008    | End
+  0002    | JumpIfFailure 2 -> 7
+  0005    | PushNumberStringOne
+  0006    | Merge
+  0007    | End
   ========================================
   
   ================2:@main=================
@@ -4313,10 +4313,10 @@ matches it in a child window.
   Inc(A) = A + 1
   ========================================
   0000    | GetLocalMove l0
-  0002    | JumpIfFailure 2 -> 8
-  0005    | PushInteger 1
-  0007    | Merge
-  0008    | End
+  0002    | JumpIfFailure 2 -> 7
+  0005    | PushNumberStringOne
+  0006    | Merge
+  0007    | End
   ========================================
   
   ================2:@main=================
@@ -4324,18 +4324,18 @@ matches it in a child window.
   ========================================
   0000    | MatchReserve 1
   0002    | ParseNumberStringChar 3
-  0004    | JumpIfFailure 4 -> 30
+  0004    | JumpIfFailure 4 -> 29
   0007    | MatchScrutinee r0
   0009    | GetConstant 0: Inc
   0011    | GetConstant 0: Inc
-  0013    | PushInteger 1
-  0015    | CallFunction 1
-  0017    | CallFunction 1
-  0019    | MatchEval r0 fail->26
-  0023    | Jump 23 -> 27
-  0026    | MatchFail
-  0027    | MatchRelease r0 1
-  0030    | End
+  0013    | PushNumberStringOne
+  0014    | CallFunction 1
+  0016    | CallFunction 1
+  0018    | MatchEval r0 fail->25
+  0022    | Jump 22 -> 26
+  0025    | MatchFail
+  0026    | MatchRelease r0 1
+  0029    | End
   ========================================
 
   $ possum -p 'Inc(A) = A + 1 ; "" $ [1, 3] -> [N, Inc(N + 1)]' -i ''
@@ -4344,10 +4344,10 @@ matches it in a child window.
   Inc(A) = A + 1
   ========================================
   0000    | GetLocalMove l0
-  0002    | JumpIfFailure 2 -> 8
-  0005    | PushInteger 1
-  0007    | Merge
-  0008    | End
+  0002    | JumpIfFailure 2 -> 7
+  0005    | PushNumberStringOne
+  0006    | Merge
+  0007    | End
   ========================================
   
   ================2:@main=================
@@ -4356,24 +4356,24 @@ matches it in a child window.
   0000    | PushUnderscoreVar
   0001    | MatchReserve 3
   0003    | GetConstant 0: [1, 3]
-  0005    | JumpIfFailure 5 -> 57
+  0005    | JumpIfFailure 5 -> 56
   0008    | MatchScrutinee r1
-  0010    | MatchType r1 array fail->53
-  0015    | MatchCount r1 ==2 fail->53
+  0010    | MatchType r1 array fail->52
+  0015    | MatchCount r1 ==2 fail->52
   0021    | MatchElem r2 r1[0]
   0026    | MatchBind l0 r2
   0029    | MatchElem r3 r1[1]
   0034    | GetConstant 1: Inc
   0036    | GetLocalMove l0
-  0038    | JumpIfFailure 38 -> 44
-  0041    | PushInteger 1
-  0043    | Merge
-  0044    | CallFunction 1
-  0046    | MatchEval r3 fail->53
-  0050    | Jump 50 -> 54
-  0053    | MatchFail
-  0054    | MatchRelease r1 3
-  0057    | End
+  0038    | JumpIfFailure 38 -> 43
+  0041    | PushNumberStringOne
+  0042    | Merge
+  0043    | CallFunction 1
+  0045    | MatchEval r3 fail->52
+  0049    | Jump 49 -> 53
+  0052    | MatchFail
+  0053    | MatchRelease r1 3
+  0056    | End
   ========================================
 
   $ possum -p '"" $ {"pt": [3, 4]} -> {K: [X, Y]} $ [K, X, Y]' -i ''
@@ -4431,10 +4431,10 @@ matches it in a child window.
   0000    | PushEmptyString
   0001    | TakeRight 1 -> 6
   0004    | GetLocalMove l0
-  0006    | JumpIfFailure 6 -> 12
-  0009    | PushInteger 1
-  0011    | Merge
-  0012    | End
+  0006    | JumpIfFailure 6 -> 11
+  0009    | PushNumberStringOne
+  0010    | Merge
+  0011    | End
   ========================================
   
   ================2:@main=================
@@ -4442,24 +4442,24 @@ matches it in a child window.
   ========================================
   0000    | MatchReserve 4
   0002    | GetConstant 0: [1, -2, 3]
-  0004    | JumpIfFailure 4 -> 67
+  0004    | JumpIfFailure 4 -> 66
   0007    | MatchScrutinee r0
-  0009    | MatchType r0 array fail->63
-  0014    | MatchCount r0 ==3 fail->63
+  0009    | MatchType r0 array fail->62
+  0014    | MatchCount r0 ==3 fail->62
   0020    | MatchElem r1 r0[0]
-  0025    | MatchCmp r1 == 1 fail->63
+  0025    | MatchCmp r1 == 1 fail->62
   0032    | MatchElem r2 r0[1]
   0037    | GetConstant 2: Inc
-  0039    | PushInteger 1
-  0041    | CallFunction 1
-  0043    | NegateNumber
-  0044    | MatchEval r2 fail->63
-  0048    | MatchElem r3 r0[2]
-  0053    | MatchCmp r3 == 3 fail->63
-  0060    | Jump 60 -> 64
-  0063    | MatchFail
-  0064    | MatchRelease r0 4
-  0067    | End
+  0039    | PushNumberStringOne
+  0040    | CallFunction 1
+  0042    | NegateNumber
+  0043    | MatchEval r2 fail->62
+  0047    | MatchElem r3 r0[2]
+  0052    | MatchCmp r3 == 3 fail->62
+  0059    | Jump 59 -> 63
+  0062    | MatchFail
+  0063    | MatchRelease r0 4
+  0066    | End
   ========================================
 
   $ possum -p 'Check(Y) = [1, -2, 3] -> [1, -Y, 3] ; "" $ Check(2)' -i ''
@@ -4491,9 +4491,9 @@ matches it in a child window.
   "" $ Check(2)
   ========================================
   0000    | GetConstant 3: Check
-  0002    | PushInteger 2
-  0004    | CallTailFunction 1
-  0006    | End
+  0002    | PushNumberStringTwo
+  0003    | CallTailFunction 1
+  0005    | End
   ========================================
 
   $ possum -p 'F = "" $ [1] ; ("" $ [1, 1]) -> (F() * 2)' -i ''
@@ -4730,24 +4730,24 @@ matches it in a child window.
   ========================================
   0000    | MatchReserve 2
   0002    | GetConstant 0: [1, 1, 1, 1, 1, 1]
-  0004    | JumpIfFailure 4 -> 44
+  0004    | JumpIfFailure 4 -> 42
   0007    | MatchScrutinee r0
   0009    | GetConstant 1: I
   0011    | GetConstant 2: [1]
   0013    | CallFunction 1
-  0015    | MatchRepeatValue r0 r1 fail->40
+  0015    | MatchRepeatValue r0 r1 fail->38
   0020    | GetConstant 1: I
-  0022    | PushInteger 3
-  0024    | CallFunction 1
-  0026    | GetConstant 1: I
-  0028    | PushInteger 2
-  0030    | CallFunction 1
-  0032    | RepeatValue
-  0033    | MatchEval r1 fail->40
-  0037    | Jump 37 -> 41
-  0040    | MatchFail
-  0041    | MatchRelease r0 2
-  0044    | End
+  0022    | PushNumberStringThree
+  0023    | CallFunction 1
+  0025    | GetConstant 1: I
+  0027    | PushNumberStringTwo
+  0028    | CallFunction 1
+  0030    | RepeatValue
+  0031    | MatchEval r1 fail->38
+  0035    | Jump 35 -> 39
+  0038    | MatchFail
+  0039    | MatchRelease r0 2
+  0042    | End
   ========================================
 
   $ possum -p '"" $ [1,1,1,1,1,1] -> ((([1] * 2) * N) * 3) $ N' -i ''
@@ -4758,42 +4758,42 @@ matches it in a child window.
   0000    | PushUnderscoreVar
   0001    | MatchReserve 6
   0003    | GetConstant 0: [1, 1, 1, 1, 1, 1]
-  0005    | JumpIfFailure 5 -> 135
+  0005    | JumpIfFailure 5 -> 133
   0008    | MatchScrutinee r1
-  0010    | MatchType r1 array fail->131
-  0015    | MatchRepeatInit r1 /1 n=r2 base=r3 fail->131
-  0022    | PushInteger 3
-  0024    | PushInteger 2
-  0026    | RepeatValue
-  0027    | MatchDivideEval r2 <- r2 / <pop> fail->131
-  0032    | MatchBind l0 r2
-  0035    | MatchRepeatNext r1 base=r3+1 chunk=r4 done->128
-  0042    | MatchSubScrutinee r5 ^r4
-  0045    | MatchType r5 array fail->71
-  0050    | MatchCount r5 ==1 fail->71
-  0056    | MatchElem r6 r5[0]
-  0061    | MatchCmp r6 == 1 fail->71
-  0068    | Jump 68 -> 77
-  0071    | MatchRelease r5 2
-  0074    | MatchRefail fail->131
-  0077    | MatchRelease r5 2
-  0080    | MatchRepeatNext r1 base=r3+1 chunk=r4 done->128
-  0087    | MatchSubScrutinee r5 ^r4
-  0090    | MatchType r5 array fail->116
-  0095    | MatchCount r5 ==1 fail->116
-  0101    | MatchElem r6 r5[0]
-  0106    | MatchCmp r6 == 1 fail->116
-  0113    | Jump 113 -> 122
-  0116    | MatchRelease r5 2
-  0119    | MatchRefail fail->131
-  0122    | MatchRelease r5 2
-  0125    | JumpBack 125 -> 80
-  0128    | Jump 128 -> 132
-  0131    | MatchFail
-  0132    | MatchRelease r1 4
-  0135    | TakeRight 135 -> 140
-  0138    | GetLocalMove l0
-  0140    | End
+  0010    | MatchType r1 array fail->129
+  0015    | MatchRepeatInit r1 /1 n=r2 base=r3 fail->129
+  0022    | PushNumberStringThree
+  0023    | PushNumberStringTwo
+  0024    | RepeatValue
+  0025    | MatchDivideEval r2 <- r2 / <pop> fail->129
+  0030    | MatchBind l0 r2
+  0033    | MatchRepeatNext r1 base=r3+1 chunk=r4 done->126
+  0040    | MatchSubScrutinee r5 ^r4
+  0043    | MatchType r5 array fail->69
+  0048    | MatchCount r5 ==1 fail->69
+  0054    | MatchElem r6 r5[0]
+  0059    | MatchCmp r6 == 1 fail->69
+  0066    | Jump 66 -> 75
+  0069    | MatchRelease r5 2
+  0072    | MatchRefail fail->129
+  0075    | MatchRelease r5 2
+  0078    | MatchRepeatNext r1 base=r3+1 chunk=r4 done->126
+  0085    | MatchSubScrutinee r5 ^r4
+  0088    | MatchType r5 array fail->114
+  0093    | MatchCount r5 ==1 fail->114
+  0099    | MatchElem r6 r5[0]
+  0104    | MatchCmp r6 == 1 fail->114
+  0111    | Jump 111 -> 120
+  0114    | MatchRelease r5 2
+  0117    | MatchRefail fail->129
+  0120    | MatchRelease r5 2
+  0123    | JumpBack 123 -> 78
+  0126    | Jump 126 -> 130
+  0129    | MatchFail
+  0130    | MatchRelease r1 4
+  0133    | TakeRight 133 -> 138
+  0136    | GetLocalMove l0
+  0138    | End
   ========================================
 
   $ possum -p '"" $ [1,1,1,1,1,1] -> ([1] * (2 * N)) $ N' -i ''
@@ -4804,40 +4804,40 @@ matches it in a child window.
   0000    | PushUnderscoreVar
   0001    | MatchReserve 6
   0003    | GetConstant 0: [1, 1, 1, 1, 1, 1]
-  0005    | JumpIfFailure 5 -> 132
+  0005    | JumpIfFailure 5 -> 131
   0008    | MatchScrutinee r1
-  0010    | MatchType r1 array fail->128
-  0015    | MatchRepeatInit r1 /1 n=r2 base=r3 fail->128
-  0022    | PushInteger 2
-  0024    | MatchDivideEval r2 <- r2 / <pop> fail->128
-  0029    | MatchBind l0 r2
-  0032    | MatchRepeatNext r1 base=r3+1 chunk=r4 done->125
-  0039    | MatchSubScrutinee r5 ^r4
-  0042    | MatchType r5 array fail->68
-  0047    | MatchCount r5 ==1 fail->68
-  0053    | MatchElem r6 r5[0]
-  0058    | MatchCmp r6 == 1 fail->68
-  0065    | Jump 65 -> 74
-  0068    | MatchRelease r5 2
-  0071    | MatchRefail fail->128
-  0074    | MatchRelease r5 2
-  0077    | MatchRepeatNext r1 base=r3+1 chunk=r4 done->125
-  0084    | MatchSubScrutinee r5 ^r4
-  0087    | MatchType r5 array fail->113
-  0092    | MatchCount r5 ==1 fail->113
-  0098    | MatchElem r6 r5[0]
-  0103    | MatchCmp r6 == 1 fail->113
-  0110    | Jump 110 -> 119
-  0113    | MatchRelease r5 2
-  0116    | MatchRefail fail->128
-  0119    | MatchRelease r5 2
-  0122    | JumpBack 122 -> 77
-  0125    | Jump 125 -> 129
-  0128    | MatchFail
-  0129    | MatchRelease r1 4
-  0132    | TakeRight 132 -> 137
-  0135    | GetLocalMove l0
-  0137    | End
+  0010    | MatchType r1 array fail->127
+  0015    | MatchRepeatInit r1 /1 n=r2 base=r3 fail->127
+  0022    | PushNumberStringTwo
+  0023    | MatchDivideEval r2 <- r2 / <pop> fail->127
+  0028    | MatchBind l0 r2
+  0031    | MatchRepeatNext r1 base=r3+1 chunk=r4 done->124
+  0038    | MatchSubScrutinee r5 ^r4
+  0041    | MatchType r5 array fail->67
+  0046    | MatchCount r5 ==1 fail->67
+  0052    | MatchElem r6 r5[0]
+  0057    | MatchCmp r6 == 1 fail->67
+  0064    | Jump 64 -> 73
+  0067    | MatchRelease r5 2
+  0070    | MatchRefail fail->127
+  0073    | MatchRelease r5 2
+  0076    | MatchRepeatNext r1 base=r3+1 chunk=r4 done->124
+  0083    | MatchSubScrutinee r5 ^r4
+  0086    | MatchType r5 array fail->112
+  0091    | MatchCount r5 ==1 fail->112
+  0097    | MatchElem r6 r5[0]
+  0102    | MatchCmp r6 == 1 fail->112
+  0109    | Jump 109 -> 118
+  0112    | MatchRelease r5 2
+  0115    | MatchRefail fail->127
+  0118    | MatchRelease r5 2
+  0121    | JumpBack 121 -> 76
+  0124    | Jump 124 -> 128
+  0127    | MatchFail
+  0128    | MatchRelease r1 4
+  0131    | TakeRight 131 -> 136
+  0134    | GetLocalMove l0
+  0136    | End
   ========================================
 
   $ possum -p 'I(V)=V ; array(digit) -> (I([1]) * I(2) * N * I(3)) $ N' -i '111111111111'
@@ -4853,33 +4853,33 @@ matches it in a child window.
   array(elem) = tuple1(elem) * 1..
   ========================================
   0000    | PushNull
-  0001    | PushInteger 1
-  0003    | ValidateRepeatPattern
-  0004    | JumpIfZero 4 -> 26
-  0007    | Swap
-  0008    | GetConstant 0: tuple1
-  0010    | GetLocal l0
-  0012    | CallFunction 1
-  0014    | Merge
-  0015    | JumpIfFailure 15 -> 44
-  0018    | Swap
-  0019    | Decrement
-  0020    | JumpIfZero 20 -> 26
-  0023    | JumpBack 23 -> 7
-  0026    | Swap
-  0027    | SetInputMark
-  0028    | GetConstant 0: tuple1
-  0030    | GetLocal l0
-  0032    | CallFunction 1
-  0034    | JumpIfFailure 34 -> 42
-  0037    | PopInputMark
-  0038    | Merge
-  0039    | JumpBack 39 -> 27
-  0042    | ResetInput
-  0043    | Drop
-  0044    | Swap
-  0045    | Drop
-  0046    | End
+  0001    | PushNumberStringOne
+  0002    | ValidateRepeatPattern
+  0003    | JumpIfZero 3 -> 25
+  0006    | Swap
+  0007    | GetConstant 0: tuple1
+  0009    | GetLocal l0
+  0011    | CallFunction 1
+  0013    | Merge
+  0014    | JumpIfFailure 14 -> 43
+  0017    | Swap
+  0018    | Decrement
+  0019    | JumpIfZero 19 -> 25
+  0022    | JumpBack 22 -> 6
+  0025    | Swap
+  0026    | SetInputMark
+  0027    | GetConstant 0: tuple1
+  0029    | GetLocal l0
+  0031    | CallFunction 1
+  0033    | JumpIfFailure 33 -> 41
+  0036    | PopInputMark
+  0037    | Merge
+  0038    | JumpBack 38 -> 26
+  0041    | ResetInput
+  0042    | Drop
+  0043    | Swap
+  0044    | Drop
+  0045    | End
   ========================================
   
   ================7:tuple1================
@@ -4911,27 +4911,27 @@ matches it in a child window.
   0003    | GetConstant 0: array
   0005    | GetConstant 1: digit
   0007    | CallFunction 1
-  0009    | JumpIfFailure 9 -> 53
+  0009    | JumpIfFailure 9 -> 51
   0012    | MatchScrutinee r1
   0014    | GetConstant 2: I
   0016    | GetConstant 3: [1]
   0018    | CallFunction 1
-  0020    | MatchRepeatValue r1 r2 fail->49
+  0020    | MatchRepeatValue r1 r2 fail->47
   0025    | GetConstant 2: I
-  0027    | PushInteger 3
-  0029    | CallFunction 1
-  0031    | GetConstant 2: I
-  0033    | PushInteger 2
-  0035    | CallFunction 1
-  0037    | RepeatValue
-  0038    | MatchDivideEval r2 <- r2 / <pop> fail->49
-  0043    | MatchBind l0 r2
-  0046    | Jump 46 -> 50
-  0049    | MatchFail
-  0050    | MatchRelease r1 2
-  0053    | TakeRight 53 -> 58
-  0056    | GetLocalMove l0
-  0058    | End
+  0027    | PushNumberStringThree
+  0028    | CallFunction 1
+  0030    | GetConstant 2: I
+  0032    | PushNumberStringTwo
+  0033    | CallFunction 1
+  0035    | RepeatValue
+  0036    | MatchDivideEval r2 <- r2 / <pop> fail->47
+  0041    | MatchBind l0 r2
+  0044    | Jump 44 -> 48
+  0047    | MatchFail
+  0048    | MatchRelease r1 2
+  0051    | TakeRight 51 -> 56
+  0054    | GetLocalMove l0
+  0056    | End
   ========================================
 
   $ possum -p '("" $ "aaaaaa") -> (("a" * 2..3) * N) $ N' -i ''
@@ -5149,9 +5149,9 @@ term's sign rather than a `NegateNumber`.
   ========================================
   0000    | GetConstant 0: @Add
   0002    | GetLocalMove l0
-  0004    | PushInteger 1
-  0006    | CallTailFunction 2
-  0008    | End
+  0004    | PushNumberStringOne
+  0005    | CallTailFunction 2
+  0007    | End
   ========================================
   
   ================2:@main=================
@@ -5163,27 +5163,27 @@ term's sign rather than a `NegateNumber`.
   0004    | GetConstant 0: const
   0006    | GetConstant 1: [2, 5]
   0008    | CallFunction 1
-  0010    | JumpIfFailure 10 -> 75
+  0010    | JumpIfFailure 10 -> 74
   0013    | MatchScrutinee r2
-  0015    | MatchType r2 array fail->71
-  0020    | MatchCount r2 ==2 fail->71
+  0015    | MatchType r2 array fail->70
+  0020    | MatchCount r2 ==2 fail->70
   0026    | MatchElem r3 r2[0]
   0031    | MatchBind l0 r3
   0034    | MatchElem r4 r2[1]
-  0039    | MatchMergeNum r5 r4 - 0 fail->71
+  0039    | MatchMergeNum r5 r4 - 0 fail->70
   0047    | GetLocalMove l0
-  0049    | MatchAddEval r5 <- r5 + <pop> fail->71
+  0049    | MatchAddEval r5 <- r5 + <pop> fail->70
   0054    | GetConstant 3: Num.Inc
-  0056    | PushInteger 0
-  0058    | CallFunction 1
-  0060    | MatchAddEval r5 <- r5 + <pop> fail->71
-  0065    | MatchBind l1 r5
-  0068    | Jump 68 -> 72
-  0071    | MatchFail
-  0072    | MatchRelease r2 4
-  0075    | TakeRight 75 -> 80
-  0078    | GetLocalMove l1
-  0080    | End
+  0056    | PushNumberStringZero
+  0057    | CallFunction 1
+  0059    | MatchAddEval r5 <- r5 + <pop> fail->70
+  0064    | MatchBind l1 r5
+  0067    | Jump 67 -> 71
+  0070    | MatchFail
+  0071    | MatchRelease r2 4
+  0074    | TakeRight 74 -> 79
+  0077    | GetLocalMove l1
+  0079    | End
   ========================================
 
 A repeat that matches no chunk exits to a block after its loop that leaves
@@ -5203,10 +5203,10 @@ turns a still-unbound variable into `null`.
   Inc(X) = X + 1
   ========================================
   0000    | GetLocalMove l0
-  0002    | JumpIfFailure 2 -> 8
-  0005    | PushInteger 1
-  0007    | Merge
-  0008    | End
+  0002    | JumpIfFailure 2 -> 7
+  0005    | PushNumberStringOne
+  0006    | Merge
+  0007    | End
   ========================================
   
   ================2:@main=================

@@ -31,9 +31,9 @@
   0004    | GetLocalMove l1
   0006    | GetLocalMove l2
   0008    | GetLocalMove l3
-  0010    | PushInteger 0
-  0012    | CallTailFunction 5
-  0014    | End
+  0010    | PushNumberStringZero
+  0011    | CallTailFunction 5
+  0013    | End
   ========================================
   
   ========1:_with_precedence_start========

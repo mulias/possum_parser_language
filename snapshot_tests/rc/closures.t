@@ -49,8 +49,8 @@ second object on.
   merges:            2 in place, 0 copied
   inserts:           6 in place, 0 copied
   husks:             9 parked, 4 reused
-  strings interned:  96
-  strings size:      692 chars
+  strings interned:  97
+  strings size:      695 chars
   bytes in use:      8784
 
   $ PRINT_MEMORY_REPORT=true DISABLE_RC_FAST_PATHS=true possum -p 'json' -i '[{"a": 1}, {"b": 2}, {"c": 3}]'
@@ -66,6 +66,6 @@ second object on.
   merges:            0 in place, 2 copied
   inserts:           0 in place, 6 copied
   husks:             0 parked, 0 reused
-  strings interned:  96
-  strings size:      692 chars
+  strings interned:  97
+  strings size:      695 chars
   bytes in use:      8808

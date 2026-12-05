@@ -13,8 +13,8 @@ string templates, and container construction.
   merges:            2 in place, 0 copied
   inserts:           4 in place, 0 copied
   husks:             6 parked, 1 reused
-  strings interned:  97
-  strings size:      709 chars
+  strings interned:  98
+  strings size:      712 chars
   bytes in use:      8568
 
 A dyn string passed to a native builtin and kept live: the native

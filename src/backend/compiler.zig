@@ -1941,10 +1941,7 @@ const PatternScope = struct {
         return switch (self.ast.goals.items[id].node) {
             .string => |s| Elem.string(try self.compiler.vm.strings.insert(s)),
             .number_float => |f| Elem.numberFloat(f),
-            .number_string => |ns| blk: {
-                const elem = try self.compiler.numberStringNodeToElem(ns.number, ns.negated);
-                break :blk elem.asNumberString().toNumberFloat(self.compiler.vm.strings);
-            },
+            .number_string => |ns| try self.compiler.numberStringNodeToElem(ns.number, ns.negated),
             .true => Elem.boolean(true),
             .false => Elem.boolean(false),
             .null => Elem.nullConst,
@@ -1954,6 +1951,14 @@ const PatternScope = struct {
             },
             else => unreachable,
         };
+    }
+
+    fn goalPatternConstFloat(self: *PatternScope, id: Ast.NodeId) Error!f64 {
+        const elem = try self.goalPatternConstElem(id);
+        return if (elem.isType(.NumberString))
+            elem.asNumberString().toNumberFloat(self.compiler.vm.strings).asFloat()
+        else
+            elem.asFloat();
     }
 
     const RangeDescriptor = struct { kind: RangeLimitKind, arg: u16 };
@@ -2810,8 +2815,7 @@ const PatternScope = struct {
         var sum: f64 = 0;
         for (parts, 0..) |part, i| {
             if (i == step.part_index) continue;
-            const elem = try self.goalPatternConstElem(part.expr);
-            sum += elem.asFloat();
+            sum += try self.goalPatternConstFloat(part.expr);
         }
         // Preserve NumberString text for the numeric identity case, avoiding a
         // float round-trip. Structural leftovers still need the number type check.
@@ -2871,8 +2875,7 @@ const PatternScope = struct {
             if (i == step.part_index) continue;
             switch (part) {
                 .expr => |id| if (self.ast.constNumberNode(id)) {
-                    const elem = try self.goalPatternConstElem(id);
-                    const_sum += elem.asFloat();
+                    const_sum += try self.goalPatternConstFloat(id);
                 },
                 else => {},
             }

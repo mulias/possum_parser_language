@@ -33,30 +33,30 @@
   0039    | GetConstant 0: const
   0041    | GetLocalMove l0
   0043    | CallTailFunction 1
-  0045    | Jump 45 -> 96
+  0045    | Jump 45 -> 95
   0048    | GetConstant 2: fib
   0050    | GetLocal l0
-  0052    | JumpIfFailure 52 -> 58
-  0055    | PushNegInteger -1
-  0057    | Merge
-  0058    | CallFunction 1
-  0060    | JumpIfFailure 60 -> 65
-  0063    | BindLocal l1
-  0065    | TakeRight 65 -> 96
-  0068    | GetConstant 2: fib
-  0070    | GetLocalMove l0
-  0072    | JumpIfFailure 72 -> 78
-  0075    | PushNegInteger -2
-  0077    | Merge
-  0078    | CallFunction 1
-  0080    | JumpIfFailure 80 -> 85
-  0083    | BindLocal l2
-  0085    | TakeRight 85 -> 96
-  0088    | GetLocalMove l1
-  0090    | JumpIfFailure 90 -> 96
-  0093    | GetLocalMove l2
-  0095    | Merge
-  0096    | End
+  0052    | JumpIfFailure 52 -> 57
+  0055    | PushNumberStringNegOne
+  0056    | Merge
+  0057    | CallFunction 1
+  0059    | JumpIfFailure 59 -> 64
+  0062    | BindLocal l1
+  0064    | TakeRight 64 -> 95
+  0067    | GetConstant 2: fib
+  0069    | GetLocalMove l0
+  0071    | JumpIfFailure 71 -> 77
+  0074    | GetConstant 3: -2
+  0076    | Merge
+  0077    | CallFunction 1
+  0079    | JumpIfFailure 79 -> 84
+  0082    | BindLocal l2
+  0084    | TakeRight 84 -> 95
+  0087    | GetLocalMove l1
+  0089    | JumpIfFailure 89 -> 95
+  0092    | GetLocalMove l2
+  0094    | Merge
+  0095    | End
   ========================================
   
   =================2:Fib==================
@@ -72,22 +72,22 @@
   0023    | Jump 23 -> 27
   0026    | MatchFail
   0027    | MatchRelease r1 1
-  0030    | Or 30 -> 61
-  0033    | GetConstant 3: Fib
+  0030    | Or 30 -> 60
+  0033    | GetConstant 4: Fib
   0035    | GetLocal l0
-  0037    | JumpIfFailure 37 -> 43
-  0040    | PushNegInteger -1
-  0042    | Merge
-  0043    | CallFunction 1
-  0045    | JumpIfFailure 45 -> 61
-  0048    | GetConstant 3: Fib
-  0050    | GetLocalMove l0
-  0052    | JumpIfFailure 52 -> 58
-  0055    | PushNegInteger -2
-  0057    | Merge
-  0058    | CallFunction 1
-  0060    | Merge
-  0061    | End
+  0037    | JumpIfFailure 37 -> 42
+  0040    | PushNumberStringNegOne
+  0041    | Merge
+  0042    | CallFunction 1
+  0044    | JumpIfFailure 44 -> 60
+  0047    | GetConstant 4: Fib
+  0049    | GetLocalMove l0
+  0051    | JumpIfFailure 51 -> 57
+  0054    | GetConstant 3: -2
+  0056    | Merge
+  0057    | CallFunction 1
+  0059    | Merge
+  0060    | End
   ========================================
   
   ================2:@main=================
@@ -105,7 +105,7 @@
   0018    | CallFunction 1
   0020    | JumpIfFailure 20 -> 42
   0023    | MatchScrutinee r1
-  0025    | GetConstant 3: Fib
+  0025    | GetConstant 4: Fib
   0027    | GetLocalMove l0
   0029    | CallFunction 1
   0031    | MatchEval r1 fail->38

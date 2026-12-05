@@ -12,8 +12,8 @@ of copying — one fewer dyn created, and gc runs is nonzero.
   merges:            1199999 in place, 1 copied
   inserts:           1 in place, 0 copied
   husks:             2 parked, 0 reused
-  strings interned:  8
-  strings size:      23 chars
+  strings interned:  9
+  strings size:      32 chars
   bytes in use:      784
 
 A wrapper built and dropped inside a failed Or alternative: the report's
